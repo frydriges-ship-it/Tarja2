@@ -13,7 +13,7 @@ public class PlayerService extends Service {
     final LocalBinder binder=new LocalBinder();
     final ArrayList<Track> queue=new ArrayList<>();
     MediaPlayer player; android.media.audiofx.Equalizer equalizer; boolean eqEnabled; android.media.audiofx.BassBoost bass; android.media.audiofx.Virtualizer virtualizer; int bassStrength=0,virtualStrength=0,volume=100; float speed=1f; String audioDescription=""; boolean repeatAll=false; int restorePosition=0; long sleepUntil=0; final Handler handler=new Handler(Looper.getMainLooper()); final ArrayDeque<Integer> shuffleBag=new ArrayDeque<>(),history=new ArrayDeque<>(); MediaSession session; AudioManager audio; AudioFocusRequest focus;
-    int index=-1; boolean ready=false, playWhenReady=false, foreground=false, resumeOnFocus=false, shuffle=false, repeat=false;
+    long historyMs=0,historyTick=0; boolean historyCounted=false; int index=-1; boolean ready=false, playWhenReady=false, foreground=false, resumeOnFocus=false, shuffle=false, repeat=false;
     Runnable listener; String error="";
     class LocalBinder extends Binder { PlayerService service(){ return PlayerService.this; } }
     @Override public IBinder onBind(Intent i){return binder;}
@@ -46,7 +46,7 @@ public class PlayerService extends Service {
     void setQueue(List<Track> list,int selected){queue.clear();queue.addAll(list);shuffleBag.clear();history.clear();open(selected);if(shuffle)refillShuffle();saveQueue();}
     void open(int i){openInternal(i,true,0);}
     void openInternal(int i,boolean autoplay,int position){
-        if(i<0||i>=queue.size())return; releasePlayer(); index=i; ready=false; error=""; playWhenReady=autoplay;restorePosition=position;audioDescription="";
+        if(i<0||i>=queue.size())return; releasePlayer(); historyMs=0;historyTick=0;historyCounted=false;index=i; ready=false; error=""; playWhenReady=autoplay;restorePosition=position;audioDescription="";
         MediaPlayer p=new MediaPlayer();player=p;
         try{
             p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());p.setDataSource(this,current().uri);
@@ -68,9 +68,10 @@ public class PlayerService extends Service {
     void previous(){if(position()>3000){seek(0);return;}if(!queue.isEmpty()){int n=shuffle&&!history.isEmpty()?history.pop():(index-1+queue.size())%queue.size();open(n);}}
     void moveAt(int from,int to){if(from<0||from>=queue.size()||to<0||to>=queue.size())return;Track item=queue.remove(from);queue.add(to,item);if(index==from)index=to;else if(from<index&&to>=index)index--;else if(from>index&&to<=index)index++;history.clear();if(shuffle)refillShuffle();saveQueue();publish();}
     void removeAt(int i){if(i<0||i>=queue.size())return;if(i==index){if(queue.size()==1){stopPlayback();return;}boolean was=isPlaying();queue.remove(i);index=Math.min(i,queue.size()-1);openInternal(index,was,0);}else{queue.remove(i);if(i<index)index--;}history.clear();if(shuffle)refillShuffle();saveQueue();publish();}
-    final Runnable persistTick=new Runnable(){public void run(){savePosition();handler.postDelayed(this,5000);}};
+    final Runnable persistTick=new Runnable(){public void run(){recordListening();savePosition();handler.postDelayed(this,5000);}};
     final Runnable sleepAction=()->{sleepUntil=0;pause();};
     void sleep(int minutes){handler.removeCallbacks(sleepAction);sleepUntil=minutes>0?SystemClock.elapsedRealtime()+minutes*60000L:0;if(minutes>0)handler.postDelayed(sleepAction,minutes*60000L);}
+    void recordListening(){long now=SystemClock.elapsedRealtime();long delta=historyTick==0?0:Math.min(6000,now-historyTick);historyTick=now;Track t=current();if(t==null||!isPlaying())return;historyMs+=delta;if(!historyCounted&&historyMs>=Math.min(30000,Math.max(8000,t.duration/2))){historyCounted=true;android.content.SharedPreferences sp=getSharedPreferences("listen-history",0);String key="count:"+t.id;sp.edit().putInt(key,sp.getInt(key,0)+1).putLong("last:"+t.id,System.currentTimeMillis()).apply();}}
     void savePosition(){if(index<0)return;getSharedPreferences("session",0).edit().putInt("index",index).putInt("position",ready?position():restorePosition).putBoolean("shuffle",shuffle).putBoolean("repeat",repeat).putBoolean("repeatAll",repeatAll).apply();}
     void saveQueue(){try{org.json.JSONArray a=new org.json.JSONArray();for(Track t:queue){org.json.JSONObject j=new org.json.JSONObject();j.put("id",t.id);j.put("duration",t.duration);j.put("albumId",t.albumId);j.put("title",t.title);j.put("artist",t.artist);j.put("album",t.album);j.put("folder",t.folder);j.put("uri",t.uri.toString());a.put(j);}getSharedPreferences("session",0).edit().putString("queue",a.toString()).apply();savePosition();}catch(Exception ignored){}}
     void restoreQueue(){android.content.SharedPreferences sp=getSharedPreferences("session",0);try{org.json.JSONArray a=new org.json.JSONArray(sp.getString("queue","[]"));for(int i=0;i<a.length();i++){org.json.JSONObject j=a.getJSONObject(i);queue.add(new Track(j.getLong("id"),j.getLong("duration"),j.getLong("albumId"),j.getString("title"),j.getString("artist"),j.getString("album"),android.net.Uri.parse(j.getString("uri")),j.getString("folder")));}shuffle=sp.getBoolean("shuffle",false);repeat=sp.getBoolean("repeat",false);repeatAll=sp.getBoolean("repeatAll",false);if(!queue.isEmpty()){int i=Math.max(0,Math.min(queue.size()-1,sp.getInt("index",0)));openInternal(i,false,sp.getInt("position",0));if(shuffle)refillShuffle();}}catch(Exception ignored){}}
