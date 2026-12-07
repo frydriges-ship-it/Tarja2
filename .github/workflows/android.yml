@@ -1,0 +1,76 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare preinstalled Android SDK
+        shell: bash
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --install 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Restore persistent signing key
+        env:
+          SIGNING_JSON: ${{ secrets.TARJAMP_SIGNING }}
+          KEYSTORE_B64: ${{ secrets.PLAYER_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$SIGNING_JSON" ]; then
+            python - <<'PY'
+          import os, json, base64, pathlib
+          cfg=json.loads(os.environ["SIGNING_JSON"])
+          path=pathlib.Path(os.environ["RUNNER_TEMP"])/"tarjamp.p12"
+          path.write_bytes(base64.b64decode(cfg["keystore"],validate=True))
+          path.chmod(0o600)
+          values={"PLAYER_KEYSTORE":str(path),"PLAYER_STORE_TYPE":"PKCS12","PLAYER_STORE_PASSWORD":cfg["password"],"PLAYER_KEY_ALIAS":cfg["alias"],"PLAYER_KEY_PASSWORD":cfg["password"]}
+          for key,value in values.items():
+              if "\n" in value or "\r" in value: raise ValueError("Invalid signing value")
+              if "PASSWORD" in key: print("::add-mask::"+value)
+          with open(os.environ["GITHUB_ENV"],"a") as out:
+              for key,value in values.items(): out.write(key+"="+value+"\n")
+          PY
+          elif [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/player.jks"
+            echo "PLAYER_KEYSTORE=$RUNNER_TEMP/player.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Assemble
+        env:
+          LEGACY_STORE_PASSWORD: ${{ secrets.PLAYER_STORE_PASSWORD }}
+          LEGACY_KEY_ALIAS: ${{ secrets.PLAYER_KEY_ALIAS }}
+          LEGACY_KEY_PASSWORD: ${{ secrets.PLAYER_KEY_PASSWORD }}
+        run: |
+          if [ -n "$PLAYER_KEYSTORE" ]; then
+            export PLAYER_STORE_PASSWORD="${PLAYER_STORE_PASSWORD:-$LEGACY_STORE_PASSWORD}"
+            export PLAYER_KEY_ALIAS="${PLAYER_KEY_ALIAS:-$LEGACY_KEY_ALIAS}"
+            export PLAYER_KEY_PASSWORD="${PLAYER_KEY_PASSWORD:-$LEGACY_KEY_PASSWORD}"
+            gradle --no-daemon assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk TarjaMP-0.6.0.apk
+          else
+            echo "::error::Permanent signing key is missing. Configure TARJAMP_SIGNING."
+            exit 1
+          fi
+      - name: Verify APK certificate
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs TarjaMP-0.6.0.apk | tee "$RUNNER_TEMP/cert.txt"
+          grep -q "5e762b0190ac158f3ff38f511047ad5f23463badda3c90c9688c7864737e7790" "$RUNNER_TEMP/cert.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TarjaMP-APK
+          path: TarjaMP-*.apk
+          if-no-files-found: error
