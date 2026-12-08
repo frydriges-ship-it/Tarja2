@@ -6,7 +6,7 @@ import java.util.*;
 import java.net.*;
 import java.io.*;
 final class OnlineArt{
-    static final String AGENT="TarjaMP/0.32.0 (https://github.com/frydriges-ship-it/Tarja2)";
+    static final String AGENT="TarjaMP/0.32.1 (https://github.com/frydriges-ship-it/Tarja2)";
     static final class Result{final String title,source,credit;final Bitmap bitmap;Result(String t,String s,String c,Bitmap b){title=t;source=s;credit=c;bitmap=b;}}
     static String encode(String s)throws Exception{return URLEncoder.encode(s,"UTF-8");}
     static byte[] read(String u,int limit)throws Exception{URL url=new URL(u);if(!"https".equals(url.getProtocol()))throw new IOException("HTTPS required");HttpURLConnection conn=(HttpURLConnection)url.openConnection();conn.setConnectTimeout(6000);conn.setReadTimeout(8000);conn.setRequestProperty("User-Agent",AGENT);try{int code=conn.getResponseCode();if(code!=200)throw new IOException("HTTP "+code);if(!"https".equals(conn.getURL().getProtocol()))throw new IOException("HTTPS required");try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted()||out.size()+n>limit)throw new IOException("Limit");out.write(b,0,n);}return out.toByteArray();}}finally{conn.disconnect();}}
