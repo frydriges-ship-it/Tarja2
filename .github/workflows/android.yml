@@ -76,21 +76,21 @@ jobs:
             export PLAYER_KEY_ALIAS="${PLAYER_KEY_ALIAS:-$LEGACY_KEY_ALIAS}"
             export PLAYER_KEY_PASSWORD="${PLAYER_KEY_PASSWORD:-$LEGACY_KEY_PASSWORD}"
             gradle --no-daemon assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk TarjaMP-0.35.0.apk
+            cp app/build/outputs/apk/release/app-release.apk TarjaMP-0.35.1.apk
           else
             echo "::error::Permanent signing key is missing. Configure TARJAMP_SIGNING."
             exit 1
           fi
       - name: Verify APK certificate
         run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs TarjaMP-0.35.0.apk | tee "$RUNNER_TEMP/cert.txt"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs TarjaMP-0.35.1.apk | tee "$RUNNER_TEMP/cert.txt"
           grep -q "5e762b0190ac158f3ff38f511047ad5f23463badda3c90c9688c7864737e7790" "$RUNNER_TEMP/cert.txt"
       - name: Verify installable package metadata
         run: |
-          unzip -tq TarjaMP-0.35.0.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging TarjaMP-0.35.0.apk | tee "$RUNNER_TEMP/package.txt"
+          unzip -tq TarjaMP-0.35.1.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging TarjaMP-0.35.1.apk | tee "$RUNNER_TEMP/package.txt"
           grep -q "name='com.tarjamp.music'" "$RUNNER_TEMP/package.txt"
-          grep -q "versionCode='41'" "$RUNNER_TEMP/package.txt"
+          grep -q "versionCode='42'" "$RUNNER_TEMP/package.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: TarjaMP-APK
@@ -122,7 +122,7 @@ jobs:
           profile: pixel_7
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 tools/verify_ui.py apk/TarjaMP-0.35.0.apk
+          script: python3 tools/verify_ui.py apk/TarjaMP-0.35.1.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
