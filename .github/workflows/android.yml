@@ -116,8 +116,13 @@ jobs:
       - name: Prepare emulator SDK with retry
         shell: bash
         run: |
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          test -x "$SDKMANAGER"
           for i in 1 2 3; do
-            if sdkmanager --install emulator "system-images;android-35;google_apis;x86_64"; then exit 0; fi
+            if "$SDKMANAGER" --install emulator "system-images;android-35;google_apis;x86_64"; then exit 0; fi
             sleep 5
           done
           exit 1
