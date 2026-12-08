@@ -85,6 +85,12 @@ jobs:
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs TarjaMP-0.35.0.apk | tee "$RUNNER_TEMP/cert.txt"
           grep -q "5e762b0190ac158f3ff38f511047ad5f23463badda3c90c9688c7864737e7790" "$RUNNER_TEMP/cert.txt"
+      - name: Verify installable package metadata
+        run: |
+          unzip -tq TarjaMP-0.35.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging TarjaMP-0.35.0.apk | tee "$RUNNER_TEMP/package.txt"
+          grep -q "name='com.tarjamp.music'" "$RUNNER_TEMP/package.txt"
+          grep -q "versionCode='41'" "$RUNNER_TEMP/package.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: TarjaMP-APK
