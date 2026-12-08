@@ -24,7 +24,7 @@ final class BassEngine{
  boolean adopt(){if(next==null)return false;if(!attach(next))return false;Source old=current;current=next;next=null;free(old);return true;}
  boolean switchWithTail(Track t){Source incoming=decode(t);if(incoming==null)return false;setVolume(incoming,0);if(!attach(incoming)){free(incoming);return false;}clearTail();tail=current;current=incoming;return true;}
  void clearTail(){free(tail);tail=null;}
- void manualVolumes(float overall,float pan,float gain,float f){volumes(overall,pan,gain,1,0,false);setVolume(current,gain*(float)Math.sin(f*Math.PI/2));setVolume(tail,(float)Math.cos(f*Math.PI/2));}
+ void manualVolumes(float overall,float pan,float gain,float f){volumes(overall,pan,gain,1,0,false);setVolume(current,gain*(float)Math.sin(f*Math.PI/2));setVolume(tail,tailGain*(float)Math.cos(f*Math.PI/2));}
  void cancelNext(){Source n=next;next=null;free(n);}
  boolean play(){try{started=bool(api,"BASS_ChannelPlay",mixer,false);return started;}catch(Throwable e){return false;}}
  boolean playing(){try{return started&&num(api,"BASS_ChannelIsActive",mixer)==flag(api,"BASS_ACTIVE_PLAYING");}catch(Throwable e){return false;}}
