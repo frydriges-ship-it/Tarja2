@@ -43,7 +43,8 @@ public class PlayerService extends Service {
     boolean isPlaying(){return ready&&player!=null&&player.isPlaying();}
     int position(){return ready&&player!=null?player.getCurrentPosition():0;}
     int duration(){return ready&&player!=null?player.getDuration():current()==null?0:(int)current().duration;}
-    void setQueue(List<Track> list,int selected){queue.clear();queue.addAll(list);shuffleBag.clear();history.clear();open(selected);if(shuffle)refillShuffle();saveQueue();}
+    long queueRevision=0;
+    void setQueue(List<Track> list,int selected){queueRevision++;queue.clear();queue.addAll(list);shuffleBag.clear();history.clear();open(selected);if(shuffle)refillShuffle();saveQueue();}
     void open(int i){openInternal(i,true,0);}
     void openInternal(int i,boolean autoplay,int position){
         if(i<0||i>=queue.size())return; releasePlayer();gain=1f;historyMs=0;historyTick=0;historyCounted=false;index=i; ready=false; error=""; playWhenReady=autoplay;restorePosition=position;audioDescription="";

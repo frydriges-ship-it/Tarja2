@@ -1,0 +1,16 @@
+package com.tarjamp.music;
+import java.util.*;
+/** Immutable-input selection: no view access or audio decoding. */
+final class WaveSelection{
+ static final class Result{final ArrayList<Track> tracks;final int analyzed;Result(ArrayList<Track> t,int n){tracks=t;analyzed=n;}}
+ static int integer(Map<String,?> p,String k,int fallback){Object v=p.get(k);return v instanceof Number?((Number)v).intValue():fallback;}
+ static long number(Map<String,?> p,String k){Object v=p.get(k);return v instanceof Number?((Number)v).longValue():0L;}
+ static String key(Track t){return t.id+":"+t.duration+":"+t.uri.toString().hashCode();}
+ static Result compute(List<Track> all,Set<String> liked,Map<String,?> features,Map<String,?> history,Map<String,?> moods,Map<String,?> excluded,String source,String mood,String tempo,int order,boolean sort){
+  Set<String> popular=new HashSet<>();if(source.equals("Любимые артисты")){Map<String,Integer> counts=new HashMap<>();for(Track t:all){int n=integer(history,"count:"+t.id,0)+(liked.contains(""+t.id)?3:0);if(n>0)counts.put(t.artist,counts.getOrDefault(t.artist,0)+n);}ArrayList<String> names=new ArrayList<>(counts.keySet());names.sort((a,b)->Integer.compare(counts.get(b),counts.get(a)));popular.addAll(names.subList(0,Math.min(10,names.size())));}
+  ArrayList<Track> out=new ArrayList<>();int analyzed=0;long now=System.currentTimeMillis();for(Track t:all){if(Thread.currentThread().isInterrupted())break;String k=key(t);int bpm=integer(features,k,-1),energy=integer(features,"energy:"+k,-1);if(features.containsKey("energy:"+k))analyzed++;if(Boolean.TRUE.equals(excluded.get(k)))continue;long last=number(history,"last:"+t.id);boolean src=source.equals("Вся коллекция")||source.equals("Любимые артисты")&&popular.contains(t.artist)||source.equals("Избранное")&&liked.contains(""+t.id)||source.equals("Забытая музыка")&&(last==0||now-last>30L*86400000)||source.equals("Недавно слушал")&&last>0&&now-last<7L*86400000;if(!src)continue;
+  Object v=moods.get(k);String manual=v instanceof String?(String)v:"";boolean moodMatch=mood.isEmpty()||mood.equals(manual)||manual.isEmpty()&&(mood.equals("Энергичная")&&energy>=65||mood.equals("Спокойная")&&energy>=0&&energy<=35);boolean tempoMatch=tempo.isEmpty()||tempo.equals("Медленный темп")&&bpm>=55&&bpm<95||tempo.equals("Средний темп")&&bpm>=95&&bpm<130||tempo.equals("Быстрый темп")&&bpm>=130;if(moodMatch&&tempoMatch)out.add(t);}
+  if(sort){Collections.shuffle(out);if(order==1)out.sort(Comparator.comparingLong(t->number(history,"last:"+t.id)));else if(order==2)out.sort((a,b)->Integer.compare(integer(history,"count:"+b.id,0),integer(history,"count:"+a.id,0)));else if(order==3){Map<String,ArrayDeque<Track>> buckets=new LinkedHashMap<>();for(Track t:out)buckets.computeIfAbsent(t.artist,a->new ArrayDeque<>()).add(t);out.clear();while(!buckets.isEmpty()){Iterator<ArrayDeque<Track>> it=buckets.values().iterator();while(it.hasNext()){ArrayDeque<Track> q=it.next();out.add(q.remove());if(q.isEmpty())it.remove();}}}}
+  return new Result(out,analyzed);
+ }
+}
