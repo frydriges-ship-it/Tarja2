@@ -96,3 +96,48 @@ jobs:
           name: TarjaMP-APK
           path: TarjaMP-*.apk
           if-no-files-found: error
+
+  classic-ui-smoke:
+    if: github.ref == 'refs/heads/compose-classic'
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: TarjaMP-APK
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare emulator SDK with retry
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          test -x "$SDKMANAGER"
+          for i in 1 2 3; do
+            if "$SDKMANAGER" --install emulator "system-images;android-35;google_apis;x86_64"; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - name: Install and exercise classic UI
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 tools/verify_ui.py apk/TarjaMP-0.37.0.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Classic-Android-UI
+          path: ui-smoke/
+          if-no-files-found: warn

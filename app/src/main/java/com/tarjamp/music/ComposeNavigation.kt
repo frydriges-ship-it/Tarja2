@@ -70,7 +70,7 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
         val remaining = max(.08f, 1f - abs(if (vertical) y else x) / span)
         val velocity = if (back) abs(if (vertical) vy else vx) / (span * remaining) else 0f
         val usable = outgoing?.takeIf { it !== current && it.isAttachedToWindow }
-        val picture = art?.takeIf { usable != null && target != null && mode == 0 }
+        val picture = art?.takeIf { usable != null && target != null && mode == 0 && (abs(x)+abs(y))<2f }
         serial++
         scene = Scene(serial, current, usable, back, vertical, mode, duration,
             picture, target, x, y, velocity.coerceIn(0f, 5f))
@@ -143,9 +143,11 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
             } finally {
                 source?.alpha = sourceAlpha
                 target?.alpha = targetAlpha
+                overlay = null
+                bounds = null
                 reset(old)
                 metrics.finish()
-                if (scene?.id == s.id) {
+                if (scene?.id == s.id && !host.destroyed) {
                     host.screenAnimating = false
                     scene = s.copy(outgoing = null, art = null, target = null)
                 }
