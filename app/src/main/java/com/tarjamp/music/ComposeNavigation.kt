@@ -71,8 +71,10 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
     }
     fun release(commit: Boolean, velocity: Float) {
         val s = scene ?: return
-        if (s.interactive && s.release.value == null)
+        if (s.interactive && s.release.value == null) {
+            Log.i("TarjaMotion","gestureRelease fraction="+s.progress.floatValue+" commit="+commit+" velocity="+velocity)
             s.release.value = Release(commit, velocity.coerceIn(-5f,5f))
+        }
     }
 
     private fun reset(v: View) {

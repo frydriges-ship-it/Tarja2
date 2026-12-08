@@ -32,6 +32,18 @@ def tap_label(root, label):
                 return
     raise AssertionError("Missing navigation control: " + label)
 
+def swipe_fraction(x1, y1, x2, y2, duration, name):
+    size = adb("shell", "wm", "size")
+    w,h = map(int,re.findall(r"(\d+)x(\d+)",size)[-1])
+    p = subprocess.Popen(["adb","shell","input","swipe",str(int(x1*w)),str(int(y1*h)),str(int(x2*w)),str(int(y2*h)),str(duration)])
+    time.sleep(duration/2000)
+    shot(name+"-mid")
+    if p.wait(timeout=10)!=0:
+        raise AssertionError("Swipe command failed")
+    time.sleep(1.5)
+    alive()
+    shot(name+"-end")
+
 def alive():
     if not adb("shell", "pidof", PACKAGE).strip():
         raise AssertionError("Player process stopped")
@@ -58,9 +70,11 @@ try:
     alive()
     shot("03-tracks")
     dump("03-tracks")
-    adb("shell", "input", "keyevent", "4")
-    time.sleep(1.3)
-    alive()
+    swipe_fraction(.8,.48,.65,.48,900,"03a-cancel-swipe")
+    swipe_fraction(.8,.48,.16,.48,950,"03b-commit-swipe")
+    gestures = adb("logcat", "-d", "-s", "TarjaMotion:I", "*:S")
+    if not re.search(r"gestureRelease fraction=.* commit=false", gestures) or not re.search(r"gestureRelease fraction=.* commit=true", gestures):
+        raise AssertionError("Interactive cancel and commit not recorded")
     current = dump("04-back")
     tap_label(current, "Открыть плеер")
     alive()
