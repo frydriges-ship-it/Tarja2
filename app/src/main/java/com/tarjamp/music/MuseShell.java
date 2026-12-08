@@ -41,9 +41,9 @@ final class MuseShell extends FrameLayout {
   boolean seek=!editor&&!player&&!mix&&h.designFlag("miniSeekVisible",true);
   h.mini.setVisibility(mini?VISIBLE:GONE);h.miniProgress.setVisibility(seek?VISIBLE:GONE);h.navigation.setVisibility(showNav?VISIBLE:GONE);
   if(showNav||mini||seek){chrome.setVisibility(VISIBLE);}else{chrome.setVisibility(GONE);occupied=0;}
-  chrome.setBackground(h.dockStyle==2?new ColorDrawable(Color.TRANSPARENT):h.dockStyle==1?h.skin.dock(mix,h.dockStyle,h.dockRadius):new ColorDrawable(mix?0xFF0B0B12:h.bg));
+  chrome.setBackground(h.dockStyle==2?new ColorDrawable(Color.TRANSPARENT):h.dockStyle==1?h.skin.dock(mix,h.dockStyle,h.dockRadius):h.usesArtBackdrop()||mix?new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(h.bg&0xFFFFFF)|0x18000000,(h.bg&0xFFFFFF)|((int)(h.skin.dockOpacity*2.15f)<<24)}):new ColorDrawable(h.bg));
   updateInsets();
-  for(int i=0;i<keys.length;i++){String key=keys[i];boolean active=h.page.equals(key)||key.equals("home")&&(h.page.equals("library")||h.page.equals("stats"));int col=active?h.accent:mix?0xFFB4B5C4:h.muted;h.symbol(navIcons.get(i),key.equals("menu")?"editor":key,col,h.skin.navIcon);navLabels.get(i).setTextColor(col);navIcons.get(i).setAlpha(active?1:.86f);navIcons.get(i).setSelected(active);navIcons.get(i).getParent();}
+  for(int i=0;i<keys.length;i++){String key=keys[i];boolean active=h.page.equals(key)||key.equals("home")&&(h.page.equals("library")||h.page.equals("stats"));int col=active?h.accent:mix?0xFFB4B5C4:h.muted;h.symbol(navIcons.get(i),key.equals("menu")?"editor":key,col,h.skin.navIcon);navLabels.get(i).setTextColor(col);navIcons.get(i).setAlpha(active?1:.86f);navIcons.get(i).setSelected(active);}
   h.applySafeInsets();
  }
  void create(){
