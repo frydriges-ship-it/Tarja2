@@ -120,7 +120,7 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
                     val end = host.screenRect(endView)
                     if (end.width() > 1 && end.height() > 1) {
                         bounds = if (s.back) end else data.from
-                        val radius = host.dp(if (data.destination == 2) 0 else if (data.destination == 3) host.dockRadius / 2 else host.radius).toFloat()
+                        val radius = host.dp((if (data.destination == 2) 0 else if (data.destination == 3) host.dockRadius / 2 else host.radius).toFloat()).toFloat()
                         overlay = MainActivity.MorphArt(data.bitmap, data.from, end, data.radius, radius)
                         source = data.source
                         sourceAlpha = source.alpha
