@@ -65,6 +65,19 @@ jobs:
             printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/player.jks"
             echo "PLAYER_KEYSTORE=$RUNNER_TEMP/player.jks" >> "$GITHUB_ENV"
           fi
+      - name: Read expected release version
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          source = pathlib.Path("app/build.gradle").read_text()
+          code = re.search(r"\bversionCode\s+(\d+)", source).group(1)
+          name = re.search(r"""\bversionName\s+['"]([^'"]+)['"]""", source).group(1)
+          if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*(?:[-A-Za-z0-9.]*)", name):
+              raise ValueError("Invalid version name")
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              out.write(f"APK_VERSION_CODE={code}\nAPK_VERSION_NAME={name}\nAPK_PATH=TarjaMP-{name}.apk\n")
+          PY
       - name: Assemble
         env:
           LEGACY_STORE_PASSWORD: ${{ secrets.PLAYER_STORE_PASSWORD }}
@@ -76,21 +89,22 @@ jobs:
             export PLAYER_KEY_ALIAS="${PLAYER_KEY_ALIAS:-$LEGACY_KEY_ALIAS}"
             export PLAYER_KEY_PASSWORD="${PLAYER_KEY_PASSWORD:-$LEGACY_KEY_PASSWORD}"
             gradle --no-daemon assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk TarjaMP-0.37.1.apk
+            cp app/build/outputs/apk/release/app-release.apk "$APK_PATH"
           else
             echo "::error::Permanent signing key is missing. Configure TARJAMP_SIGNING."
             exit 1
           fi
       - name: Verify APK certificate
         run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs TarjaMP-0.37.1.apk | tee "$RUNNER_TEMP/cert.txt"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK_PATH" | tee "$RUNNER_TEMP/cert.txt"
           grep -q "5e762b0190ac158f3ff38f511047ad5f23463badda3c90c9688c7864737e7790" "$RUNNER_TEMP/cert.txt"
       - name: Verify installable package metadata
         run: |
-          unzip -tq TarjaMP-0.37.1.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging TarjaMP-0.37.1.apk | tee "$RUNNER_TEMP/package.txt"
+          unzip -tq "$APK_PATH"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK_PATH" | tee "$RUNNER_TEMP/package.txt"
           grep -q "name='com.tarjamp.music'" "$RUNNER_TEMP/package.txt"
-          grep -q "versionCode='45'" "$RUNNER_TEMP/package.txt"
+          grep -Fq "versionCode='$APK_VERSION_CODE'" "$RUNNER_TEMP/package.txt"
+          grep -Fq "versionName='$APK_VERSION_NAME'" "$RUNNER_TEMP/package.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: TarjaMP-APK
@@ -134,7 +148,11 @@ jobs:
           profile: pixel_7
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 tools/verify_ui.py apk/TarjaMP-0.37.1.apk
+          script: |
+            shopt -s nullglob
+            apks=(apk/TarjaMP-*.apk)
+            test "${#apks[@]}" -eq 1
+            python3 tools/verify_ui.py "${apks[0]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
