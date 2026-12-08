@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.tarjamp.music'
     compileSdk 35
-    defaultConfig { applicationId 'com.tarjamp.music'; minSdk 26; targetSdk 35; versionCode 27; versionName '0.24.0' }
+    defaultConfig { applicationId 'com.tarjamp.music'; minSdk 26; targetSdk 35; versionCode 28; versionName '0.25.0' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     signingConfigs {
         stable {
