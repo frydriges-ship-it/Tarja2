@@ -1,0 +1,1 @@
+<resources><style name="TarjaSheetMotion"><item name="android:windowEnterAnimation">@anim/tarja_sheet_in</item><item name="android:windowExitAnimation">@anim/tarja_sheet_out</item></style></resources>
