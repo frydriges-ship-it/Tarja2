@@ -10,7 +10,7 @@ final class WaveSeek extends SeekBar{
  final Paint paint=new Paint(3);final Path path=new Path();final int active,inactive;
  int playedColor,futureColor,barWidth=60,reflection=47,splitGap=2,windowSeconds=45,seekSensitivity=100,seekGesture=0,thumbSize=4;
  boolean overview=true,showThumb=true,waveStyle=true,pending=false,animate=true,tracking=false,playing=false,relative=false,moved=false;
- int mode=5,detail=120,scale=100,playDuration=0,startProgress=0;final PlaybackClock clock=new PlaybackClock();long playbackId=-2;float[] peaks;float playPos,playSpeed=1,touchX;long playAt;float reveal=1;ComposeMotion.Handle revealMotion;
+ int mode=5,detail=120,scale=100,playDuration=0,startProgress=0;final PlaybackClock clock=new PlaybackClock();long playbackId=-2;float[] peaks;float playPos,playSpeed=1,touchX;long playAt;float reveal=1;NativeMotion.Handle revealMotion;
  OnSeekBarChangeListener callback;Runnable cancelCallback;
  WaveSeek(Context c,int a,int b){super(c);active=a;inactive=b;playedColor=a;futureColor=b;setPadding(0,0,0,0);setThumb(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));setProgressDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));setSplitTrack(false);setBackground(null);setContentDescription("Позиция воспроизведения");setMax(100000);}
  @Override public void setOnSeekBarChangeListener(OnSeekBarChangeListener l){callback=l;super.setOnSeekBarChangeListener(l);}
@@ -25,7 +25,7 @@ final class WaveSeek extends SeekBar{
  @Override public boolean performClick(){super.performClick();return true;}
  void setPending(boolean p){pending=p;if(p)peaks=null;if(revealMotion!=null)revealMotion.cancel();reveal=1;invalidate();}
  void setPartial(float[] data){peaks=data;pending=true;if(revealMotion!=null)revealMotion.cancel();reveal=1;invalidate();} void setPeaks(float[] data){setPeaks(data,false);}
- void setPeaks(float[] data,boolean anim){peaks=data;pending=false;if(revealMotion!=null)revealMotion.cancel();reveal=anim&&animate?0:1;if(reveal<1)revealMotion=ComposeMotion.tweenFloat(0,1,220,p->{reveal=p;invalidate();},null);invalidate();}
+ void setPeaks(float[] data,boolean anim){peaks=data;pending=false;if(revealMotion!=null)revealMotion.cancel();reveal=anim&&animate?0:1;if(reveal<1)revealMotion=NativeMotion.tweenFloat(0,1,220,p->{reveal=p;invalidate();},null);invalidate();}
  float amplitude(float f){if(peaks==null||peaks.length==0)return 0;float idx=Math.max(0,Math.min(1,f))*(peaks.length-1);int l=(int)idx,r=Math.min(peaks.length-1,l+1);return peaks[l]+(peaks[r]-peaks[l])*(idx-l);}
  void ink(int color,int alpha){paint.setColor(color);paint.setAlpha(alpha);}
  void rail(Canvas c,float l,float r,float y,float f,float density,boolean capsule,boolean thumb){paint.setStyle(Paint.Style.FILL);float height=(capsule?5:1.6f)*density;ink(futureColor,95);c.drawRoundRect(l,y-height,r,y+height,height,height,paint);ink(playedColor,255);float x=l+(r-l)*f;if(x>l)c.drawRoundRect(l,y-height,x,y+height,height,height,paint);if(thumb){ink(playedColor,255);c.drawCircle(x,y,thumbSize*density,paint);}}

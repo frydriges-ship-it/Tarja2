@@ -1,0 +1,2 @@
+# TARJA MUSE 0.39.0
+Native Views / RecyclerView UI and one NativeMotion clock; no Compose runtime. Existing package identity, signing, settings and audio service retained. The library uses the shared artwork/title compositor with native row coordinates. MotionLayout is not included in this initial native implementation. Compile, emulator navigation and real-device visual/performance verification are required.

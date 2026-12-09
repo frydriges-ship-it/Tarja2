@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, compose-classic]
+    branches: [main, compose-classic, tarja-muse-native]
 permissions:
   contents: read
 concurrency:
@@ -82,22 +82,22 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as out:
               out.write(f"APK_VERSION_CODE={code}\nAPK_VERSION_NAME={name}\nAPK_PATH=TarjaMP-{name}.apk\n")
           PY
-      - name: Guard single interface animation engine
+      - name: Guard native-only UI
         run: |
           python3 - <<'PY'
-          import pathlib, re
-          root = pathlib.Path("app/src/main/java")
-          pattern = re.compile(r"\b(?:ValueAnimator|ObjectAnimator|AnimatorSet|ViewPropertyAnimator|SpringAnimation|AnimationUtils)\b|\.animate\(\)|\.startAnimation\(")
-          violations = []
-          for path in root.rglob("*.java"):
-              for number, line in enumerate(path.read_text().splitlines(), 1):
-                  if path.name == "MotionUi.java" and ("import android.animation.ValueAnimator;" in line or "ValueAnimator.areAnimatorsEnabled()" in line):
-                      continue
-                  if pattern.search(line):
-                      violations.append(f"{path}:{number}")
-          if violations:
-              raise SystemExit("Legacy UI animation drivers: " + ", ".join(violations))
-          print("Single Compose interface animation engine guard passed")
+          import pathlib,re
+          root=pathlib.Path("app/src/main/java")
+          violations=[]
+          for path in root.rglob("*"):
+              if path.suffix not in (".java",".kt"): continue
+              source=path.read_text()
+              if re.search(r"androidx\.compose|ComposeView|ComposeMotion|ComposeLibraryView|ComposeNavigation",source):
+                  violations.append(str(path)+": Compose reference")
+              if path.name not in ("NativeMotion.kt","MotionUi.java") and re.search(r"\b(?:ValueAnimator|ObjectAnimator|AnimatorSet|ViewPropertyAnimator|SpringAnimation)\b|\.animate\(\)|\.startAnimation\(",source):
+                  violations.append(str(path)+": second animation driver")
+          if "androidx.compose" in pathlib.Path("app/build.gradle").read_text(): violations.append("Compose dependency")
+          if violations: raise SystemExit("\n".join(violations))
+          print("Native views and one animation clock verified")
           PY
       - name: Assemble
         env:
@@ -160,7 +160,7 @@ jobs:
           if-no-files-found: error
 
   classic-ui-smoke:
-    if: github.ref == 'refs/heads/compose-classic'
+    if: github.ref == 'refs/heads/tarja-muse-native'
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 30

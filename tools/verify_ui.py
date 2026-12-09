@@ -203,7 +203,7 @@ try:
     if " title=true" not in frames:
         raise AssertionError("Shared folder title transition not exercised")
     if "overBudget=" not in frames:
-        raise AssertionError("Compose motion timing not recorded")
+        raise AssertionError("Native motion timing not recorded")
     print("Classic signed APK install and navigation smoke checks passed")
 
 finally:
