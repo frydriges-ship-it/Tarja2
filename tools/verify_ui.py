@@ -24,8 +24,14 @@ def dump(name):
     (OUT / (name + ".xml")).write_text(data, encoding="utf-8")
     return ET.fromstring(data)
 
+def label_matches(node, label):
+    for value in (node.get("text",""), node.get("content-desc","")):
+        if any(part.strip() in (label, label+".wav") for part in re.split(r"\n|, ",value)):
+            return True
+    return False
+
 def has_label(root, label):
-    return any(label in (n.get("text"), n.get("content-desc")) for n in root.iter("node"))
+    return any(label_matches(n, label) for n in root.iter("node"))
 
 def wait_label(name, label, timeout=35):
     deadline = time.monotonic() + timeout
@@ -65,7 +71,7 @@ def seed_music():
 
 def tap_label(root, label):
     for node in root.iter("node"):
-        if node.attrib.get("content-desc") == label or node.attrib.get("text") == label:
+        if label_matches(node,label):
             bounds = [int(x) for x in re.findall(r"\d+", node.attrib["bounds"])]
             if len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
                 adb("shell", "input", "tap", str((bounds[0]+bounds[2])//2), str((bounds[1]+bounds[3])//2))
