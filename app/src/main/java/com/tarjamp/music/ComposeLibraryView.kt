@@ -7,6 +7,7 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
@@ -39,6 +40,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -209,9 +211,10 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
             }
         }
         val pad=PaddingValues(start=inset.dp,end=inset.dp,bottom=8.dp)
-        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp))) {
+        Box(Modifier.fillMaxSize().clipToBounds()) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             val p=navProgress.coerceIn(0f,1f)
+            compositingStrategy=CompositingStrategy.ModulateAlpha
             alpha=1f;translationX=0f;translationY=0f;scaleX=1f;scaleY=1f
             transformOrigin=TransformOrigin(.5f,.18f)
             if(navKind==1){alpha=.38f+.62f*p;if(!navFadeOnly){translationX=navSign*size.width*.16f*(1f-p);scaleX=if(navSign>0).80f+.20f*p else 1.15f-.15f*p;scaleY=scaleX}}
