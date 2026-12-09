@@ -40,7 +40,8 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
     private class Scene(
         val id: Int, val current: FrameLayout, val outgoing: FrameLayout?,
         val back: Boolean, val vertical: Boolean, val mode: Int, val duration: Int,
-        val art: MainActivity.ArtMorph?, val target: View?, val interactive: Boolean, val sign: Float
+        val art: MainActivity.ArtMorph?, val target: View?, val interactive: Boolean, val sign: Float,
+        val focus: RectF? = null
     ) {
         var laidOut = false
         var incomingBody: View? = null
@@ -64,7 +65,8 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
         val picture = art?.takeIf { usable != null && target != null && mode == 0 && it.destination != 2 }
         serial++
         scene = Scene(serial, current, usable, back, vertical, mode, duration,
-            picture, target, interactive && usable != null, sign)
+            picture, if (picture == null) null else target, interactive && usable != null, sign,
+            art?.takeIf { it.destination == 2 }?.from)
         host.screenAnimating = usable != null
         if (usable == null) metrics.finish()
     }
@@ -78,12 +80,13 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
         val s = scene ?: return
         if (s.interactive && s.release.value == null) {
             Log.i("TarjaMotion","gestureRelease fraction="+s.progress.floatValue+" commit="+commit+" velocity="+velocity)
-            s.release.value = Release(commit, velocity.coerceIn(-2.2f,2.2f))
+            s.release.value = Release(commit, velocity.coerceIn(-4f,4f))
         }
     }
 
     private fun reset(v: View) {
         v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.alpha=1f
+        v.pivotX=v.width*.5f;v.pivotY=v.height*.5f
     }
 
     // Only the weighted content column moves. The window, background and dock
@@ -98,6 +101,24 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
             }
         }
         return null
+    }
+    private fun anchor(v: View?, focus: RectF?) {
+        if (v == null) return
+        if (focus == null) {
+            v.pivotX = v.width * .5f
+            v.pivotY = v.height * .45f
+            return
+        }
+        val hostLocation = IntArray(2)
+        val viewLocation = IntArray(2)
+        container.getLocationOnScreen(hostLocation)
+        v.getLocationOnScreen(viewLocation)
+        v.pivotX = (focus.centerX()+hostLocation[0]-viewLocation[0]).coerceIn(0f,v.width.toFloat())
+        v.pivotY = (focus.centerY()+hostLocation[1]-viewLocation[1]).coerceIn(0f,v.height.toFloat())
+    }
+    private fun smooth(value: Float): Float {
+        val x = value.coerceIn(0f,1f)
+        return x*x*(3f-2f*x)
     }
     private fun setProgress(s: Scene, value: Float) {
         val p = value.coerceIn(0f,1f)
@@ -116,12 +137,26 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
                 v.scaleX = scale
                 v.scaleY = scale
             }
-            if (s.back) {
-                position(s.outgoingBody, direction * primary * p, 1f)
-                position(s.incomingBody, -direction * secondary * (1f-p), 1f)
+            if (s.vertical) {
+                // Preserve the artwork-led player / lyrics transition.
+                if (s.back) {
+                    position(s.outgoingBody, direction * primary * p, 1f)
+                    position(s.incomingBody, -direction * secondary * (1f-p), 1f)
+                } else {
+                    position(s.outgoingBody, -direction * secondary * p, 1f)
+                    position(s.incomingBody, direction * primary * (1f-p), 1f)
+                }
+            } else if (s.back) {
+                // Reverse the folder zoom toward the original selected row.
+                val shift = if (s.interactive) direction * primary * p else direction * 14f * density * p
+                position(s.outgoingBody, shift, 1f-.12f*p)
+                position(s.incomingBody, -direction * 12f * density * (1f-p), 1f+.24f*(1f-p))
+                s.outgoingBody?.alpha=1f-smooth((p-.38f)/.58f)
             } else {
-                position(s.outgoingBody, -direction * secondary * p, 1f)
-                position(s.incomingBody, direction * primary * (1f-p), if (s.interactive) 1f else .985f+.015f*p)
+                // The selected item is the visual origin; no whole-window zoom.
+                position(s.outgoingBody, -direction * 12f * density * p, 1f+.24f*p)
+                position(s.incomingBody, direction * 20f * density * (1f-p), .88f+.12f*p)
+                s.outgoingBody?.alpha=1f-smooth((p-.38f)/.58f)
             }
         }
         s.progress.floatValue = p
@@ -140,7 +175,7 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
             var cancelled = false
             try {
                 // Both pages must have their final layout before calculating artwork bounds.
-                for (i in 0 until 12) {
+                for (i in 0 until 6) {
                     if (s.current.isAttachedToWindow && s.current.isLaidOut &&
                         (s.target == null || s.target.isLaidOut)) break
                     withFrameNanos { }
@@ -163,6 +198,10 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
                 reset(old)
                 s.incomingBody = findBody(s.current)
                 s.outgoingBody = findBody(old)
+                if (!s.vertical) {
+                    anchor(s.outgoingBody, if (s.back) null else s.focus)
+                    anchor(s.incomingBody, if (s.back) s.focus else null)
+                }
                 s.laidOut = true
                 setProgress(s, s.progress.floatValue)
                 metrics.begin()
@@ -171,11 +210,12 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
                 cancelled = !release.commit
                 val start = s.progress.floatValue
                 val animation = Animatable(start)
-                val duration = (s.duration * 1.25f).toInt().coerceIn(320,680)
-                val speed = 380f / duration
+                val duration = if (s.vertical) s.duration.coerceIn(220,380)
+                    else (s.duration * .72f).toInt().coerceIn(170,300)
+                val speed = 240f / duration
                 val spec: AnimationSpec<Float> = if (s.interactive)
-                    spring(dampingRatio=1f, stiffness=190f*speed.pow(2), visibilityThreshold=.001f)
-                else tween(duration, easing=CubicBezierEasing(.32f,.08f,.18f,1f))
+                    spring(dampingRatio=.97f, stiffness=680f*speed.pow(2), visibilityThreshold=.003f)
+                else tween(duration, easing=CubicBezierEasing(.2f,.0f,.12f,1f))
                 animation.animateTo(if (release.commit) 1f else 0f, spec, initialVelocity=release.velocity) {
                     setProgress(s, value)
                 }
@@ -213,8 +253,11 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
                             if(!ready) alpha=if(outgoing)1f else 0f
                             // Crossfade full-size, stationary surfaces; never expose
                             // the container as a detached, shrinking page.
-                            else if(oldOnTop) alpha=if(outgoing)1f-p else 1f
-                            else alpha=if(outgoing)1f else p
+                            else {
+                                val blend = if (s.vertical || s.mode == 1) p else smooth((p-.18f)/.64f)
+                                if(oldOnTop) alpha=if(outgoing)1f-blend else 1f
+                                else alpha=if(outgoing)1f else blend
+                            }
                         }
                     })
             }
