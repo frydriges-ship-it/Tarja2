@@ -4,6 +4,8 @@ import re
 import subprocess
 import sys
 import time
+import tempfile
+import wave
 import xml.etree.ElementTree as ET
 
 OUT = pathlib.Path("ui-smoke")
@@ -21,6 +23,45 @@ def dump(name):
     data = adb("shell", "cat", "/sdcard/window.xml")
     (OUT / (name + ".xml")).write_text(data, encoding="utf-8")
     return ET.fromstring(data)
+
+def has_label(root, label):
+    return any(label in (n.get("text"), n.get("content-desc")) for n in root.iter("node"))
+
+def wait_label(name, label, timeout=35):
+    deadline = time.monotonic() + timeout
+    while True:
+        root = dump(name)
+        if has_label(root, label):
+            return root
+        if time.monotonic() >= deadline:
+            shot(name+"-missing")
+            raise AssertionError("Missing expected label: "+label)
+        time.sleep(1)
+
+def seed_music():
+    # Real MediaStore files: exercise a populated nested folder tree, not
+    # only the empty-state screen. The short WAVs are generated for this test.
+    fixture = [("AlbumA","TarjaSmokeA.wav"),("AlbumA/Nested","TarjaSmokeNested.wav"),("AlbumB","TarjaSmokeB.wav")]
+    with tempfile.TemporaryDirectory() as temp:
+        for folder, name in fixture:
+            local = pathlib.Path(temp)/name
+            with wave.open(str(local),"wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(22050)
+                w.writeframes(b"\x00\x00"*44100)
+            remote = "/sdcard/Music/TarjaSmoke/"+folder
+            adb("shell","mkdir","-p",remote)
+            adb("push",str(local),remote+"/"+name)
+            adb("shell","am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE","-d","file://"+remote+"/"+name)
+    deadline=time.monotonic()+35
+    while time.monotonic()<deadline:
+        rows=adb("shell","content","query","--uri","content://media/external/audio/media","--projection","_display_name")
+        if all(name in rows for _,name in fixture):
+            print("MediaStore fixture: three tracks in nested folders")
+            return
+        time.sleep(2)
+    raise AssertionError("Fixture not indexed in MediaStore")
 
 def tap_label(root, label):
     for node in root.iter("node"):
@@ -56,6 +97,7 @@ try:
     print(result)
     if "Success" not in result:
         raise AssertionError("APK installation failed")
+    seed_music()
     adb("logcat", "-c")
     print(adb("shell", "am", "start", "-W", "-n", PACKAGE+"/.MainActivity"))
     time.sleep(3)
@@ -86,11 +128,22 @@ try:
     tap_label(library, "Папки")
     alive()
     shot("02a-folders")
-    dump("02a-folders")
-    adb("shell", "input", "keyevent", "4")
-    time.sleep(1.3)
-    alive()
-    library = dump("02b-library-return")
+    # Default root on a fresh install is the full indexed catalog.
+    for depth,label in enumerate(["storage","emulated","0","Music","TarjaSmoke","AlbumA","Nested"]):
+        folders=wait_label("02a-folder-"+str(depth),label)
+        tap_label(folders,label)
+        alive()
+    shot("02a-nested")
+    wait_label("02a-nested","TarjaSmokeNested")
+    swipe_fraction(.8,.48,.65,.48,900,"02a-folder-cancel")
+    wait_label("02a-folder-cancel-state","TarjaSmokeNested")
+    swipe_fraction(.8,.48,.16,.48,950,"02a-folder-commit")
+    wait_label("02a-folder-commit-state","Nested")
+    for _ in range(7):
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(.8)
+        alive()
+    library = wait_label("02b-library-return","Треки")
     tap_label(library, "Треки")
     alive()
     shot("03-tracks")
