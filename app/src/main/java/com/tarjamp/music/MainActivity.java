@@ -73,7 +73,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean libraryEdgeRoute(){return page.equals("library")||page.equals("home");}
     boolean hasLibraryHero(){return page.equals("library")&&(filter.equals("Папки")||selectedGroup!=null);}
     int libraryTopInset(){return safeTop+dp(6);}
-    void applySafeInsets(){if(root==null)return;root.setPadding(safeLeft,libraryEdgeRoute()?0:libraryTopInset(),safeRight,safeBottom+dp(6));if(libraryEdgeRoute()){applyContentInsets();updateHeroInsets();}}
+    void applySafeInsets(){if(root==null)return;root.setPadding(safeLeft,libraryEdgeRoute()?0:libraryTopInset(),safeRight,safeBottom+dp(6));if(libraryEdgeRoute()&&stage!=null&&stage.getTag()==body){applyContentInsets();updateHeroInsets();}}
     void updateHeroInsets(){
         if(bannerGroup==null||bannerContent==null||bannerGroup.getChildCount()<3)return;
         int top=libraryTopInset(),full=top+dp(46)+bannerFullHeight,visible=top+dp(46)+bannerHeight();

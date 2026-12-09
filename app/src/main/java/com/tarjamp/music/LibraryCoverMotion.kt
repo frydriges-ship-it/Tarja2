@@ -40,7 +40,7 @@ class LibraryCoverMotion(
             val r=min(min(rect.width(),rect.height())*.5f,mix(startRadius,endRadius,p))
             // The final header is already underneath; hand over to it instead
             // of keeping the sprite over its buttons or text.
-            val opacity=(if(reverse)(p/.10f).coerceIn(0f,1f) else 1f)*(if(reverse)1f else 1f-((p-.78f)/.22f).coerceIn(0f,1f))
+            val opacity=(if(reverse)(p/.10f).coerceIn(0f,1f) else 1f)*(if(reverse)1f else 1f-((p-.72f)/.28f).coerceIn(0f,1f))
             paint.alpha=(255f*opacity).toInt()
             val topRadius=min(r,if(reverse)endRadius*p else startRadius*(1f-p))
             for(i in 0..3)radii[i]=topRadius

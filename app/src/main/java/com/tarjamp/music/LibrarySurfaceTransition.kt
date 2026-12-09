@@ -45,6 +45,7 @@ class LibrarySurfaceTransition(
     private var oldImageAlpha=1f
     private var newImageAlpha=1f
     private var frames=0
+    private var layoutAttempts=0
     private fun bounds(v:View?):RectF? {
         if(v==null||v.width<2||v.height<2)return null
         val root=IntArray(2);val here=IntArray(2);host.getLocationOnScreen(root);v.getLocationOnScreen(here)
@@ -58,9 +59,14 @@ class LibrarySurfaceTransition(
         outgoing.bringToFront()
         listener=object:ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw():Boolean {
+                if(ended)return true
+                // Lazy rows may finish placement a frame after Android layout.
+                // Wait briefly for the actual target rather than using a stale rectangle.
+                val key=if(direction<0)returnKey else selectedKey
+                val row=if(direction<0)newList?.sharedRow(key) else oldList?.sharedRow(key)
+                if(mode==0&&key!=null&&row?.title==null&&layoutAttempts++<2){viewport.postInvalidateOnAnimation();return true}
                 listener?.let{if(viewport.viewTreeObserver.isAlive)viewport.viewTreeObserver.removeOnPreDrawListener(it)}
                 listener=null
-                if(ended)return true
                 if(mode==0){
                     val back=direction<0
                     sharedList=if(back)newList else oldList
@@ -73,7 +79,7 @@ class LibrarySurfaceTransition(
                     if(bitmap!=null&&visible(rowBounds)&&visible(heroBounds)&&heroBounds!!.height()>rowRadius*4){
                         cover=if(back)LibraryCoverMotion(host,bitmap,heroBounds,rowBounds!!,heroRadius,rowRadius,true)
                             else LibraryCoverMotion(host,bitmap,rowBounds!!,heroBounds,rowRadius,heroRadius,false)
-                        if(back)oldImage?.alpha=0f else newImage?.alpha=0f
+                        if(!back)newImage?.alpha=0f
                     }
                     val header=if(back)oldTitle else newTitle
                     val ht=LibrarySharedTitle.anchor(host,header)
@@ -102,11 +108,11 @@ class LibrarySurfaceTransition(
         frames++
         // Only the two shared elements move. All other content keeps its
         // position, size and layout; a short fade-through avoids duplicate text.
-        outgoing.alpha=1f-smooth(p/.48f)
-        incoming.alpha=smooth((p-.38f)/.62f)
+        outgoing.alpha=1f-smooth(p/.46f)
+        incoming.alpha=smooth((p-.44f)/.56f)
         cover?.let{
             it.frame(p)
-            if(direction>0)newImage?.alpha=newImageAlpha*smooth((p-.78f)/.22f)
+            if(direction>0)newImage?.alpha=newImageAlpha*smooth((p-.72f)/.28f)
             else oldImage?.alpha=oldImageAlpha*(1f-smooth(p/.16f))
         }
         title?.frame(p)
