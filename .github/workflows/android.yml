@@ -5,6 +5,9 @@ on:
     branches: [main, compose-classic]
 permissions:
   contents: read
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -26,6 +29,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
       - name: Bundle open-license multilingual fonts
         run: python3 tools/fetch_fonts.py
       - name: Bundle upstream vector icon families
@@ -105,7 +109,15 @@ jobs:
             export PLAYER_STORE_PASSWORD="${PLAYER_STORE_PASSWORD:-$LEGACY_STORE_PASSWORD}"
             export PLAYER_KEY_ALIAS="${PLAYER_KEY_ALIAS:-$LEGACY_KEY_ALIAS}"
             export PLAYER_KEY_PASSWORD="${PLAYER_KEY_PASSWORD:-$LEGACY_KEY_PASSWORD}"
-            for attempt in 1 2 3 4; do
+            if gradle --offline --no-daemon assembleRelease > "$RUNNER_TEMP/assemble.log" 2>&1; then
+              cat "$RUNNER_TEMP/assemble.log"
+              echo "Built using cached Gradle dependencies"
+            else
+              cat "$RUNNER_TEMP/assemble.log"
+              if ! grep -Eqi 'offline mode|no cached version|not available for offline|no cached resource' "$RUNNER_TEMP/assemble.log"; then
+                exit 1
+              fi
+              for attempt in 1 2 3 4; do
               if gradle --no-daemon assembleRelease > "$RUNNER_TEMP/assemble.log" 2>&1; then
                 cat "$RUNNER_TEMP/assemble.log"
                 break
@@ -115,8 +127,9 @@ jobs:
                 exit 1
               fi
               echo "::warning::Temporary dependency download failure; retry $attempt of 3"
-              sleep "$((attempt * 45))"
-            done
+              sleep "$((attempt * 60))"
+              done
+            fi
             cp app/build/outputs/apk/release/app-release.apk "$APK_PATH"
           else
             echo "::error::Permanent signing key is missing. Configure TARJAMP_SIGNING."
