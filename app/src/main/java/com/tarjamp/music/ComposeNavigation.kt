@@ -7,274 +7,201 @@ import android.util.Log
 import android.view.FrameMetrics
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.Window
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.zIndex
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
+import java.util.function.Consumer
 import kotlin.math.max
-import kotlin.math.pow
 
-/** Two live pages, one gesture progress. No page snapshot or rectangular page reveal. */
+/**
+ * Stable surface compositor. Native Compose content and legacy content share
+ * one Jetpack Compose animation clock, with no AndroidView reparenting.
+ */
 class ComposeNavigation(private val host: MainActivity, private val container: FrameLayout) {
-    private data class Release(val commit: Boolean, val velocity: Float)
+    private data class Release(val commit:Boolean,val velocity:Float)
     private class Scene(
-        val id: Int, val current: FrameLayout, val outgoing: FrameLayout?,
-        val back: Boolean, val vertical: Boolean, val mode: Int, val duration: Int,
-        val art: MainActivity.ArtMorph?, val target: View?, val interactive: Boolean, val sign: Float,
-        val focus: RectF? = null
+        val current:FrameLayout,val old:FrameLayout,val back:Boolean,val vertical:Boolean,
+        val mode:Int,val duration:Int,val art:MainActivity.ArtMorph?,val target:View?,
+        val interactive:Boolean,val sign:Float
     ) {
-        var laidOut = false
-        var incomingBody: View? = null
-        var outgoingBody: View? = null
-        val progress = mutableFloatStateOf(if (outgoing == null) 1f else 0f)
-        val release = mutableStateOf<Release?>(null)
+        var progress=0f
+        var ready=false
+        var release:Release?=null
+        var motion:ComposeMotion.Handle?=null
+        var preDraw:ViewTreeObserver.OnPreDrawListener?=null
+        var incoming:View?=null
+        var outgoing:View?=null
+        var morph:MainActivity.MorphArt?=null
+        var source:View?=null
+        var sourceAlpha=1f
+        var end:View?=null
+        var endAlpha=1f
     }
-    private var scene by mutableStateOf<Scene?>(null)
-    private var serial = 0
-    private val metrics = FrameProbe(host)
-    private val compose = ComposeView(host).apply {
-        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        setContent { scene?.let { Render(it) } }
+    private var active:Scene?=null
+    private val metrics=FrameProbe(host)
+    private fun mount(v:FrameLayout) {
+        if(v.parent===container)return
+        (v.parent as? ViewGroup)?.removeView(v)
+        container.addView(v,FrameLayout.LayoutParams(-1,-1))
     }
-    init { container.addView(compose, FrameLayout.LayoutParams(-1, -1)) }
-
-    fun present(current: FrameLayout, outgoing: FrameLayout?, back: Boolean, vertical: Boolean,
-                mode: Int, duration: Int, art: MainActivity.ArtMorph?, target: View?,
-                interactive: Boolean, sign: Float) {
-        val usable = outgoing?.takeIf { it !== current && it.isAttachedToWindow }
-        val picture = art?.takeIf { usable != null && target != null && mode == 0 && it.destination != 2 }
-        serial++
-        scene = Scene(serial, current, usable, back, vertical, mode, duration,
-            picture, if (picture == null) null else target, interactive && usable != null, sign,
-            art?.takeIf { it.destination == 2 }?.from)
-        host.screenAnimating = usable != null
-        if (usable == null) metrics.finish()
+    private fun retain(v:FrameLayout) {
+        mount(v)
+        for(i in container.childCount-1 downTo 0)if(container.getChildAt(i)!==v)container.removeViewAt(i)
+        reset(v)
     }
-
-    /** MotionEvent updates exactly the same state read by the Compose render layers. */
-    fun drag(fraction: Float) {
-        val s = scene ?: return
-        if (s.interactive && s.release.value == null) setProgress(s, fraction)
-    }
-    fun release(commit: Boolean, velocity: Float) {
-        val s = scene ?: return
-        if (s.interactive && s.release.value == null) {
-            Log.i("TarjaMotion","gestureRelease fraction="+s.progress.floatValue+" commit="+commit+" velocity="+velocity)
-            s.release.value = Release(commit, velocity.coerceIn(-4f,4f))
+    fun present(current:FrameLayout,outgoing:FrameLayout?,back:Boolean,vertical:Boolean,
+                mode:Int,duration:Int,art:MainActivity.ArtMorph?,target:View?,interactive:Boolean,sign:Float) {
+        active?.let { complete(it,true,false) }
+        val old=outgoing?.takeIf{it!==current && it.parent===container && it.width>0}
+        if(old==null || mode==2) {
+            retain(current)
+            host.screenAnimating=false
+            return
         }
+        val s=Scene(current,old,back,vertical,mode,duration,art,target,interactive,sign)
+        active=s
+        host.screenAnimating=true
+        current.alpha=0f
+        mount(current)
+        // Keep the old surface in front until the new one has actually been laid out.
+        old.bringToFront()
+        val observer=container.viewTreeObserver
+        val listener=object:ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw():Boolean {
+                if(container.viewTreeObserver.isAlive)container.viewTreeObserver.removeOnPreDrawListener(this)
+                s.preDraw=null
+                if(active===s) prepare(s)
+                return true
+            }
+        }
+        s.preDraw=listener
+        observer.addOnPreDrawListener(listener)
+        container.requestLayout()
+        container.invalidate()
     }
-
-    private fun reset(v: View) {
-        v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.alpha=1f
-        v.pivotX=v.width*.5f;v.pivotY=v.height*.5f
-    }
-
-    // Only the weighted content column moves. The window, background and dock
-    // retain their bounds throughout navigation, including interactive back.
-    private fun findBody(page: FrameLayout): View? {
-        for (i in 0 until page.childCount) {
-            val root = page.getChildAt(i) as? LinearLayout ?: continue
-            for (j in 0 until root.childCount) {
-                val child = root.getChildAt(j)
-                val lp = child.layoutParams as? LinearLayout.LayoutParams
-                if (lp != null && lp.weight > 0f) return child
+    private fun content(page:FrameLayout):View? {
+        (page.tag as? View)?.let{return it}
+        for(i in 0 until page.childCount) {
+            val root=page.getChildAt(i) as? LinearLayout ?: continue
+            for(j in 0 until root.childCount) {
+                val child=root.getChildAt(j)
+                if((child.layoutParams as? LinearLayout.LayoutParams)?.weight?.let{it>0f}==true)return child
             }
         }
         return null
     }
-    private fun anchor(v: View?, focus: RectF?) {
-        if (v == null) return
-        if (focus == null) {
-            v.pivotX = v.width * .5f
-            v.pivotY = v.height * .45f
-            return
+    private fun reset(v:View?) {
+        if(v==null)return
+        v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f
+        v.pivotX=v.width*.5f;v.pivotY=v.height*.5f
+    }
+    private fun anchor(v:View?,rect:RectF?) {
+        if(v==null)return
+        v.pivotX=v.width*.5f;v.pivotY=v.height*.45f
+        if(rect!=null) {
+            val root=IntArray(2);val here=IntArray(2)
+            container.getLocationOnScreen(root);v.getLocationOnScreen(here)
+            v.pivotX=(rect.centerX()+root[0]-here[0]).coerceIn(0f,v.width.toFloat())
+            v.pivotY=(rect.centerY()+root[1]-here[1]).coerceIn(0f,v.height.toFloat())
         }
-        val hostLocation = IntArray(2)
-        val viewLocation = IntArray(2)
-        container.getLocationOnScreen(hostLocation)
-        v.getLocationOnScreen(viewLocation)
-        v.pivotX = (focus.centerX()+hostLocation[0]-viewLocation[0]).coerceIn(0f,v.width.toFloat())
-        v.pivotY = (focus.centerY()+hostLocation[1]-viewLocation[1]).coerceIn(0f,v.height.toFloat())
     }
-    private fun smooth(value: Float): Float {
-        val x = value.coerceIn(0f,1f)
-        return x*x*(3f-2f*x)
-    }
-    private fun setProgress(s: Scene, value: Float) {
-        val p = value.coerceIn(0f,1f)
-        if (s.laidOut && s.mode == 0) {
-            val direction = if (s.back) (if (s.sign != 0f) s.sign else 1f) else
-                (if (s.sign != 0f) -s.sign else 1f)
-            val density = host.resources.displayMetrics.density
-            val span = if (s.vertical) s.current.height.toFloat() else s.current.width.toFloat()
-            val primary = if (s.interactive) span * (if (s.vertical) .34f else .42f)
-                else (if (s.vertical) 76f else 42f) * density
-            val secondary = (if (s.vertical) 24f else 18f) * density
-            fun position(v: View?, offset: Float, scale: Float) {
-                if (v == null) return
-                v.translationX = if (s.vertical) 0f else offset
-                v.translationY = if (s.vertical) offset else 0f
-                v.scaleX = scale
-                v.scaleY = scale
+    private fun prepare(s:Scene) {
+        s.incoming=content(s.current);s.outgoing=content(s.old)
+        val focus=s.art?.takeIf{it.destination==2}?.from
+        if(!s.vertical){anchor(s.outgoing,if(s.back)null else focus);anchor(s.incoming,if(s.back)focus else null)}
+        val art=s.art
+        val target=s.target
+        if(s.mode==0 && art!=null && art.destination!=2 && art.bitmap!=null && target!=null && target.width>1 && target.height>1) {
+            val end=host.screenRect(target)
+            if(end.width()>1 && end.height()>1) {
+                val radius=host.dp((if(art.destination==3)host.dockRadius/2 else host.radius).toFloat()).toFloat()
+                val drawing=MainActivity.MorphArt(art.bitmap,art.from,end,art.radius,radius)
+                drawing.setBounds(0,0,container.width,container.height)
+                s.morph=drawing
+                s.source=art.source;s.sourceAlpha=art.source?.alpha?:1f
+                art.source?.alpha=0f
+                s.end=target;s.endAlpha=target.alpha;target.alpha=0f
+                container.overlay.add(drawing)
             }
-            if (s.vertical) {
-                // Preserve the artwork-led player / lyrics transition.
-                if (s.back) {
-                    position(s.outgoingBody, direction * primary * p, 1f)
-                    position(s.incomingBody, -direction * secondary * (1f-p), 1f)
+        }
+        s.ready=true
+        if(s.back || s.mode==1)s.old.bringToFront() else s.current.bringToFront()
+        metrics.begin()
+        apply(s,s.progress)
+        if(!s.interactive) settle(s,Release(true,0f)) else s.release?.let{settle(s,it)}
+    }
+    fun drag(fraction:Float) {
+        val s=active?:return
+        if(s.interactive && s.release==null)apply(s,fraction)
+    }
+    fun release(commit:Boolean,velocity:Float) {
+        val s=active?:return
+        if(!s.interactive || s.release!=null)return
+        val r=Release(commit,velocity.coerceIn(-4f,4f))
+        s.release=r
+        if(s.ready)settle(s,r)
+    }
+    private fun smooth(v:Float):Float {
+        val p=v.coerceIn(0f,1f)
+        return p*p*(3f-2f*p)
+    }
+    private fun apply(s:Scene,value:Float) {
+        val p=value.coerceIn(0f,1f)
+        s.progress=p
+        if(!s.ready)return
+        val sign=if(s.sign!=0f) s.sign else 1f
+        val density=host.resources.displayMetrics.density
+        fun move(v:View?,x:Float,y:Float,scale:Float) {
+            if(v==null)return
+            v.translationX=x;v.translationY=y;v.scaleX=scale;v.scaleY=scale
+        }
+        if(s.mode==0) {
+            if(s.vertical) {
+                val distance=if(s.interactive)container.height*.34f else 76f*density
+                if(s.back) {
+                    move(s.outgoing,0f,sign*distance*p,1f)
+                    move(s.incoming,0f,-sign*18f*density*(1f-p),1f)
                 } else {
-                    position(s.outgoingBody, -direction * secondary * p, 1f)
-                    position(s.incomingBody, direction * primary * (1f-p), 1f)
+                    move(s.outgoing,0f,-20f*density*p,1f)
+                    move(s.incoming,0f,(if(s.sign!=0f)-s.sign else 1f)*distance*(1f-p),1f)
                 }
-            } else if (s.back) {
-                // Reverse the folder zoom toward the original selected row.
-                val shift = if (s.interactive) direction * primary * p else direction * 14f * density * p
-                position(s.outgoingBody, shift, 1f-.12f*p)
-                position(s.incomingBody, -direction * 12f * density * (1f-p), 1f+.24f*(1f-p))
-                s.outgoingBody?.alpha=1f-smooth((p-.38f)/.58f)
+            } else if(s.back) {
+                val x=if(s.interactive)container.width*.42f*p else 22f*density*p
+                move(s.outgoing,sign*x,0f,1f-.13f*p)
+                move(s.incoming,-sign*12f*density*(1f-p),0f,1f+.24f*(1f-p))
             } else {
-                // The selected item is the visual origin; no whole-window zoom.
-                position(s.outgoingBody, -direction * 12f * density * p, 1f+.24f*p)
-                position(s.incomingBody, direction * 20f * density * (1f-p), .88f+.12f*p)
-                s.outgoingBody?.alpha=1f-smooth((p-.38f)/.58f)
+                move(s.outgoing,-12f*density*p,0f,1f+.24f*p)
+                move(s.incoming,24f*density*(1f-p),0f,.87f+.13f*p)
             }
         }
-        s.progress.floatValue = p
+        val alpha=if(s.vertical || s.mode==1)p else smooth((p-.12f)/.72f)
+        if(s.back || s.mode==1) {s.old.alpha=1f-alpha;s.current.alpha=1f}
+        else {s.old.alpha=1f;s.current.alpha=alpha}
+        s.morph?.let{it.progress=p;it.invalidateSelf()}
     }
-
-    @Composable private fun Render(s: Scene) {
-        var ready by remember(s.id) { mutableStateOf(s.outgoing == null) }
-        var overlay by remember(s.id) { mutableStateOf<MainActivity.MorphArt?>(null) }
-        val old = s.outgoing
-        LaunchedEffect(s.id) {
-            if (old == null) return@LaunchedEffect
-            var sourceAlpha = 1f
-            var targetAlpha = 1f
-            var source: View? = null
-            var target: View? = null
-            var cancelled = false
-            try {
-                // Both pages must have their final layout before calculating artwork bounds.
-                for (i in 0 until 6) {
-                    if (s.current.isAttachedToWindow && s.current.isLaidOut &&
-                        (s.target == null || s.target.isLaidOut)) break
-                    withFrameNanos { }
-                }
-                val data = s.art
-                val endView = s.target
-                if (data != null && endView != null && endView.isShown && endView.width > 1 && endView.height > 1) {
-                    val end = host.screenRect(endView)
-                    if (end.width() > 1 && end.height() > 1) {
-                        val radius = host.dp((if (data.destination == 2) 0 else if (data.destination == 3) host.dockRadius / 2 else host.radius).toFloat()).toFloat()
-                        overlay = MainActivity.MorphArt(data.bitmap, data.from, end, data.radius, radius)
-                        source = data.source
-                        sourceAlpha = source.alpha
-                        source.alpha = 0f
-                        target = endView
-                        targetAlpha = target.alpha
-                        target.alpha = 0f
-                    }
-                }
-                reset(old)
-                s.incomingBody = findBody(s.current)
-                s.outgoingBody = findBody(old)
-                if (!s.vertical) {
-                    anchor(s.outgoingBody, if (s.back) null else s.focus)
-                    anchor(s.incomingBody, if (s.back) s.focus else null)
-                }
-                s.laidOut = true
-                setProgress(s, s.progress.floatValue)
-                metrics.begin()
-                ready = true
-                val release = if (s.interactive) snapshotFlow { s.release.value }.filterNotNull().first() else Release(true,0f)
-                cancelled = !release.commit
-                val start = s.progress.floatValue
-                val animation = Animatable(start)
-                val duration = if (s.vertical) s.duration.coerceIn(220,380)
-                    else (s.duration * .72f).toInt().coerceIn(170,300)
-                val speed = 240f / duration
-                val spec: AnimationSpec<Float> = if (s.interactive)
-                    spring(dampingRatio=.97f, stiffness=680f*speed.pow(2), visibilityThreshold=.003f)
-                else tween(duration, easing=CubicBezierEasing(.2f,.0f,.12f,1f))
-                animation.animateTo(if (release.commit) 1f else 0f, spec, initialVelocity=release.velocity) {
-                    setProgress(s, value)
-                }
-            } finally {
-                source?.alpha=sourceAlpha
-                target?.alpha=targetAlpha
-                overlay=null
-                s.laidOut = false
-                s.outgoingBody?.let { reset(it) }
-                s.incomingBody?.let { reset(it) }
-                reset(old)
-                metrics.finish()
-                if (scene?.id==s.id&&!host.destroyed) {
-                    val visible=if(cancelled) old else s.current
-                    scene=Scene(++serial,visible,null,false,false,0,0,null,null,false,0f)
-                    host.motionFinished(cancelled)
-                }
-            }
-        }
-        Box(Modifier.fillMaxSize()) {
-            val pages=if(old==null) listOf(s.current) else listOf(old,s.current)
-            for(page in pages) key(page) {
-                val outgoing=page===old
-                val oldOnTop=s.back||s.mode==1||!ready
-                AndroidView(factory={
-                    (page.parent as? ViewGroup)?.removeView(page)
-                    page
-                }, modifier=Modifier.fillMaxSize().zIndex(if(outgoing==oldOnTop)1f else 0f)
-                    .graphicsLayer {
-                        val p=s.progress.floatValue.coerceIn(0f,1f)
-                        clip=true
-                        alpha=1f;scaleX=1f;scaleY=1f;translationX=0f;translationY=0f
-                        transformOrigin=TransformOrigin(.5f,.5f)
-                        if(old!=null) {
-                            if(!ready) alpha=if(outgoing)1f else 0f
-                            // Crossfade full-size, stationary surfaces; never expose
-                            // the container as a detached, shrinking page.
-                            else {
-                                val blend = if (s.vertical || s.mode == 1) p else smooth((p-.18f)/.64f)
-                                if(oldOnTop) alpha=if(outgoing)1f-blend else 1f
-                                else alpha=if(outgoing)1f else blend
-                            }
-                        }
-                    })
-            }
-            overlay?.let { art ->
-                Canvas(Modifier.fillMaxSize().zIndex(3f)) {
-                    art.progress=s.progress.floatValue.coerceIn(0f,1f)
-                    art.setBounds(0,0,size.width.toInt(),size.height.toInt())
-                    drawIntoCanvas { art.draw(it.nativeCanvas) }
-                }
-            }
-        }
+    private fun settle(s:Scene,r:Release) {
+        if(active!==s)return
+        s.motion?.cancel()
+        val end=if(r.commit)1f else 0f
+        val update=Consumer<Float>{if(active===s)apply(s,it)}
+        val done=Runnable{if(active===s)complete(s,r.commit,true)}
+        if(s.interactive) s.motion=ComposeMotion.springFloat(s.progress,end,r.velocity,update,done)
+        else s.motion=ComposeMotion.tweenFloat(s.progress,end,if(s.vertical)s.duration.coerceIn(220,380) else (s.duration*.75f).toInt().coerceIn(180,300),update,done)
     }
-
-    fun dispose() {
-        metrics.close()
-        compose.disposeComposition()
+    private fun complete(s:Scene,commit:Boolean,notify:Boolean) {
+        if(active!==s)return
+        active=null
+        s.motion?.cancel()
+        s.preDraw?.let{if(container.viewTreeObserver.isAlive)container.viewTreeObserver.removeOnPreDrawListener(it)}
+        s.source?.alpha=s.sourceAlpha;s.end?.alpha=s.endAlpha
+        s.morph?.let{container.overlay.remove(it)}
+        reset(s.incoming);reset(s.outgoing);reset(s.old);reset(s.current)
+        retain(if(commit)s.current else s.old)
+        metrics.finish()
+        if(notify&&!host.destroyed)host.motionFinished(!commit)
     }
+    fun dispose() {active?.let{complete(it,true,false)};metrics.close()}
 
     /** Local frame timing for real-device logcat profiling, not a claim of 120 fps. */
     private class FrameProbe(private val h: MainActivity) {
