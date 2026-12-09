@@ -1,6 +1,7 @@
 package com.tarjamp.music
 
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -23,7 +24,7 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
     private class Scene(
         val current:FrameLayout,val old:FrameLayout,val back:Boolean,val vertical:Boolean,
         val mode:Int,val duration:Int,val art:MainActivity.ArtMorph?,val target:View?,
-        val interactive:Boolean,val sign:Float
+        val interactive:Boolean,val sign:Float,val library:Boolean
     ) {
         var progress=0f
         var ready=false
@@ -37,6 +38,11 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
         var sourceAlpha=1f
         var end:View?=null
         var endAlpha=1f
+        var oldBackground:Drawable?=null
+        var isolated=false
+        val hiddenChrome=mutableListOf<Pair<View,Int>>()
+        var incomingList:View?=null
+        var outgoingList:View?=null
     }
     private var active:Scene?=null
     private val metrics=FrameProbe(host)
@@ -51,7 +57,7 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
         reset(v)
     }
     fun present(current:FrameLayout,outgoing:FrameLayout?,back:Boolean,vertical:Boolean,
-                mode:Int,duration:Int,art:MainActivity.ArtMorph?,target:View?,interactive:Boolean,sign:Float) {
+                mode:Int,duration:Int,art:MainActivity.ArtMorph?,target:View?,interactive:Boolean,sign:Float,library:Boolean) {
         active?.let { complete(it,true,false) }
         val old=outgoing?.takeIf{it!==current && it.parent===container && it.width>0}
         if(old==null || mode==2) {
@@ -59,7 +65,7 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
             host.screenAnimating=false
             return
         }
-        val s=Scene(current,old,back,vertical,mode,duration,art,target,interactive,sign)
+        val s=Scene(current,old,back,vertical,mode,duration,art,target,interactive,sign,library && !vertical)
         active=s
         host.screenAnimating=true
         current.alpha=0f
@@ -106,10 +112,46 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
             v.pivotY=(rect.centerY()+root[1]-here[1]).coerceIn(0f,v.height.toFloat())
         }
     }
+    // The library has one stationary background and dock. Only the list
+    // moves; header and banner stay in their own fixed coordinate system.
+    private fun listContent(body:View?):View? {
+        val column=body as? LinearLayout ?: return null
+        for(i in column.childCount-1 downTo 0) {
+            val child=column.getChildAt(i)
+            val lp=child.layoutParams as? LinearLayout.LayoutParams
+            if(lp!=null && lp.weight>0f)return child
+        }
+        return null
+    }
+    private fun isolateLibrary(s:Scene) {
+        s.isolated=true
+        s.oldBackground=s.old.background
+        s.old.background=null
+        val root=(s.outgoing?.parent as? View)?.parent as? LinearLayout
+        if(root!=null) {
+            val viewport=s.outgoing?.parent
+            for(i in 0 until root.childCount) {
+                val child=root.getChildAt(i)
+                if(child!==viewport) {
+                    s.hiddenChrome.add(child to child.visibility)
+                    child.visibility=View.INVISIBLE
+                }
+            }
+        }
+        s.incomingList=listContent(s.incoming)
+        s.outgoingList=listContent(s.outgoing)
+        val focus=s.art?.takeIf{it.destination==2}?.from
+        anchor(s.outgoingList,if(s.back)null else focus)
+        anchor(s.incomingList,if(s.back)focus else null)
+        s.current.alpha=1f
+        s.old.alpha=1f
+        s.old.bringToFront()
+    }
     private fun prepare(s:Scene) {
         s.incoming=content(s.current);s.outgoing=content(s.old)
         val focus=s.art?.takeIf{it.destination==2}?.from
-        if(!s.vertical){anchor(s.outgoing,if(s.back)null else focus);anchor(s.incoming,if(s.back)focus else null)}
+        if(s.library && s.incoming!=null && s.outgoing!=null) isolateLibrary(s)
+        else if(!s.vertical){anchor(s.outgoing,if(s.back)null else focus);anchor(s.incoming,if(s.back)focus else null)}
         val art=s.art
         val target=s.target
         if(s.mode==0 && art!=null && art.destination!=2 && art.bitmap!=null && target!=null && target.width>1 && target.height>1) {
@@ -126,7 +168,7 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
             }
         }
         s.ready=true
-        if(s.back || s.mode==1)s.old.bringToFront() else s.current.bringToFront()
+        if(s.isolated || s.back || s.mode==1)s.old.bringToFront() else s.current.bringToFront()
         metrics.begin()
         apply(s,s.progress)
         if(!s.interactive) settle(s,Release(true,0f)) else s.release?.let{settle(s,it)}
@@ -156,6 +198,26 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
         fun move(v:View?,x:Float,y:Float,scale:Float) {
             if(v==null)return
             v.translationX=x;v.translationY=y;v.scaleX=scale;v.scaleY=scale
+        }
+        if(s.isolated) {
+            // Fade through, never blend two sets of text, artwork or controls.
+            // There is no translation, scaling or translucency on either page.
+            val cut=.42f
+            val outP=(p/cut).coerceIn(0f,1f)
+            val inP=((p-cut)/(1f-cut)).coerceIn(0f,1f)
+            s.outgoing?.alpha=1f-smooth(outP)
+            s.incoming?.alpha=smooth(inP)
+            if(s.mode==0) {
+                if(s.back) {
+                    val distance=if(s.interactive)container.width*.42f else 32f*density
+                    move(s.outgoingList,sign*distance*p,0f,1f-.045f*outP)
+                    move(s.incomingList,-sign*18f*density*(1f-inP),0f,1f+.055f*(1f-inP))
+                } else {
+                    move(s.outgoingList,-12f*density*outP,0f,1f+.055f*outP)
+                    move(s.incomingList,18f*density*(1f-inP),0f,.945f+.055f*inP)
+                }
+            }
+            return
         }
         if(s.mode==0) {
             if(s.vertical) {
@@ -188,7 +250,7 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
         val update=Consumer<Float>{if(active===s)apply(s,it)}
         val done=Runnable{if(active===s)complete(s,r.commit,true)}
         if(s.interactive) s.motion=ComposeMotion.springFloat(s.progress,end,r.velocity,update,done)
-        else s.motion=ComposeMotion.tweenFloat(s.progress,end,if(s.vertical)s.duration.coerceIn(220,380) else (s.duration*.75f).toInt().coerceIn(180,300),update,done)
+        else s.motion=ComposeMotion.tweenFloat(s.progress,end,if(s.vertical)s.duration.coerceIn(220,380) else if(s.library)(s.duration*.78f).toInt().coerceIn(200,280) else (s.duration*.75f).toInt().coerceIn(180,300),update,done)
     }
     private fun complete(s:Scene,commit:Boolean,notify:Boolean) {
         if(active!==s)return
@@ -197,7 +259,12 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
         s.preDraw?.let{if(container.viewTreeObserver.isAlive)container.viewTreeObserver.removeOnPreDrawListener(it)}
         s.source?.alpha=s.sourceAlpha;s.end?.alpha=s.endAlpha
         s.morph?.let{container.overlay.remove(it)}
+        reset(s.incomingList);reset(s.outgoingList)
         reset(s.incoming);reset(s.outgoing);reset(s.old);reset(s.current)
+        if(s.isolated) {
+            s.old.background=s.oldBackground
+            s.hiddenChrome.forEach{(view,visibility)->view.visibility=visibility}
+        }
         retain(if(commit)s.current else s.old)
         metrics.finish()
         if(notify&&!host.destroyed)host.motionFinished(!commit)
