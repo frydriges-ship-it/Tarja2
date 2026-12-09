@@ -27,7 +27,7 @@ public class PlayerService extends Service {
             else if(change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){resumeOnFocus=isPlaying();pauseInternal(false);}
             else if(change==AudioManager.AUDIOFOCUS_LOSS){resumeOnFocus=false;pauseInternal(true);}
         }).build();
-        session=new MediaSession(this,"TarjaMP"); session.setCallback(new MediaSession.Callback(){
+        session=new MediaSession(this,"TARJA MUSE"); session.setCallback(new MediaSession.Callback(){
             @Override public void onPlay(){resume();} @Override public void onPause(){pause();} @Override public void onSkipToNext(){next();} @Override public void onSkipToPrevious(){previous();} @Override public void onSeekTo(long p){seek((int)p);} @Override public void onStop(){stopPlayback();}
         }); session.setActive(true);
         NotificationChannel ch=new NotificationChannel("playback","Воспроизведение",NotificationManager.IMPORTANCE_LOW); getSystemService(NotificationManager.class).createNotificationChannel(ch);
