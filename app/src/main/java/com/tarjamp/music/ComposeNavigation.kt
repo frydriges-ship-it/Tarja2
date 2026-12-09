@@ -139,6 +139,7 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
         val s=active?:return
         if(!s.interactive || s.release!=null)return
         val r=Release(commit,velocity.coerceIn(-4f,4f))
+        Log.i("TarjaMotion","gestureRelease fraction="+s.progress+" commit="+commit+" velocity="+r.velocity)
         s.release=r
         if(s.ready)settle(s,r)
     }
