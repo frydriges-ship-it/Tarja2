@@ -149,6 +149,8 @@ try:
         raise AssertionError("Redesigned collection hub not visible")
     if has_label(library,"0 треков"):
         print("Initial library still loading; requesting indexed refresh")
+    tap_label(library,"Коллекция")
+    library=wait_label("02-collection","Папки")
     tap_label(library, "Папки")
     alive()
     shot("02a-folders")
@@ -186,6 +188,7 @@ try:
     tap_label(current, "Открыть плеер")
     alive()
     shot("05-player")
+    wait_label("05-player-header","СЕЙЧАС ИГРАЕТ")
     player = dump("05-player")
     tap_label(player, "eq")
     alive()
