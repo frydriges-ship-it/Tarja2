@@ -51,6 +51,7 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
     private var artworkRevision by mutableIntStateOf(0)
     private var request by mutableStateOf<ScrollRequest?>(null)
     private var sequence = 0
+    private var restoring = false
     private var first = 0
     private var offset = 0
     private val grid = host.gridMode
@@ -84,11 +85,17 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
         setContent { this@ComposeLibraryView.LibraryContent() }
     }
     init { addView(compose, LayoutParams(-1,-1)) }
-    fun replace(items: List<MainActivity.LibraryEntry>) { entries = items.toList(); revision++; artworkRevision++ }
+    fun replace(items: List<MainActivity.LibraryEntry>) {
+        val next=items.toList()
+        if(entries.map { entryId(it) } != next.map { entryId(it) } || entries.zip(next).any { (a,b)->a.track?.id!=b.track?.id || a.name!=b.name }) artworkRevision++
+        entries=next; revision++
+    }
     fun refreshRows() { revision++ }
     fun firstIndex(): Int = first
     fun firstOffset(): Int = -offset
     fun scrollToEntry(index: Int, top: Int) { request = ScrollRequest(++sequence,index.coerceAtLeast(0),(-top).coerceAtLeast(0)) }
+    fun restorePosition(index:Int,top:Int) { restoring=true; scrollToEntry(index,top) }
+    fun restoringPosition():Boolean = restoring
     private fun active(): Boolean = host.libraryList === this
     @Composable private fun LibraryContent() {
         val list = rememberLazyListState()
@@ -100,7 +107,7 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
         val connection = remember {
             object: NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                    if (!active() || host.bannerContent == null) return Offset.Zero
+                    if (!active() || restoring || host.screenAnimating || host.bannerContent == null) return Offset.Zero
                     val height = host.bannerHeight()
                     val atTop = if (grid) !cells.canScrollBackward else !list.canScrollBackward
                     if ((available.y < 0 && height > 0) || (available.y > 0 && atTop && height < host.bannerFullHeight)) {
@@ -112,7 +119,7 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
                     return Offset.Zero
                 }
                 override suspend fun onPreFling(available: Velocity): Velocity {
-                    if (active() && host.bannerContent != null) {
+                    if (active() && !restoring && !host.screenAnimating && host.bannerContent != null) {
                         val h=host.bannerHeight()
                         if(h>0 && h<host.bannerFullHeight)
                             host.setBannerCollapsed(if(kotlin.math.abs(available.y)>80f) available.y<0 else h<host.bannerFullHeight/2,true)
@@ -126,7 +133,13 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
             if (data.isNotEmpty()) {
                 val n=r.index.coerceIn(0,data.lastIndex)
                 if(grid) cells.scrollToItem(n,r.offset) else list.scrollToItem(n,r.offset)
+                first=if(grid) cells.firstVisibleItemIndex else list.firstVisibleItemIndex
+                offset=if(grid) cells.firstVisibleItemScrollOffset else list.firstVisibleItemScrollOffset
                 request=null
+                restoring=false
+            } else if (!host.loading) {
+                request=null
+                restoring=false
             }
         }
         LaunchedEffect(grid) {
@@ -135,8 +148,7 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
                 else Triple(list.firstVisibleItemIndex,list.firstVisibleItemScrollOffset,list.isScrollInProgress)
             }.collect { (i,o,scrolling) ->
                 first=i; offset=o
-                if(active() && !scrolling && request == null) {
-                    if (host.bannerContent != null && i>0 && host.bannerHeight()>0) host.setBannerCollapsed(true,true)
+                if(active() && !scrolling && request == null && !restoring && !host.screenAnimating) {
                     host.rememberLibraryPosition()
                 }
             }
