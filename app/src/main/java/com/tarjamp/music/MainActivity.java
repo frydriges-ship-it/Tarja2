@@ -69,7 +69,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void add(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(-1,-2));}
     ScrollView scroll(LinearLayout parent){ScrollView s=new ScrollView(this);s.setFillViewport(false);s.setClipToPadding(false);parent.addView(s,new LinearLayout.LayoutParams(-1,0,1));return s;}
     String renderedScreen="",renderedFolder=""; FrameLayout screenHost; ComposeNavigation composeNavigation; float backVelocityX,backVelocityY,lastTouchX,lastTouchY;long lastTouchTime; int transitionDirection=0; boolean screenAnimating=false;
-    int safeLeft,safeTop,safeRight,safeBottom;void applySafeInsets(){if(root==null)return;root.setPadding(safeLeft,safeTop+dp(6),safeRight,safeBottom+dp(6));}
+    int safeLeft,safeTop,safeRight,safeBottom;
+    boolean libraryEdgeRoute(){return page.equals("library")||page.equals("home");}
+    boolean hasLibraryHero(){return page.equals("library")&&(filter.equals("Папки")||selectedGroup!=null);}
+    int libraryTopInset(){return safeTop+dp(6);}
+    void applySafeInsets(){if(root==null)return;root.setPadding(safeLeft,libraryEdgeRoute()?0:libraryTopInset(),safeRight,safeBottom+dp(6));if(libraryEdgeRoute()){applyContentInsets();updateHeroInsets();}}
+    void updateHeroInsets(){
+        if(bannerGroup==null||bannerContent==null||bannerGroup.getChildCount()<3)return;
+        int top=libraryTopInset(),full=top+dp(46)+bannerFullHeight,visible=top+dp(46)+bannerHeight();
+        View stack=bannerGroup.getChildAt(2);
+        if(stack.getPaddingTop()!=top)stack.setPadding(0,top,0,0);
+        if(bannerGroup.getLayoutParams()!=null&&bannerGroup.getLayoutParams().height!=visible){bannerGroup.getLayoutParams().height=visible;bannerGroup.requestLayout();}
+        for(int i=0;i<2;i++){View child=bannerGroup.getChildAt(i);if(child.getLayoutParams().height!=full){child.getLayoutParams().height=full;child.requestLayout();}}
+    }
+    void applyLibraryStatusBar(){if(Build.VERSION.SDK_INT>=30){WindowInsetsController bars=getWindow().getInsetsController();if(bars!=null)bars.setSystemBarsAppearance(!hasLibraryHero()&&Color.red(bg)>180?WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS:0,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);}else{View decor=getWindow().getDecorView();int flags=decor.getSystemUiVisibility();decor.setSystemUiVisibility(!hasLibraryHero()&&Color.red(bg)>180?flags|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:flags&~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);}}
     final LinkedHashMap<String,RectF> libraryMotionAnchors=new LinkedHashMap<>();
     ArtMorph libraryNavigationAnchor(ArtMorph shared,String oldScreen,String nextScreen,int direction){
         if(shared!=null&&shared.destination!=2)return shared;
@@ -126,16 +139,18 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         bannerContent.setAlpha(Math.min(1,Math.max(0,(base-.2f)/.8f))*visibility);
     }
     void resetLibraryHeroMotion(){if(libraryList!=null)libraryHeroMotion(libraryList,0,1);}
-    void applyContentInsets(){if(body==null)return;int n=page.equals("player")||page.equals("mix")||page.equals("library")?0:dp(12);body.setPadding(n,0,n,0);}
+    void applyContentInsets(){if(body==null)return;int n=page.equals("player")||page.equals("mix")||page.equals("library")?0:dp(12);body.setPadding(n,libraryEdgeRoute()&&!hasLibraryHero()?libraryTopInset():0,n,0);}
     void finishLocalLibraryMotion(){if(destroyed)return;screenAnimating=false;clearLocalCoverMotion();resetLibraryHeroMotion();if(composeNavigation!=null)composeNavigation.finishLibraryProbe();rememberLibraryPosition();if(libraryRenderPending){libraryRenderPending=false;renderLibrary();}}
     LibrarySurfaceTransition liveLibraryTransition;
+    TextView libraryHeroTitle;String pendingLibraryRowKey;
+    final LinkedHashMap<String,String> libraryReturnRows=new LinkedHashMap<>();
     boolean libraryPreviewBuilding;
     final class LibrarySurfaceState {
         final LinearLayout content=body, banner= bannerContent, selection=selectionBar, rows=libraryRows;
         final FrameLayout group=bannerGroup, viewport=libraryViewport;
         final View scrim=bannerScrim;
         final ImageView image=bannerImage;
-        final TextView stats=bannerStats, heading=libraryHeading, back=libraryBack, more=libraryMore, info=libraryInfo, count=selectionCount, artist=artistStats, homeInfo=homeScanInfo, homeCount=homeTrackCount;
+        final TextView heroTitle=libraryHeroTitle, stats=bannerStats, heading=libraryHeading, back=libraryBack, more=libraryMore, info=libraryInfo, count=selectionCount, artist=artistStats, homeInfo=homeScanInfo, homeCount=homeTrackCount;
         final ComposeLibraryView list=libraryList;
         final LibraryAdapter adapter=libraryAdapter;
         final InlineArtistBio bio=artistBioBlock;
@@ -145,13 +160,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final LinkedHashSet<Long> selected=new LinkedHashSet<>(selectedTracks);
         void restore(){
             body=content;stage.setTag(content);bannerContent=banner;bannerGroup=group;bannerScrim=scrim;bannerImage=image;
-            bannerStats=stats;libraryHeading=heading;libraryBack=back;libraryMore=more;libraryInfo=info;selectionBar=selection;selectionCount=count;libraryRows=rows;artistStats=artist;homeScanInfo=homeInfo;homeTrackCount=homeCount;
+            bannerStats=stats;libraryHeroTitle=heroTitle;libraryHeading=heading;libraryBack=back;libraryMore=more;libraryInfo=info;selectionBar=selection;selectionCount=count;libraryRows=rows;artistStats=artist;homeScanInfo=homeInfo;homeTrackCount=homeCount;
             libraryViewport=viewport;libraryList=list;libraryAdapter=adapter;artistBioBlock=bio;bannerKey=key;builtLibraryScope=scope;renderedScreen=route;renderedFolder=folder;
             bannerFullHeight=full;libraryView=view;sortMode=sort;bannerCollapsed=collapsed;gridMode=grid;reverseSort=reverse;libraryVisited=visited;selectingTracks=selecting;selectedTracks.clear();selectedTracks.addAll(selected);
         }
     }
     void rebuildLibrarySurface(String nextScreen,int direction){
-        rememberLibraryPosition();cancelBannerMotion();ArtMorph selectedCover=pendingMorph;pendingMorph=null;
+        rememberLibraryPosition();cancelBannerMotion();ArtMorph selectedCover=pendingMorph;pendingMorph=null;String selectedRow=pendingLibraryRowKey;pendingLibraryRowKey=null;
         LibrarySurfaceState old=new LibrarySurfaceState();Bitmap previousCover=heroBitmap();RectF previousCoverRect=old.group==null?null:screenRect(old.group);
         boolean interactive=libraryPreviewBuilding;
         boolean animate=motionFor("libraryMotion")&&designInt("screenTransition",0)!=2;
@@ -164,9 +179,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         viewport.addView(body,new FrameLayout.LayoutParams(-1,-1));body.setAlpha(0f);stage.setTag(body);
         librarySurfaceBuilding=true;screenAnimating=animate;
         try{
-            bannerContent=null;bannerGroup=null;bannerImage=null;bannerScrim=null;bannerStats=null;bannerKey=null;bannerCollapsed=false;bannerFullHeight=0;libraryHeading=libraryBack=libraryMore=null;
+            bannerContent=null;bannerGroup=null;bannerImage=null;bannerScrim=null;bannerStats=null;libraryHeroTitle=null;bannerKey=null;bannerCollapsed=false;bannerFullHeight=0;libraryHeading=libraryBack=libraryMore=null;
             selectionBar=null;selectionCount=null;libraryList=null;libraryAdapter=null;libraryInfo=null;libraryViewport=null;libraryRows=null;artistBioBlock=null;artistStats=null;homeScanInfo=null;homeTrackCount=null;selectingTracks=false;selectedTracks.clear();
-            renderedScreen=nextScreen;renderedFolder=folderPath;transitionDirection=0;applyContentInsets();
+            renderedScreen=nextScreen;renderedFolder=folderPath;transitionDirection=0;applyContentInsets();applyLibraryStatusBar();
+            if(direction>0&&selectedRow!=null){if(libraryReturnRows.size()>=64)libraryReturnRows.remove(libraryReturnRows.keySet().iterator().next());libraryReturnRows.put(nextScreen,selectedRow);}
             if(animate&&direction>0&&selectedCover!=null&&selectedCover.destination==2&&selectedCover.bitmap!=null){
                 localCoverSeed=selectedCover;localCoverRoute=nextScreen;
                 if(coverReturnBounds.size()>=48)coverReturnBounds.remove(coverReturnBounds.keySet().iterator().next());
@@ -185,9 +201,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         liveLibraryTransition=new LibrarySurfaceTransition(screenHost,viewport,old.content,incoming,old.group,incomingHero,old.image,incomingImage,
             direction,interactive?gestureSign:direction,mode,interactive,motionTime(1f,230,330),
             seed==null?null:seed.bitmap,seed==null?null:seed.from,previousCover,previousCoverRect,reverseTarget,dp(listRadius),dp(22),
+            old.list,libraryList,selectedRow,libraryReturnRows.get(old.route),old.heroTitle,libraryHeroTitle,
             committed->{
                 liveLibraryTransition=null;
-                if(!committed){viewport.removeView(incoming);if(origin!=null)origin.restore();old.restore();bannerArtOwner=null;}
+                if(!committed){viewport.removeView(incoming);if(origin!=null)origin.restore();old.restore();applyLibraryStatusBar();bannerArtOwner=null;}
                 else viewport.removeView(old.content);
                 gestureOrigin=null;libraryPreviewBuilding=false;librarySwipeActive=false;
                 finishLocalLibraryMotion();
@@ -202,9 +219,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if((!gestureBuilding||libraryPreviewBuilding)&&!librarySurfaceBuilding&&stage!=null&&body!=null&&body.isAttachedToWindow()&&!renderedScreen.equals(localNext)&&libraryRoute(renderedScreen)&&libraryRoute(localNext)){
             int localDirection=transitionDirection!=0?transitionDirection:(page.equals("home")||renderedScreen.startsWith("library:")&&page.equals("library")&&folderPath.length()<renderedFolder.length()?-1:1);
             rebuildLibrarySurface(localNext,localDirection);return;
-        }long buildStarted=android.os.SystemClock.elapsedRealtime();clearLocalCoverMotion();clearShared();playerLayout=null;dragging=false;String nextScreen=page+(page.equals("library")?":"+libraryScope():page.equals("editor")?":"+editorTab:"");boolean changed=!renderedScreen.isEmpty()&&!nextScreen.equals(renderedScreen);String oldScreen=renderedScreen;int direction=transitionDirection!=0?transitionDirection:page.equals("library")&&oldScreen.startsWith("library:")&&folderPath.length()<renderedFolder.length()?-1:1;transitionDirection=0;boolean artistTabOnly=changed&&sameArtistTab(oldScreen,nextScreen);boolean folderTransition=changed&&oldScreen.startsWith("library:")&&page.equals("library");final FrameLayout outgoingBack=changed&&stage!=null&&screenHost!=null&&stage.getWidth()>0&&(folderTransition?motionFor("libraryMotion"):motionFor("screenMotion"))&&designInt("screenTransition",0)!=2?stage:null;FrameLayout prior=outgoingBack;renderedScreen=nextScreen;renderedFolder=folderPath;rememberLibraryPosition();if(collapseAnimator!=null){collapseAnimator.cancel();collapseAnimator=null;}bannerContent=null;bannerGroup=null;bannerScrim=null;libraryHeading=null;selectionBar=null;selectionCount=null;bannerCollapsed=false;if(!page.equals("library")||!builtLibraryScope.equals(libraryScope())){selectingTracks=false;selectedTracks.clear();}loadDesign();lyricsPanel=null;lyricsMorphArt=null;artistBioBlock=null;mixBioBlock=null;mixStats=mixTitle=mixArtist=mixPlay=null;mixArt=mixPortrait=null;mixBackdrop=null;waveHero=null;waveIdle=waveNow=null;waveOrb=null;waveHeroPlaying=null;waveHeroToken++;waveSelectionTitle=wavePlayLabel=waveAnalysisLabel=null;wavePlaySurface=null;waveStartToken++;waveStarting=false;miniGestureToken++;miniGestureCommit=false;miniGestureNames=null;if(waveStartTask!=null)waveStartTask.cancel(true);if(waveCountTask!=null)waveCountTask.cancel(true);timer.removeCallbacks(countWave);mixShown=-2;shownId=-2;miniId=-2;title=subtitle=time=total=play=shuffle=repeat=quality=favorite=queueCount=null;wave=null;cover=null;artistAvatar=null;artistStats=null;progress=null;preview=null;libraryRows=null;libraryList=null;libraryAdapter=null;libraryInfo=null;bannerStats=null;bannerImage=null;bannerKey=null;homeScanInfo=null;homeTrackCount=null;thumbPlaceholder=null;
+        }long buildStarted=android.os.SystemClock.elapsedRealtime();pendingLibraryRowKey=null;libraryHeroTitle=null;clearLocalCoverMotion();clearShared();playerLayout=null;dragging=false;String nextScreen=page+(page.equals("library")?":"+libraryScope():page.equals("editor")?":"+editorTab:"");boolean changed=!renderedScreen.isEmpty()&&!nextScreen.equals(renderedScreen);String oldScreen=renderedScreen;int direction=transitionDirection!=0?transitionDirection:page.equals("library")&&oldScreen.startsWith("library:")&&folderPath.length()<renderedFolder.length()?-1:1;transitionDirection=0;boolean artistTabOnly=changed&&sameArtistTab(oldScreen,nextScreen);boolean folderTransition=changed&&oldScreen.startsWith("library:")&&page.equals("library");final FrameLayout outgoingBack=changed&&stage!=null&&screenHost!=null&&stage.getWidth()>0&&(folderTransition?motionFor("libraryMotion"):motionFor("screenMotion"))&&designInt("screenTransition",0)!=2?stage:null;FrameLayout prior=outgoingBack;renderedScreen=nextScreen;renderedFolder=folderPath;rememberLibraryPosition();if(collapseAnimator!=null){collapseAnimator.cancel();collapseAnimator=null;}bannerContent=null;bannerGroup=null;bannerScrim=null;libraryHeading=null;selectionBar=null;selectionCount=null;bannerCollapsed=false;if(!page.equals("library")||!builtLibraryScope.equals(libraryScope())){selectingTracks=false;selectedTracks.clear();}loadDesign();lyricsPanel=null;lyricsMorphArt=null;artistBioBlock=null;mixBioBlock=null;mixStats=mixTitle=mixArtist=mixPlay=null;mixArt=mixPortrait=null;mixBackdrop=null;waveHero=null;waveIdle=waveNow=null;waveOrb=null;waveHeroPlaying=null;waveHeroToken++;waveSelectionTitle=wavePlayLabel=waveAnalysisLabel=null;wavePlaySurface=null;waveStartToken++;waveStarting=false;miniGestureToken++;miniGestureCommit=false;miniGestureNames=null;if(waveStartTask!=null)waveStartTask.cancel(true);if(waveCountTask!=null)waveCountTask.cancel(true);timer.removeCallbacks(countWave);mixShown=-2;shownId=-2;miniId=-2;title=subtitle=time=total=play=shuffle=repeat=quality=favorite=queueCount=null;wave=null;cover=null;artistAvatar=null;artistStats=null;progress=null;preview=null;libraryRows=null;libraryList=null;libraryAdapter=null;libraryInfo=null;bannerStats=null;bannerImage=null;bannerKey=null;homeScanInfo=null;homeTrackCount=null;thumbPlaceholder=null;
         if(bgAnim!=null)bgAnim.cancel();backdropGeneration++;if(backdropTask!=null)backdropTask.cancel(true);backdropSource=null;globalBackdropId=-2;ambient=bg;if(!usesArtBackdrop())ambientArt=null;stage=new FrameLayout(this);stage.setBackgroundColor(bg);root=vertical();root.setBackgroundColor(Color.TRANSPARENT);if(page.equals("player"))stage.setBackground(backdrop());else if(usesArtBackdrop()&&ambientArt!=null)drawBackground();root.setPadding(0,dp(6),0,dp(6));stage.addView(root,new FrameLayout.LayoutParams(-1,-1));if(screenHost==null){screenHost=new FrameLayout(this);screenHost.setOnApplyWindowInsetsListener((v,i)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets in=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());android.graphics.Insets ime=i.getInsets(WindowInsets.Type.ime());safeLeft=in.left;safeTop=in.top;safeRight=in.right;safeBottom=Math.max(in.bottom,ime.bottom);}else{safeLeft=i.getSystemWindowInsetLeft();safeTop=i.getSystemWindowInsetTop();safeRight=i.getSystemWindowInsetRight();safeBottom=i.getSystemWindowInsetBottom();}applySafeInsets();return i;});setContentView(screenHost);composeNavigation=new ComposeNavigation(this,screenHost);}screenHost.setBackgroundColor(page.equals("mix")?0xFF0B0B12:bg);screenAnimating=false;screenGeneration++;applySafeInsets();screenHost.requestApplyInsets();
-        boolean lightBars=Color.red(bg)>180&&!page.equals("mix");if(Build.VERSION.SDK_INT>=30){WindowInsetsController bars=getWindow().getInsetsController();if(bars!=null)bars.setSystemBarsAppearance(lightBars?WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS:0,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);}else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|(lightBars?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));getWindow().setStatusBarColor(Color.TRANSPARENT);getWindow().setNavigationBarColor(Color.TRANSPARENT);applyWindowBehavior();
+        boolean lightBars=Color.red(bg)>180&&!page.equals("mix");if(Build.VERSION.SDK_INT>=30){WindowInsetsController bars=getWindow().getInsetsController();if(bars!=null)bars.setSystemBarsAppearance(lightBars?WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS:0,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);}else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|(lightBars?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));getWindow().setStatusBarColor(Color.TRANSPARENT);getWindow().setNavigationBarColor(Color.TRANSPARENT);if(libraryEdgeRoute())applyLibraryStatusBar();applyWindowBehavior();
         
         LinearLayout header=horizontal();TextView brand=text(page.equals("library")?"Медиатека":page.equals("editor")?"Оформление":page.equals("eq")?"Эквалайзер":"TarjaMP",23,fg);brand.setTypeface(FontCatalog.type(fontStyle,Typeface.BOLD));brand.setLetterSpacing(-.025f);weighted(header,brand);TextView version=glyph("eq",accent,22,()->go("eq"));header.addView(version,new LinearLayout.LayoutParams(dp(48),dp(44)));if(!page.equals("eq")&&!page.equals("library")&&!page.equals("player")&&!page.equals("home")&&!page.equals("queue")&&!page.equals("editor")&&!page.equals("lyrics")&&!page.equals("mix")&&!page.equals("stats")&&!page.equals("search")){add(root,header);gap(root,8);}
         body=vertical();body.setClipChildren(true);body.setClipToPadding(true);FrameLayout bodyViewport=new FrameLayout(this);bodyViewport.setClipChildren(true);bodyViewport.setClipToPadding(true);bodyViewport.addView(body,new FrameLayout.LayoutParams(-1,-1));root.addView(bodyViewport,new LinearLayout.LayoutParams(-1,0,1));stage.setTag(body);applyContentInsets();
@@ -546,7 +563,7 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?"FLAC · 1 411 кб�
     void rememberLibraryPosition(){if(libraryList==null||builtLibraryScope.isEmpty()||libraryList.restoringPosition())return;libraryPositions.put(builtLibraryScope,new int[]{libraryList.firstIndex(),libraryList.firstOffset(),bannerHeight()==0&&bannerContent!=null?1:0,bannerContent==null?-1:bannerHeight()});}
     void restoreLibraryPosition(){int[] p=libraryPositions.get(builtLibraryScope);if(p==null||libraryList==null)return;libraryList.restorePosition(p[0],p[1]);if(bannerContent!=null){if(p.length>3&&p[3]>=0){applyBannerHeight(p[3]);bannerCollapsed=bannerHeight()==0;}else setBannerCollapsed(p[2]==1,false);}}
     int bannerHeight(){return bannerContent==null?0:Math.max(0,bannerContent.getLayoutParams().height);}
-    void applyBannerHeight(int value){if(bannerContent==null)return;value=Math.max(0,Math.min(bannerFullHeight,value));float a=value/(float)Math.max(1,bannerFullHeight);if(bannerContent.getLayoutParams().height!=value){bannerContent.getLayoutParams().height=value;bannerContent.requestLayout();}if(bannerGroup!=null&&bannerGroup.getLayoutParams()!=null&&bannerGroup.getLayoutParams().height!=dp(46)+value){bannerGroup.getLayoutParams().height=dp(46)+value;bannerGroup.requestLayout();}bannerContent.setAlpha(Math.min(1,Math.max(0,(a-.2f)/.8f)));bannerContent.setVisibility(value==0?View.GONE:View.VISIBLE);if(bannerImage!=null){bannerImage.setAlpha(a);bannerImage.setTranslationY(0);}if(bannerScrim!=null)bannerScrim.setAlpha(a);if(bannerGroup!=null&&!Boolean.valueOf(a>.05f).equals(bannerGroup.getTag())){bannerGroup.setTag(a>.05f);bannerGroup.setBackground(shape(a>.05f?0xFF151519:bg,a>.05f?22:14));}if(libraryHeading!=null){int color=a>.05f?Color.WHITE:fg;if(libraryHeading.getCurrentTextColor()!=color){libraryHeading.setTextColor(color);if(libraryBack!=null)symbol(libraryBack,"back",a>.05f?Color.WHITE:accent,23);if(libraryMore!=null)symbol(libraryMore,"more",a>.05f?Color.WHITE:fg,24);}}if(libraryHeading!=null){String label=a<.3f?libraryTitle():filter.equals("Папки")?"Папки (иерархия)":libraryParent();if(!TextUtils.equals(libraryHeading.getText(),label))libraryHeading.setText(label);}}
+    void applyBannerHeight(int value){if(bannerContent==null)return;value=Math.max(0,Math.min(bannerFullHeight,value));float a=value/(float)Math.max(1,bannerFullHeight);if(bannerContent.getLayoutParams().height!=value){bannerContent.getLayoutParams().height=value;bannerContent.requestLayout();}if(bannerGroup!=null&&bannerGroup.getLayoutParams()!=null&&bannerGroup.getLayoutParams().height!=libraryTopInset()+dp(46)+value){bannerGroup.getLayoutParams().height=libraryTopInset()+dp(46)+value;bannerGroup.requestLayout();}bannerContent.setAlpha(Math.min(1,Math.max(0,(a-.2f)/.8f)));bannerContent.setVisibility(value==0?View.GONE:View.VISIBLE);if(bannerImage!=null){bannerImage.setAlpha(a);bannerImage.setTranslationY(0);}if(bannerScrim!=null)bannerScrim.setAlpha(a);if(bannerGroup!=null&&!Boolean.valueOf(a>.05f).equals(bannerGroup.getTag())){bannerGroup.setTag(a>.05f);bannerGroup.setBackground(heroBackground(a>.05f?0xFF151519:bg,a>.05f?22:0));}if(libraryHeading!=null){int color=a>.05f?Color.WHITE:fg;if(libraryHeading.getCurrentTextColor()!=color){libraryHeading.setTextColor(color);if(libraryBack!=null)symbol(libraryBack,"back",a>.05f?Color.WHITE:accent,23);if(libraryMore!=null)symbol(libraryMore,"more",a>.05f?Color.WHITE:fg,24);}}if(libraryHeading!=null){String label=a<.3f?libraryTitle():filter.equals("Папки")?"Папки (иерархия)":libraryParent();if(!TextUtils.equals(libraryHeading.getText(),label))libraryHeading.setText(label);}}
     void cancelBannerMotion(){if(collapseAnimator!=null){collapseAnimator.cancel();collapseAnimator=null;}}
     void setBannerCollapsed(boolean collapse,boolean animate){if(bannerContent==null)return;int from=bannerHeight(),to=collapse?0:bannerFullHeight;bannerCollapsed=collapse;cancelBannerMotion();if(from==to){applyBannerHeight(to);return;}final LinearLayout target=bannerContent;if(!motionFor("libraryMotion")||!animate){applyBannerHeight(to);return;}collapseAnimator=ComposeMotion.tweenFloat(from,to,Math.max(115,Math.round(motionTime(.85f,180,340)*(float)Math.sqrt(Math.abs(to-from)/(float)Math.max(1,bannerFullHeight)))),p->{if(bannerContent==target)applyBannerHeight(Math.round(p));},()->{if(bannerContent==target)rememberLibraryPosition();});}
     String libraryTitle(){return filter.equals("Папки")?(folderPath.isEmpty()?"Папки":leaf(folderPath)):selectedGroup==null?filter:selectedGroup;}
@@ -566,20 +583,26 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?"FLAC · 1 411 кб�
         v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24FFFFFF),shape(0x48000000,18),shape(Color.WHITE,18)));
         v.setContentDescription(label);if(icon==null){v.setOnClickListener(w->action.run());press(v);}return v;
     }
+    GradientDrawable heroBackground(int color,int radiusDp){GradientDrawable d=new GradientDrawable();d.setColor(color);float r=dp(radiusDp);d.setCornerRadii(new float[]{0,0,0,0,r,r,r,r});return d;}
+    final class LibraryHeroFrame extends FrameLayout{
+        final Path path=new Path();final RectF clip=new RectF();final float[] radii=new float[8];int lastW=-1,lastH=-1;float lastR=-1;
+        LibraryHeroFrame(Context context){super(context);}
+        @Override protected void dispatchDraw(Canvas canvas){float r=Boolean.FALSE.equals(getTag())?0:dp(22);if(lastW!=getWidth()||lastH!=getHeight()||lastR!=r){lastW=getWidth();lastH=getHeight();lastR=r;clip.set(0,0,lastW,lastH);radii[4]=radii[5]=radii[6]=radii[7]=r;path.reset();path.addRoundRect(clip,radii,Path.Direction.CW);}int save=canvas.save();canvas.clipPath(path);super.dispatchDraw(canvas);canvas.restoreToCount(save);}
+    }
     void libraryBanner(LinearLayout header){
         boolean artist=filter.equals("Артисты")&&selectedGroup!=null&&artistAlbumFilter==null;String name=libraryTitle();if(artistAlbumFilter!=null)name=artistAlbumFilter;
         bannerKey=artist?"artist:"+selectedGroup:filter.equals("Папки")?"folder:"+folderPath:filter.equals("Альбомы")||artistAlbumFilter!=null?"album:"+(artistAlbumFilter==null?selectedGroup:artistAlbumFilter):"playlist:"+selectedGroup;
         int screen=getResources().getConfiguration().screenHeightDp;int h=artist?Math.max(190,Math.min(238,Math.round(screen*.25f))):Math.max(172,Math.min(218,Math.round(screen*.23f)));
-        FrameLayout group=new FrameLayout(this);group.setClipChildren(true);group.setClipToPadding(true);
-        group.setBackground(shape(0xFF151519,22));group.setTag(true);group.setClipToOutline(true);bannerGroup=group;
-        bannerImage=new HeroImage(this);bannerImage.setScaleType(ImageView.ScaleType.MATRIX);group.addView(bannerImage,new FrameLayout.LayoutParams(-1,dp(46)+dp(h)));
+        FrameLayout group=new LibraryHeroFrame(this);group.setClipChildren(true);group.setClipToPadding(true);
+        group.setBackground(heroBackground(0xFF151519,22));group.setTag(true);bannerGroup=group;
+        bannerImage=new HeroImage(this);bannerImage.setScaleType(ImageView.ScaleType.MATRIX);group.addView(bannerImage,new FrameLayout.LayoutParams(-1,libraryTopInset()+dp(46)+dp(h)));
         if(localCoverSeed!=null&&!localCoverReverse&&localCoverSeed.bitmap!=null)bannerImage.setImageBitmap(localCoverSeed.bitmap);
         View scrim=new View(this);bannerScrim=scrim;
-        scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x80000000,0x42000000,0x68000000,0xBC000000}));group.addView(scrim,new FrameLayout.LayoutParams(-1,dp(46)+dp(h)));
-        LinearLayout stack=vertical();stack.setClipChildren(true);group.addView(stack,new FrameLayout.LayoutParams(-1,-2));body.removeView(header);header.setPadding(dp(9),0,dp(9),0);stack.addView(header,new LinearLayout.LayoutParams(-1,dp(46)));
+        scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x80000000,0x42000000,0x68000000,0xBC000000}));group.addView(scrim,new FrameLayout.LayoutParams(-1,libraryTopInset()+dp(46)+dp(h)));
+        LinearLayout stack=vertical();stack.setPadding(0,libraryTopInset(),0,0);stack.setClipChildren(true);group.addView(stack,new FrameLayout.LayoutParams(-1,-2));body.removeView(header);header.setPadding(dp(9),0,dp(9),0);stack.addView(header,new LinearLayout.LayoutParams(-1,dp(46)));
         LinearLayout shell=vertical();shell.setClipChildren(true);shell.setClipToPadding(true);bannerContent=shell;bannerFullHeight=dp(h);stack.addView(shell,new LinearLayout.LayoutParams(-1,bannerFullHeight));
         LinearLayout info=vertical();info.setGravity(Gravity.BOTTOM);info.setPadding(dp(16),dp(6),dp(16),dp(12));shell.addView(info,new LinearLayout.LayoutParams(-1,bannerFullHeight));
-        TextView n=text(name,artist?29:25,Color.WHITE);n.setTypeface(FontCatalog.medium(fontStyle));n.setMaxLines(2);n.setEllipsize(TextUtils.TruncateAt.END);n.setShadowLayer(dp(3),0,dp(1),0x80000000);add(info,n);gap(info,5);
+        TextView n=text(name,artist?29:25,Color.WHITE);libraryHeroTitle=n;n.setTypeface(FontCatalog.medium(fontStyle));n.setMaxLines(2);n.setEllipsize(TextUtils.TruncateAt.END);n.setShadowLayer(dp(3),0,dp(1),0x80000000);add(info,n);gap(info,5);
         TextView subtitle=text(artist?"Артист":libraryParent(),14,0xFFE6E6E9);subtitle.setSingleLine(true);subtitle.setEllipsize(TextUtils.TruncateAt.END);if(!artist)add(info,subtitle);gap(info,5);
         bannerStats=text("",12,0xFFF0F0F2);bannerStats.setMaxLines(2);bannerStats.setEllipsize(TextUtils.TruncateAt.END);add(info,bannerStats);
         gap(info,15);LinearLayout actions=horizontal();actions.setGravity(Gravity.CENTER_VERTICAL);
@@ -591,7 +614,7 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?"FLAC · 1 411 кб�
             for(int i=0;i<buttons.length;i++){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(40),i==3?1.55f:1f);if(i>0)lp.leftMargin=dp(5);actions.addView(buttons[i],lp);}
         }add(info,actions);
         info.setOnLongClickListener(v->{coverMenu(bannerKey);return true;});
-        LinearLayout.LayoutParams groupLp=new LinearLayout.LayoutParams(-1,dp(46)+bannerFullHeight);body.addView(group,0,groupLp);applyBannerHeight(bannerFullHeight);
+        LinearLayout.LayoutParams groupLp=new LinearLayout.LayoutParams(-1,libraryTopInset()+dp(46)+bannerFullHeight);body.addView(group,0,groupLp);applyBannerHeight(bannerFullHeight);
     }
     final class HeroImage extends ImageView{
         final Paint imagePaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
@@ -651,6 +674,7 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?"FLAC · 1 411 кб�
     }
     void openComposeLibraryEntry(LibraryEntry e,Bitmap bitmap,RectF windowRect){
         if(screenAnimating)return;
+        pendingLibraryRowKey=!selectingTracks&&!e.kind.equals("track")?e.kind+":"+e.path:null;
         if(windowRect!=null&&screenHost!=null&&!selectingTracks){
             int[] origin=new int[2];screenHost.getLocationInWindow(origin);RectF r=new RectF(windowRect);r.offset(-origin[0],-origin[1]);
             int dest=e.kind.equals("track")?1:2;

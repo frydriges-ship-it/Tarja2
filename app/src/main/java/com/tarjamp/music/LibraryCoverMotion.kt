@@ -23,6 +23,8 @@ class LibraryCoverMotion(
     private val shader=BitmapShader(bitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP)
     private val matrix=Matrix()
     private val shade=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path=Path()
+    private val radii=FloatArray(8)
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader=this@LibraryCoverMotion.shader }
     private var fraction=0f
     private fun mix(a:Float,b:Float,t:Float)=a+(b-a)*t
@@ -38,12 +40,18 @@ class LibraryCoverMotion(
             val r=min(min(rect.width(),rect.height())*.5f,mix(startRadius,endRadius,p))
             // The final header is already underneath; hand over to it instead
             // of keeping the sprite over its buttons or text.
-            val opacity=(if(reverse)(p/.16f).coerceIn(0f,1f) else 1f)*(1f-((p-.68f)/.32f).coerceIn(0f,1f))
+            val opacity=(if(reverse)(p/.10f).coerceIn(0f,1f) else 1f)*(if(reverse)1f else 1f-((p-.78f)/.22f).coerceIn(0f,1f))
             paint.alpha=(255f*opacity).toInt()
-            canvas.drawRoundRect(rect,r,r,paint)
-            shade.color=Color.BLACK
-            shade.alpha=(opacity*(if(reverse)105f*(1f-p) else 105f*p)).toInt()
-            canvas.drawRoundRect(rect,r,r,shade)
+            val topRadius=min(r,if(reverse)endRadius*p else startRadius*(1f-p))
+            for(i in 0..3)radii[i]=topRadius
+            for(i in 4..7)radii[i]=r
+            path.reset();path.addRoundRect(rect,radii,Path.Direction.CW)
+            canvas.drawPath(path,paint)
+            val dark=if(reverse)1f-p else p
+            fun shadeColor(a:Int)=Color.argb((a*opacity*dark).toInt().coerceIn(0,255),0,0,0)
+            shade.shader=LinearGradient(0f,rect.top,0f,rect.bottom,intArrayOf(shadeColor(128),shadeColor(66),shadeColor(104),shadeColor(188)),null,Shader.TileMode.CLAMP)
+            shade.alpha=255
+            canvas.drawPath(path,shade)
         }
         override fun setAlpha(alpha:Int){paint.alpha=alpha}
         override fun setColorFilter(filter:ColorFilter?){paint.colorFilter=filter}

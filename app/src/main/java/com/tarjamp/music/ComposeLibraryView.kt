@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
@@ -75,7 +78,35 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
     private data class EnterRequest(val duration:Int,val done:Runnable)
     private var enterRequest by mutableStateOf<EnterRequest?>(null)
     private companion object { val artworkSlots=Semaphore(3) }
-    private class ArtworkState { var bitmap by mutableStateOf<Bitmap?>(null); var bounds:RectF?=null }
+    private class ArtworkState {
+        var bitmap by mutableStateOf<Bitmap?>(null)
+        var bounds:RectF?=null
+        var artCoordinates:LayoutCoordinates?=null
+        var titleCoordinates:LayoutCoordinates?=null
+        var layout:TextLayoutResult?=null
+        var name=""
+        var color=0
+        var textSize=0f
+    }
+    private val rowAnchors=HashMap<String,ArtworkState>()
+    private var hiddenCover by mutableStateOf<String?>(null)
+    private var hiddenTitle by mutableStateOf<String?>(null)
+    fun hideSharedRow(key:String?,art:Boolean,title:Boolean){hiddenCover=if(art)key else null;hiddenTitle=if(title)key else null}
+    fun sharedRow(key:String?):LibraryRowAnchor? {
+        val row=rowAnchors[key?:return null]?:return null
+        val origin=IntArray(2);host.screenHost?.getLocationInWindow(origin)?:return null
+        fun rect(c:LayoutCoordinates?):RectF? {
+            if(c==null||!c.isAttached)return null
+            val b=c.boundsInWindow()
+            if(b.width<=1||b.height<=1)return null
+            return RectF(b.left-origin[0],b.top-origin[1],b.right-origin[0],b.bottom-origin[1])
+        }
+        val textRect=rect(row.titleCoordinates)
+        val textLayout=row.layout
+        val title=if(textRect!=null&&textLayout!=null&&row.textSize>0)
+            LibraryTitleAnchor(row.name,textRect,textRect.top+textLayout.firstBaseline,row.textSize,row.color,FontCatalog.medium(host.fontStyle)) else null
+        return LibraryRowAnchor(row.bitmap,rect(row.artCoordinates),title)
+    }
     private var first = 0
     private var offset = 0
     private val grid = host.gridMode
@@ -264,14 +295,16 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
             else when(e.kind) {"folder"->folderLabel;"playlist"->"Плейлист";else->"Музыка"}
         val metadata=if(track) host.format(e.track.duration)+(if(count>0) " · "+count+" просл." else "") else
             (if(e.track!=null && e.track.year>0 && (e.kind=="artistAlbum" || filter=="Альбомы")) e.track.year.toString()+" · " else "")+e.count+" треков · "+host.durationTotal(e.duration)
-        val artRef=remember(entryId(e)) { ArtworkState() }
+        val rowId=entryId(e)
+        val artRef=remember(rowId) { ArtworkState() }
+        DisposableEffect(rowId,artRef){rowAnchors[rowId]=artRef;onDispose{if(rowAnchors[rowId]===artRef)rowAnchors.remove(rowId)}}
         val click=Modifier.clip(RoundedCornerShape(10.dp))
             .background(if(selected) accent.copy(alpha=.18f) else if(current) accent.copy(alpha=.075f) else Color.Transparent)
             .combinedClickable(onClick={if(active())host.openComposeLibraryEntry(e,artRef.bitmap,artRef.bounds)},onLongClick={if(active())host.longLibraryEntry(e)})
         if(tile) Column(click.fillMaxWidth()) {
             Artwork(e,artVersion,Modifier.fillMaxWidth().aspectRatio(1f),artRef)
             Spacer(Modifier.height(rowGap.dp))
-            Label(name,titleSize,if(current)accent else fg,2,true)
+            SharedLabel(name,titleSize,if(current)accent else fg,2,rowId,artRef)
             Spacer(Modifier.height(4.dp))
             Label(subtitle,subSize,muted,1,false)
         } else Row(click.fillMaxWidth().padding(horizontal=2.dp,vertical=rowGap.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -281,7 +314,7 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
                 Spacer(Modifier.width(12.dp))
             } else Spacer(Modifier.width(4.dp))
             Column(Modifier.weight(1f)) {
-                Label(name,if(track)titleSize else titleSize+2,if(current)accent else fg,lines,true)
+                SharedLabel(name,if(track)titleSize else titleSize+2,if(current)accent else fg,lines,rowId,artRef)
                 Spacer(Modifier.height(6.dp))
                 Label(subtitle,subSize,muted,lines,false)
                 if(showMeta){Spacer(Modifier.height(5.dp));Label(metadata,metaSize,muted,1,false)}
@@ -290,6 +323,13 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
                 Label(if(track) if(selection && selected)"✓" else "⋮" else "›",22,if(current)accent else muted,1,true)
             }
         }
+    }
+    @Composable private fun SharedLabel(value:String,size:Int,color:Color,max:Int,key:String,ref:ArtworkState) {
+        val density=androidx.compose.ui.platform.LocalDensity.current
+        SideEffect {ref.name=value;ref.color=color.toArgb();ref.textSize=with(density){size.sp.toPx()}}
+        BasicText(value,modifier=Modifier.graphicsLayer{alpha=if(hiddenTitle==key)0f else 1f}.onGloballyPositioned{ref.titleCoordinates=it},
+            style=TextStyle(color=color,fontSize=size.sp,fontFamily=mediumTypeface,fontWeight=FontWeight.Medium),
+            maxLines=max,overflow=TextOverflow.Ellipsis,onTextLayout={ref.layout=it})
     }
     @Composable private fun Label(value:String,size:Int,color:Color,max:Int,bold:Boolean) {
         BasicText(value,style=TextStyle(color=color,fontSize=size.sp,fontFamily=if(bold)mediumTypeface else customTypeface,fontWeight=if(bold)FontWeight.Medium else FontWeight.Normal),maxLines=max,overflow=TextOverflow.Ellipsis)
@@ -306,8 +346,8 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
         LaunchedEffect(key,e.track?.id,version) {
             ref.bitmap=withContext(Dispatchers.IO){artworkSlots.withPermit{host.composeLibraryArtwork(key,e.track,artist)}}
         }
-        Box(modifier.clip(RoundedCornerShape(radius.dp)).background(Color(host.panel)).onGloballyPositioned {
-            val b=it.boundsInWindow();ref.bounds=RectF(b.left,b.top,b.right,b.bottom)
+        Box(modifier.graphicsLayer{alpha=if(hiddenCover==entryId(e))0f else 1f}.clip(RoundedCornerShape(radius.dp)).background(Color(host.panel)).onGloballyPositioned {
+            ref.artCoordinates=it;val b=it.boundsInWindow();ref.bounds=RectF(b.left,b.top,b.right,b.bottom)
         },contentAlignment=Alignment.Center) {
             val bitmap=ref.bitmap
             if(bitmap!=null)Image(bitmap.asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Crop)

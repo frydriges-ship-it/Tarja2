@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.TextView
 import java.util.function.Consumer
 import kotlin.math.abs
 
@@ -24,6 +25,9 @@ class LibrarySurfaceTransition(
     private val selected:Bitmap?,private val selectedBounds:RectF?,
     private val previous:Bitmap?,private val previousBounds:RectF?,private val returnBounds:RectF?,
     private val rowRadius:Float,private val heroRadius:Float,
+    private val oldList:ComposeLibraryView?,private val newList:ComposeLibraryView?,
+    private val selectedKey:String?,private val returnKey:String?,
+    private val oldTitle:TextView?,private val newTitle:TextView?,
     private val completed:Consumer<Boolean>
 ) {
     private var ready=false
@@ -33,6 +37,11 @@ class LibrarySurfaceTransition(
     private var listener:ViewTreeObserver.OnPreDrawListener?=null
     private var animation:ComposeMotion.Handle?=null
     private var cover:LibraryCoverMotion?=null
+    private var title:LibrarySharedTitle?=null
+    private var sharedList:ComposeLibraryView?=null
+    private var sharedKey:String?=null
+    private var sharedHeaderTitle:TextView?=null
+    private var headerTitleAlpha=1f
     private var oldImageAlpha=1f
     private var newImageAlpha=1f
     private var frames=0
@@ -52,19 +61,32 @@ class LibrarySurfaceTransition(
                 listener?.let{if(viewport.viewTreeObserver.isAlive)viewport.viewTreeObserver.removeOnPreDrawListener(it)}
                 listener=null
                 if(ended)return true
-                val end=bounds(newHero)
                 if(mode==0){
-                    if(direction>0&&selected!=null&&visible(selectedBounds)&&visible(end)&&end!!.height()>rowRadius*4){
-                        cover=LibraryCoverMotion(host,selected,selectedBounds!!,end,rowRadius,heroRadius,false)
-                        newImage?.alpha=0f
-                    }else if(direction<0&&previous!=null&&visible(previousBounds)&&visible(returnBounds)&&previousBounds!!.height()>rowRadius*4){
-                        cover=LibraryCoverMotion(host,previous,previousBounds,returnBounds!!,heroRadius,rowRadius,true)
-                        oldImage?.alpha=oldImageAlpha
+                    val back=direction<0
+                    sharedList=if(back)newList else oldList
+                    sharedKey=if(back)returnKey else selectedKey
+                    val row=sharedList?.sharedRow(sharedKey)
+                    val hero=if(back)oldHero else newHero
+                    val heroBounds=bounds(hero)
+                    val bitmap=if(back)previous?:row?.bitmap else row?.bitmap?:selected
+                    val rowBounds=row?.art?:if(!back)selectedBounds else null
+                    if(bitmap!=null&&visible(rowBounds)&&visible(heroBounds)&&heroBounds!!.height()>rowRadius*4){
+                        cover=if(back)LibraryCoverMotion(host,bitmap,heroBounds,rowBounds!!,heroRadius,rowRadius,true)
+                            else LibraryCoverMotion(host,bitmap,rowBounds!!,heroBounds,rowRadius,heroRadius,false)
+                        if(back)oldImage?.alpha=0f else newImage?.alpha=0f
                     }
+                    val header=if(back)oldTitle else newTitle
+                    val ht=LibrarySharedTitle.anchor(host,header)
+                    val rt=row?.title
+                    if(ht!=null&&rt!=null&&visible(rt.rect)&&visible(ht.rect)&&heroBounds!=null&&heroBounds.height()>rowRadius*4){
+                        title=if(back)LibrarySharedTitle(host,ht,rt)else LibrarySharedTitle(host,rt,ht)
+                        sharedHeaderTitle=header;headerTitleAlpha=header?.alpha?:1f;header?.alpha=0f
+                    }
+                    sharedList?.hideSharedRow(sharedKey,cover!=null,title!=null)
                 }
                 ready=true
                 apply(progress)
-                android.util.Log.i("TarjaMotion","libraryLive ready=true interactive="+interactive+" shared="+(cover!=null))
+                android.util.Log.i("TarjaMotion","libraryLive ready=true interactive="+interactive+" shared="+(cover!=null)+" title="+(title!=null))
                 if(!interactive)settle(true,0f)else pending?.let{settle(it.first,it.second)}
                 return true
             }
@@ -78,26 +100,17 @@ class LibrarySurfaceTransition(
         if(!ready||ended)return
         val p=progress
         frames++
-        val s=if(direction<0)if(sign<0)-1f else 1f else -1f
-        val width=viewport.width.toFloat()
-        // The parent is visible continuously during drag, just as on the
-        // reference; neither layer contains the persistent bottom controls.
-        outgoing.alpha=1f-smooth(p)
-        incoming.alpha=smooth(p)
-        if(mode==0){
-            outgoing.translationX=s*width*.20f*p
-            incoming.translationX=-s*width*.25f*(1f-p)
-            outgoing.pivotX=if(direction<0)outgoing.width*.1f else outgoing.width*.5f
-            outgoing.pivotY=outgoing.height*.2f
-            incoming.pivotX=incoming.width*.5f;incoming.pivotY=incoming.height*.2f
-            outgoing.scaleX=1f+(if(direction<0)-.12f else .05f)*p;outgoing.scaleY=outgoing.scaleX
-            incoming.scaleX=1f+(if(direction<0).04f else -.09f)*(1f-p);incoming.scaleY=incoming.scaleX
-        }
+        // Only the two shared elements move. All other content keeps its
+        // position, size and layout; a short fade-through avoids duplicate text.
+        outgoing.alpha=1f-smooth(p/.48f)
+        incoming.alpha=smooth((p-.38f)/.62f)
         cover?.let{
             it.frame(p)
-            if(direction>0)newImage?.alpha=newImageAlpha*smooth((p-.48f)/.32f)
-            else oldImage?.alpha=oldImageAlpha*(1f-smooth(p/.30f))
+            if(direction>0)newImage?.alpha=newImageAlpha*smooth((p-.78f)/.22f)
+            else oldImage?.alpha=oldImageAlpha*(1f-smooth(p/.16f))
         }
+        title?.frame(p)
+
     }
     fun drag(p:Float){if(interactive&&pending==null&&!ended)apply(p)}
     fun release(commit:Boolean,velocity:Float){
@@ -118,7 +131,8 @@ class LibrarySurfaceTransition(
         ended=true
         animation?.cancel()
         listener?.let{if(viewport.viewTreeObserver.isAlive)viewport.viewTreeObserver.removeOnPreDrawListener(it)}
-        listener=null;cover?.close();cover=null
+        listener=null;cover?.close();cover=null;title?.close();title=null
+        sharedList?.hideSharedRow(null,false,false);sharedHeaderTitle?.alpha=headerTitleAlpha
         oldImage?.alpha=oldImageAlpha;newImage?.alpha=newImageAlpha
         reset(outgoing);reset(incoming)
         android.util.Log.i("TarjaMotion","libraryEnter frames="+frames+" duration="+duration+" committed="+commit)
