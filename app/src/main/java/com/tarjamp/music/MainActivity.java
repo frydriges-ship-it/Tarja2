@@ -232,12 +232,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       void restore(){page=p;filter=f;query=q;folderPath=folder;selectedGroup=group;artistAlbumFilter=album;artistReturnPage=artistReturn;linkedArtistReturn=linked;playerReturnPage=playerReturn;editorReturn=editReturn;editorTab=tab;artistAlbums=albums;}
     }
     void motionFinished(boolean cancelled){screenAnimating=false;if(!cancelled&&libraryRenderPending){libraryRenderPending=false;renderLibrary();}if(cancelled&&gestureOrigin!=null&&!destroyed){NavOrigin origin=gestureOrigin;gestureOrigin=null;origin.restore();renderedScreen="";transitionDirection=0;gestureBuilding=true;try{build();}finally{gestureBuilding=false;}}else gestureOrigin=null;}
-    float gestureSpan(){return Math.max(1,gestureKind==1?screenHost.getWidth()*.42f:screenHost.getHeight()*.34f);}
+    float gestureSpan(){return Math.max(1,gestureKind==1?screenHost.getWidth()*(librarySwipeActive?.78f:.42f):screenHost.getHeight()*.34f);}
     void driveGesture(float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign;float p=Math.max(0,Math.min(1,amount/gestureSpan()));if(librarySwipeActive&&liveLibraryTransition!=null){liveLibraryTransition.drag(p);return;}if(composeNavigation!=null)composeNavigation.drag(p);}
     void finishGesture(boolean cancelled,float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign;float velocity=(gestureKind==1?backVelocityX:backVelocityY)*gestureSign;boolean commit=!cancelled&&(amount>gestureSpan()*(gestureKind==1?.40f:.28f)||(amount>dp(28)&&velocity>dp(560)));if(librarySwipeActive&&liveLibraryTransition!=null){
-        librarySwipeActive=false;backCandidate=false;backDragging=false;backMoving=null;
-        android.util.Log.i("TarjaMotion","gestureRelease fraction="+Math.max(0,Math.min(1,amount/gestureSpan()))+" commit="+commit+" velocity="+velocity/gestureSpan());
-        liveLibraryTransition.release(commit,velocity/gestureSpan());return;
+        float span=gestureSpan();librarySwipeActive=false;backCandidate=false;backDragging=false;backMoving=null;
+        android.util.Log.i("TarjaMotion","gestureRelease fraction="+Math.max(0,Math.min(1,amount/span))+" commit="+commit+" velocity="+velocity/span);
+        liveLibraryTransition.release(commit,velocity/span);return;
       }if(composeNavigation!=null)composeNavigation.release(commit,velocity/gestureSpan());backCandidate=false;backDragging=false;backMoving=null;}
     @Override public boolean dispatchTouchEvent(MotionEvent e){
       int a=e.getActionMasked();if(screenAnimating&&!backDragging)return true;

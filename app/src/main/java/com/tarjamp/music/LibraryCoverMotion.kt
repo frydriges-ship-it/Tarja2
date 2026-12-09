@@ -22,6 +22,7 @@ class LibraryCoverMotion(
     private val rect=RectF()
     private val shader=BitmapShader(bitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP)
     private val matrix=Matrix()
+    private val shade=Paint(Paint.ANTI_ALIAS_FLAG)
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader=this@LibraryCoverMotion.shader }
     private var fraction=0f
     private fun mix(a:Float,b:Float,t:Float)=a+(b-a)*t
@@ -37,8 +38,12 @@ class LibraryCoverMotion(
             val r=min(min(rect.width(),rect.height())*.5f,mix(startRadius,endRadius,p))
             // The final header is already underneath; hand over to it instead
             // of keeping the sprite over its buttons or text.
-            paint.alpha=(255f*(1f-((p-.64f)/.36f).coerceIn(0f,1f))).toInt()
+            val opacity=(if(reverse)(p/.16f).coerceIn(0f,1f) else 1f)*(1f-((p-.68f)/.32f).coerceIn(0f,1f))
+            paint.alpha=(255f*opacity).toInt()
             canvas.drawRoundRect(rect,r,r,paint)
+            shade.color=Color.BLACK
+            shade.alpha=(opacity*(if(reverse)105f*(1f-p) else 105f*p)).toInt()
+            canvas.drawRoundRect(rect,r,r,shade)
         }
         override fun setAlpha(alpha:Int){paint.alpha=alpha}
         override fun setColorFilter(filter:ColorFilter?){paint.colorFilter=filter}

@@ -59,7 +59,7 @@ class LibrarySurfaceTransition(
                         newImage?.alpha=0f
                     }else if(direction<0&&previous!=null&&visible(previousBounds)&&visible(returnBounds)&&previousBounds!!.height()>rowRadius*4){
                         cover=LibraryCoverMotion(host,previous,previousBounds,returnBounds!!,heroRadius,rowRadius,true)
-                        oldImage?.alpha=0f
+                        oldImage?.alpha=oldImageAlpha
                     }
                 }
                 ready=true
@@ -96,7 +96,7 @@ class LibrarySurfaceTransition(
         cover?.let{
             it.frame(p)
             if(direction>0)newImage?.alpha=newImageAlpha*smooth((p-.48f)/.32f)
-            else oldImage?.alpha=oldImageAlpha*(1f-smooth(p/.28f))
+            else oldImage?.alpha=oldImageAlpha*(1f-smooth(p/.30f))
         }
     }
     fun drag(p:Float){if(interactive&&pending==null&&!ended)apply(p)}
