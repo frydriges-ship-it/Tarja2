@@ -119,9 +119,9 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             else box.addView(art,LinearLayout.LayoutParams(host.dp(host.skin.rowArt.toFloat()),host.dp(host.skin.rowArt.toFloat())).apply{rightMargin=host.dp(12f)})
             labels.orientation=LinearLayout.VERTICAL
             if(grid)box.addView(labels,LinearLayout.LayoutParams(-1,-2).apply{topMargin=gap})else box.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
-            name.typeface=FontCatalog.medium(host.fontStyle);name.maxLines=if(grid)2 else host.skin.listLines;name.ellipsize=TextUtils.TruncateAt.END
+            name.typeface=FontCatalog.medium(host.fontStyle);name.letterSpacing=-.015f;name.maxLines=if(grid)2 else host.skin.listLines;name.ellipsize=TextUtils.TruncateAt.END
             sub.maxLines=if(grid)1 else host.skin.listLines;sub.ellipsize=TextUtils.TruncateAt.END;meta.maxLines=1;meta.ellipsize=TextUtils.TruncateAt.END
-            labels.addView(name);labels.addView(sub);labels.addView(meta);more.gravity=Gravity.CENTER
+            labels.addView(name);labels.addView(sub,LinearLayout.LayoutParams(-1,-2).apply{topMargin=host.dp(3f)});labels.addView(meta,LinearLayout.LayoutParams(-1,-2).apply{topMargin=host.dp(3f)});more.gravity=Gravity.CENTER
             if(!grid)box.addView(more,LinearLayout.LayoutParams(host.dp(34f),host.dp(44f)))
             box.setOnClickListener{val e=entry?:return@setOnClickListener;if(active()){
                 val raw=rect(art);if(raw!=null){val origin=IntArray(2);host.screenHost.getLocationInWindow(origin);raw.offset(origin[0].toFloat(),origin[1].toFloat())}
