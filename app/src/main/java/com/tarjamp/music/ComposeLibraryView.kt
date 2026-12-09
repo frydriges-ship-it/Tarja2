@@ -1,8 +1,20 @@
 package com.tarjamp.music
 
+import android.graphics.Bitmap
+import android.graphics.RectF
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.ImageView
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,7 +52,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collect
 
@@ -52,6 +63,15 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
     private var request by mutableStateOf<ScrollRequest?>(null)
     private var sequence = 0
     private var restoring = false
+    private var initialIndex=0
+    private var initialOffset=0
+    private var navProgress by mutableFloatStateOf(1f)
+    private var navSign by mutableFloatStateOf(1f)
+    private var navKind by mutableIntStateOf(0)
+    private var navFadeOnly by mutableStateOf(false)
+    private var navHandle:ComposeMotion.Handle?=null
+    private companion object { val artworkSlots=Semaphore(3) }
+    private class ArtworkState { var bitmap by mutableStateOf<Bitmap?>(null); var bounds:RectF?=null }
     private var first = 0
     private var offset = 0
     private val grid = host.gridMode
@@ -94,12 +114,28 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
     fun firstIndex(): Int = first
     fun firstOffset(): Int = -offset
     fun scrollToEntry(index: Int, top: Int) { request = ScrollRequest(++sequence,index.coerceAtLeast(0),(-top).coerceAtLeast(0)) }
-    fun restorePosition(index:Int,top:Int) { restoring=true; scrollToEntry(index,top) }
+    fun restorePosition(index:Int,top:Int) { restoring=true;initialIndex=index.coerceAtLeast(0);initialOffset=(-top).coerceAtLeast(0);scrollToEntry(index,top) }
+    fun cancelNavigationMotion(){navHandle?.cancel();navHandle=null;navKind=0;navProgress=1f}
+    fun beginNavigation(){cancelNavigationMotion();navKind=2;navProgress=0f}
+    fun dragNavigation(progress:Float,sign:Float){navSign=sign;navProgress=progress.coerceIn(0f,1f)}
+    fun releaseNavigation(commit:Boolean,velocity:Float,done:Runnable){
+        navHandle?.cancel()
+        navHandle=ComposeMotion.springFloat(navProgress,if(commit)1f else 0f,velocity,java.util.function.Consumer{navProgress=it},Runnable{
+            navHandle=null
+            if(!commit){navKind=0;navProgress=1f}
+            done.run()
+        })
+    }
+    fun enterNavigation(direction:Int,duration:Int,fadeOnly:Boolean,done:Runnable){
+        cancelNavigationMotion();navKind=1;navSign=if(direction<0)-1f else 1f;navFadeOnly=fadeOnly;navProgress=0f
+        navHandle=ComposeMotion.tweenFloat(0f,1f,duration,java.util.function.Consumer{navProgress=it},Runnable{navKind=0;navProgress=1f;navHandle=null;done.run()})
+    }
+    override fun onDetachedFromWindow(){cancelNavigationMotion();super.onDetachedFromWindow()}
     fun restoringPosition():Boolean = restoring
     private fun active(): Boolean = host.libraryList === this
     @Composable private fun LibraryContent() {
-        val list = rememberLazyListState()
-        val cells = rememberLazyGridState()
+        val list = rememberLazyListState(initialIndex,initialOffset)
+        val cells = rememberLazyGridState(initialIndex,initialOffset)
         val data = entries
         val version = revision
         val artVersion = artworkRevision
@@ -154,13 +190,20 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
             }
         }
         val pad=PaddingValues(start=inset.dp,end=inset.dp,bottom=8.dp)
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp))) {
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            val p=navProgress.coerceIn(0f,1f)
+            transformOrigin=TransformOrigin(.5f,.12f)
+            if(navKind==1){alpha=.65f+.35f*p;if(!navFadeOnly){translationX=navSign*size.width*.035f*(1f-p);scaleX=if(navSign>0).94f+.06f*p else 1.04f-.04f*p;scaleY=scaleX}}
+            else if(navKind==2){translationX=navSign*size.width*.22f*p;scaleX=1f-.035f*p;scaleY=scaleX;alpha=1f-.30f*p}
+        }) {
         if(grid) LazyVerticalGrid(columns=GridCells.Fixed(columns),state=cells,
             modifier=Modifier.fillMaxSize().nestedScroll(connection),contentPadding=pad,
             horizontalArrangement=Arrangement.spacedBy(gridGap.dp),verticalArrangement=Arrangement.spacedBy((rowGap+4).dp)) {
             itemsIndexed(data,key={_,e->entryId(e)}) { i,e-> Entry(e,i,version,artVersion,true) }
         } else LazyColumn(state=list,modifier=Modifier.fillMaxSize().nestedScroll(connection),contentPadding=pad) {
             itemsIndexed(data,key={_,e->entryId(e)}) { i,e-> Entry(e,i,version,artVersion,false) }
+        }
         }
         if(data.size>30) {
             var pending by remember { mutableStateOf<Job?>(null) }
@@ -196,10 +239,10 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
             else when(e.kind) {"folder"->folderLabel;"playlist"->"Плейлист";else->"Музыка"}
         val metadata=if(track) host.format(e.track.duration)+(if(count>0) " · "+count+" просл." else "") else
             (if(e.track!=null && e.track.year>0 && (e.kind=="artistAlbum" || filter=="Альбомы")) e.track.year.toString()+" · " else "")+e.count+" треков · "+host.durationTotal(e.duration)
-        val artRef=remember(entryId(e)) { arrayOfNulls<ImageView>(1) }
+        val artRef=remember(entryId(e)) { ArtworkState() }
         val click=Modifier.clip(RoundedCornerShape(10.dp))
             .background(if(selected) accent.copy(alpha=.18f) else if(current) accent.copy(alpha=.075f) else Color.Transparent)
-            .combinedClickable(onClick={if(active())host.openLibraryEntry(e,artRef[0])},onLongClick={if(active())host.longLibraryEntry(e)})
+            .combinedClickable(onClick={if(active())host.openComposeLibraryEntry(e,artRef.bitmap,artRef.bounds)},onLongClick={if(active())host.longLibraryEntry(e)})
         if(tile) Column(click.fillMaxWidth()) {
             Artwork(e,artVersion,Modifier.fillMaxWidth().aspectRatio(1f),artRef)
             Spacer(Modifier.height(rowGap.dp))
@@ -226,10 +269,24 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
     @Composable private fun Label(value:String,size:Int,color:Color,max:Int,bold:Boolean) {
         BasicText(value,style=TextStyle(color=color,fontSize=size.sp,fontFamily=if(bold)mediumTypeface else customTypeface,fontWeight=if(bold)FontWeight.Medium else FontWeight.Normal),maxLines=max,overflow=TextOverflow.Ellipsis)
     }
-    @Composable private fun Artwork(e:MainActivity.LibraryEntry,version:Int,modifier:Modifier,ref:Array<ImageView?>) {
-        key(entryId(e),version) {
-            AndroidView(factory={ImageView(it).apply { scaleType=ImageView.ScaleType.CENTER_CROP;ref[0]=this;host.loadEntryArt(this,e) }},
-                modifier=modifier.clip(RoundedCornerShape(radius.dp)).background(Color(host.panel)))
+    @Composable private fun Artwork(e:MainActivity.LibraryEntry,version:Int,modifier:Modifier,ref:ArtworkState) {
+        val artist=e.kind=="group"&&filter=="Артисты"
+        val key=when(e.kind) {
+            "artistAlbum"->"album:"+e.name
+            "folder"->"folder:"+e.path
+            "group"->(if(filter=="Альбомы")"album:" else "artist:")+e.name
+            "track"->"album:"+(e.track?.album ?: "")
+            else->"playlist:"+e.name
+        }
+        LaunchedEffect(key,e.track?.id,version) {
+            ref.bitmap=withContext(Dispatchers.IO){artworkSlots.withPermit{host.composeLibraryArtwork(key,e.track,artist)}}
+        }
+        Box(modifier.clip(RoundedCornerShape(radius.dp)).background(Color(host.panel)).onGloballyPositioned {
+            val b=it.boundsInWindow();ref.bounds=RectF(b.left,b.top,b.right,b.bottom)
+        },contentAlignment=Alignment.Center) {
+            val bitmap=ref.bitmap
+            if(bitmap!=null)Image(bitmap.asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+            else BasicText(if(artist)"♙" else if(e.kind=="folder")"▰" else "♫",style=TextStyle(color=muted,fontSize=24.sp))
         }
     }
 }

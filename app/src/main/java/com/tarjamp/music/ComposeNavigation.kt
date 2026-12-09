@@ -269,6 +269,8 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
         metrics.finish()
         if(notify&&!host.destroyed)host.motionFinished(!commit)
     }
+    fun beginLibraryProbe(){metrics.finish();metrics.begin()}
+    fun finishLibraryProbe(){metrics.finish()}
     fun dispose() {active?.let{complete(it,true,false)};metrics.close()}
 
     /** Local frame timing for real-device logcat profiling, not a claim of 120 fps. */
