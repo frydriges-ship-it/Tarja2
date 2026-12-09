@@ -29,7 +29,16 @@ final class LibraryScanner {
     static long stableId(String s){long h=0xcbf29ce484222325L;for(int i=0;i<s.length();i++){h^=s.charAt(i);h*=0x100000001b3L;}return -3-(h&0x3fffffffffffffffL);}
     static Result scan(Context c,String root,String uri,boolean indexed,Progress progress){
         Result r=new Result();HashMap<String,Track> index=new HashMap<>();
-        if(indexed){try{readIndex(c,root,index);}catch(Exception e){if(uri.isEmpty())r.message="Не удалось прочитать системную медиатеку. Выбери папку напрямую.";}}
+        if(indexed){
+            try{
+                readIndex(c,root,index);
+                if(index.isEmpty()&&!Thread.currentThread().isInterrupted()) {
+                    android.util.Log.i("TarjaCatalog","Primary index empty; retrying aggregate external audio");
+                    readVolume(c,root,index,"external");
+                }
+            }catch(Exception e){android.util.Log.w("TarjaCatalog","Audio query failed",e);if(uri.isEmpty())r.message="Не удалось прочитать системную медиатеку. Выбери папку напрямую.";}
+            android.util.Log.i("TarjaCatalog","Indexed audio count="+index.size());
+        }
         if(Thread.currentThread().isInterrupted())return r;
         if(!index.isEmpty())progress.update(0,new ArrayList<>(index.values()));
         if(!uri.isEmpty()){try{walk(c,Uri.parse(uri),root,index,r,progress);}catch(SecurityException e){r.message="Доступ к папке утрачен. Выбери её заново.";}catch(Exception e){r.message="Не удалось полностью прочитать папку. Проверь доступ.";}
@@ -40,11 +49,13 @@ final class LibraryScanner {
     static void readIndex(Context c,String root,Map<String,Track> out){
         Set<String> volumes=Build.VERSION.SDK_INT>=29?MediaStore.getExternalVolumeNames(c):Collections.singleton("external");
         if(volumes.isEmpty())volumes=Collections.singleton("external");
-        for(String volume:volumes){if(Thread.currentThread().isInterrupted())return;Uri base=MediaStore.Audio.Media.getContentUri(volume);String[] common={"_id","duration","album_id","year","track","date_added","title","artist","album","_display_name","_data"};String[] modern={"_id","duration","album_id","year","track","date_added","title","artist","album","_display_name","_data","relative_path"};Cursor cursor=null;
+        for(String volume:volumes){if(Thread.currentThread().isInterrupted())return;readVolume(c,root,out,volume);}
+    }
+    static void readVolume(Context c,String root,Map<String,Track> out,String volume){
+        Uri base=MediaStore.Audio.Media.getContentUri(volume);String[] common={"_id","duration","album_id","year","track","date_added","title","artist","album","_display_name","_data"};String[] modern={"_id","duration","album_id","year","track","date_added","title","artist","album","_display_name","_data","relative_path"};Cursor cursor=null;
             try{cursor=c.getContentResolver().query(base,Build.VERSION.SDK_INT>=29?modern:common,null,null,null);}catch(Exception e){String[] fallback=Build.VERSION.SDK_INT>=29?new String[]{"_id","duration","album_id","year","track","date_added","title","artist","album","_display_name","relative_path"}:new String[]{"_id","duration","album_id","year","track","date_added","title","artist","album","_display_name"};cursor=c.getContentResolver().query(base,fallback,null,null,null);}
-            try(Cursor cur=cursor){if(cur==null)continue;while(cur.moveToNext()&&!Thread.currentThread().isInterrupted()){long id=number(cur,"_id",-1);if(id<0)continue;String file=column(cur,"_display_name"),path=normalize(column(cur,"_data"));if(path.isEmpty()){String relative=column(cur,"relative_path");String prefix=volume.equals("external_primary")||volume.equals("external")?Environment.getExternalStorageDirectory().getAbsolutePath():"/storage/"+volume;path=normalize(prefix+"/"+(relative==null?"":relative)+safe(file,"audio-"+id));}String folder=parent(path);if(!inside(folder,root))continue;
+            try(Cursor cur=cursor){if(cur==null){android.util.Log.w("TarjaCatalog","Null audio cursor for "+volume);return;}android.util.Log.i("TarjaCatalog","Audio cursor "+volume+" count="+cur.getCount());while(cur.moveToNext()&&!Thread.currentThread().isInterrupted()){long id=number(cur,"_id",-1);if(id<0)continue;String file=column(cur,"_display_name"),path=normalize(column(cur,"_data"));if(path.isEmpty()){String relative=column(cur,"relative_path");String prefix=volume.equals("external_primary")||volume.equals("external")?Environment.getExternalStorageDirectory().getAbsolutePath():"/storage/"+volume;path=normalize(prefix+"/"+(relative==null?"":relative)+safe(file,"audio-"+id));}String folder=parent(path);if(!inside(folder,root))continue;
                 Uri item=ContentUris.withAppendedId(base,id);long stable=volume.equals("external_primary")||volume.equals("external")?id:stableId(item.toString());Track t=new Track(stable,number(cur,"duration",0),number(cur,"album_id",0),safe(column(cur,"title"),strip(name(path))),safe(column(cur,"artist"),"Неизвестный артист"),safe(column(cur,"album"),name(folder)),item,folder,(int)number(cur,"year",0),(int)number(cur,"track",0),number(cur,"date_added",0)*1000L);out.put(key(path),t);}}
-        }
     }
     static void walk(Context c,Uri tree,String root,Map<String,Track> index,Result r,Progress progress){
         ContentResolver resolver=c.getContentResolver();String rootId=DocumentsContract.getTreeDocumentId(tree);ArrayDeque<Directory> todo=new ArrayDeque<>();todo.add(new Directory(rootId,root));Set<String> visited=new HashSet<>();int folders=0;long last=0;

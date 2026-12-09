@@ -755,15 +755,27 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?"FLAC · 1 411 кб�
         updateScanStatus();renderLibrary();if(done){observeCatalog();scheduleAnalysis();}
     }
     ArrayList<Track> withAddedDates(List<Track> items,Map<String,Long> previous,long now){ArrayList<Track> out=new ArrayList<>(items.size());for(Track t:items){long date=t.addedAt>0?t.addedAt:previous.getOrDefault(t.uri.toString(),now);out.add(t.addedAt==date?t:t.withAddedAt(date));}return out;}
+    int emptyIndexRetries=0;
     void scan(){if(scanFuture!=null)scanFuture.cancel(true);final int generation=++scanGeneration;final String rootPath=musicRoot,uri=treeUri;final boolean indexed=hasAudio();loading=true;scanMessage="Сканирование…";updateScanStatus();renderLibrary();
         scanFuture=scanner.submit(()->{try{
             List<Track> saved=CatalogStore.load(this,rootPath,uri);if(!saved.isEmpty())runOnUiThread(()->applyCatalog(generation,saved,false,"Обновление каталога… "+saved.size()+" треков"));
             Map<String,Long> previousDates=new HashMap<>();for(Track t:saved)if(t.addedAt>0)previousDates.put(t.uri.toString(),t.addedAt);final long scanTime=System.currentTimeMillis();LibraryScanner.Result result=LibraryScanner.scan(this,rootPath,uri,indexed,(folders,items)->{ArrayList<Track> snapshot=withAddedDates(items,previousDates,scanTime);if(snapshot.isEmpty())return;runOnUiThread(()->applyCatalog(generation,snapshot,false,"Сканирование… "+snapshot.size()+" треков · "+folders+" папок"));});
             if(Thread.currentThread().isInterrupted())return;
             List<Track> complete=result.tracks.isEmpty()&&!saved.isEmpty()&&!result.message.isEmpty()?saved:withAddedDates(result.tracks,previousDates,scanTime);
-            if(!complete.isEmpty()||result.message.isEmpty()){CatalogStore.save(this,rootPath,uri,complete);libraryPrefs().edit().putBoolean("yearIndexV2",true).putBoolean("dateAddedV1",true).apply();if(indexed&&Build.VERSION.SDK_INT>=30)try{libraryPrefs().edit().putLong("mediaGeneration",MediaStore.getGeneration(this,MediaStore.VOLUME_EXTERNAL_PRIMARY)).apply();}catch(Exception ignored){}}
+            if(!complete.isEmpty()||!indexed){CatalogStore.save(this,rootPath,uri,complete);libraryPrefs().edit().putBoolean("yearIndexV2",true).putBoolean("dateAddedV1",true).apply();if(indexed&&Build.VERSION.SDK_INT>=30)try{libraryPrefs().edit().putLong("mediaGeneration",MediaStore.getGeneration(this,MediaStore.VOLUME_EXTERNAL_PRIMARY)).apply();}catch(Exception ignored){}}
             String message=complete.isEmpty()?(result.message.isEmpty()?"Музыка не найдена. Выбери корневую папку.":result.message):"Найдено "+complete.size()+" треков"+(result.message.isEmpty()?"":" · "+result.message);
-            runOnUiThread(()->{applyCatalog(generation,complete,true,message);if(!destroyed&&generation==scanGeneration)Toast.makeText(this,message,Toast.LENGTH_SHORT).show();});
+            runOnUiThread(()->{
+                if(destroyed||generation!=scanGeneration)return;
+                if(indexed&&uri.isEmpty()&&complete.isEmpty()&&emptyIndexRetries<3){
+                    emptyIndexRetries++;
+                    applyCatalog(generation,complete,false,"Ожидание системной медиатеки…");
+                    timer.postDelayed(()->{if(!destroyed&&generation==scanGeneration)scan();},emptyIndexRetries*1300L);
+                    return;
+                }
+                emptyIndexRetries=0;
+                applyCatalog(generation,complete,true,message);
+                Toast.makeText(this,message,Toast.LENGTH_SHORT).show();
+            });
         }catch(Exception e){android.util.Log.e("TARJA MUSE","Scan failed",e);runOnUiThread(()->{if(destroyed||generation!=scanGeneration)return;loading=false;scanMessage="Ошибка сканирования: "+e.getClass().getSimpleName();updateScanStatus();renderLibrary();Toast.makeText(this,scanMessage,Toast.LENGTH_LONG).show();});}});
     }
     String safe(String s,String d){return s==null||s.isEmpty()||s.equals("<unknown>")?d:s;}

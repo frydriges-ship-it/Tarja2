@@ -56,14 +56,15 @@ def seed_music():
                 w.setsampwidth(2)
                 w.setframerate(22050)
                 w.writeframes(b"\x00\x00"*44100)
-            remote = "/sdcard/Music/TarjaSmoke/"+folder
+            remote = "/storage/emulated/0/Music/TarjaSmoke/"+folder
             adb("shell","mkdir","-p",remote)
             adb("push",str(local),remote+"/"+name)
             adb("shell","am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE","-d","file://"+remote+"/"+name)
     deadline=time.monotonic()+35
     while time.monotonic()<deadline:
         rows=adb("shell","content","query","--uri","content://media/external/audio/media","--projection","_display_name")
-        if all(name in rows for _,name in fixture):
+        primary=adb("shell","content","query","--uri","content://media/external_primary/audio/media","--projection","_display_name")
+        if all(name in rows and name in primary for _,name in fixture):
             print("MediaStore fixture: three tracks in nested folders")
             return
         time.sleep(2)
@@ -113,6 +114,8 @@ try:
     print(result)
     if "Success" not in result:
         raise AssertionError("APK installation failed")
+    adb("shell","pm","grant",PACKAGE,"android.permission.READ_MEDIA_AUDIO")
+    adb("shell","am","force-stop",PACKAGE)
     seed_music()
     adb("logcat", "-c")
     print(adb("shell", "am", "start", "-W", "-n", PACKAGE+"/.MainActivity"))
@@ -142,6 +145,8 @@ try:
     shot("02-library")
     library = dump("02-library")
     expected_dock=dock_bounds(library)
+    if has_label(library,"0 треков"):
+        print("Initial library still loading; requesting indexed refresh")
     tap_label(library, "Папки")
     alive()
     shot("02a-folders")
