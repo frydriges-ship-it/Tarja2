@@ -81,7 +81,7 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
     private data class ScrollRequest(val id: Int,val index: Int,val offset: Int)
     private val compose = ComposeView(host).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-        setContent { Content() }
+        setContent { this@ComposeLibraryView.LibraryContent() }
     }
     init { addView(compose, LayoutParams(-1,-1)) }
     fun replace(items: List<MainActivity.LibraryEntry>) { entries = items.toList(); revision++; artworkRevision++ }
@@ -90,7 +90,7 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
     fun firstOffset(): Int = -offset
     fun scrollToEntry(index: Int, top: Int) { request = ScrollRequest(++sequence,index.coerceAtLeast(0),(-top).coerceAtLeast(0)) }
     private fun active(): Boolean = host.libraryList === this
-    @Composable private fun Content() {
+    @Composable private fun LibraryContent() {
         val list = rememberLazyListState()
         val cells = rememberLazyGridState()
         val data = entries
