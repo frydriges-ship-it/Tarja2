@@ -154,6 +154,7 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
             val r=entering ?: return@LaunchedEffect
             // Start the clock only after Compose has attached and produced its first frame.
             withFrameNanos { }; withFrameNanos { }
+            host.prepareLibraryCover(this@ComposeLibraryView)
             var frames=0
             val animation=androidx.compose.animation.core.Animatable(0f)
             animation.animateTo(1f,androidx.compose.animation.core.tween(r.duration,easing=androidx.compose.animation.core.CubicBezierEasing(.2f,0f,.12f,1f))) { navigationFrame(value);frames++ }
@@ -217,7 +218,7 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
             compositingStrategy=CompositingStrategy.ModulateAlpha
             alpha=1f;translationX=0f;translationY=0f;scaleX=1f;scaleY=1f
             transformOrigin=TransformOrigin(.5f,.18f)
-            if(navKind==1){alpha=.38f+.62f*p;if(!navFadeOnly){translationX=navSign*size.width*.16f*(1f-p);scaleX=if(navSign>0).80f+.20f*p else 1.15f-.15f*p;scaleY=scaleX}}
+            if(navKind==1){alpha=.25f+.75f*p;if(!navFadeOnly){translationX=navSign*size.width*.09f*(1f-p);translationY=size.height*.035f*(1f-p);scaleX=if(navSign>0).93f+.07f*p else 1.05f-.05f*p;scaleY=scaleX}}
             else if(navKind==2){translationX=navSign*size.width*.42f*p;scaleX=1f-.06f*p;scaleY=scaleX;alpha=1f-.55f*p}
             else if(navKind==3){alpha=1f-.82f*p;if(!navFadeOnly){translationX=-navSign*size.width*.055f*p;scaleX=if(navSign>0)1f+.10f*p else 1f-.10f*p;scaleY=scaleX}}
         }) {
