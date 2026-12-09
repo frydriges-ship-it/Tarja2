@@ -189,7 +189,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 coverReturnBounds.put(nextScreen,new RectF(selectedCover.from));
             }
             if(page.equals("library")){libraryVisited=true;readLibraryView();libraryPage();}else homePage();
-            refresh();
+            if(!animate)refresh();
         }finally{librarySurfaceBuilding=false;}
         final LinearLayout incoming=body;final FrameLayout incomingHero=bannerGroup;final ImageView incomingImage=bannerImage;
         final ArtMorph seed=localCoverSeed;localCoverSeed=null;
@@ -199,7 +199,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         final NavOrigin origin=gestureOrigin;
         final int mode=designInt("screenTransition",0);
         liveLibraryTransition=new LibrarySurfaceTransition(screenHost,viewport,old.content,incoming,old.group,incomingHero,old.image,incomingImage,
-            direction,interactive?gestureSign:direction,mode,interactive,motionTime(1f,230,330),
+            direction,interactive?gestureSign:direction,mode,interactive,motionTime(1.7f,360,540),
             seed==null?null:seed.bitmap,seed==null?null:seed.from,previousCover,previousCoverRect,reverseTarget,dp(listRadius),dp(22),
             old.list,libraryList,selectedRow,libraryReturnRows.get(old.route),old.heroTitle,libraryHeroTitle,
             committed->{
@@ -208,6 +208,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 else viewport.removeView(old.content);
                 gestureOrigin=null;libraryPreviewBuilding=false;librarySwipeActive=false;
                 finishLocalLibraryMotion();
+                body.post(()->{if(!destroyed&&!screenAnimating)refresh();});
                 if(!committed&&libraryList!=null){if(heroBitmap()==null)renderLibrary();libraryList.refreshRows();}
                 android.util.Log.i("TarjaMotion","librarySurface committed="+committed+" interactive="+interactive);
             });
@@ -635,9 +636,10 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?"FLAC · 1 411 кб�
     }
     final ExecutorService bannerWorker=Executors.newSingleThreadExecutor();Future<?> bannerArtTask;ImageView bannerArtOwner;String bannerArtKey="";long bannerArtTrack=-2;
     void applyBannerBitmap(ImageView owner,Bitmap bitmap){if(owner!=bannerImage||bitmap==null)return;if(screenAnimating&&(localCoverSeed!=null||libraryCoverMotion!=null||liveLibraryTransition!=null)){deferredBannerOwner=owner;deferredBannerArt=bitmap;}else owner.setImageBitmap(bitmap);}
+    final LinkedHashMap<String,Long> folderArtTracks=new LinkedHashMap<String,Long>(64,.75f,true){protected boolean removeEldestEntry(Map.Entry<String,Long> e){return size()>96;}};
     void updateBanner(List<Track> all){
         final ImageView owner=bannerImage;final String key=bannerKey;if(owner==null||key==null)return;
-        final Track track=all.isEmpty()?null:all.get(0);final long id=track==null?-1:track.id;
+        Track representative=all.isEmpty()?null:all.get(0);Long preferred=folderArtTracks.get(key);if(preferred!=null)for(Track candidate:all)if(candidate.id==preferred.longValue()){representative=candidate;break;}final Track track=representative;final long id=track==null?-1:track.id;
         if(bannerArtOwner==owner&&key.equals(bannerArtKey)&&bannerArtTrack==id)return;
         if(bannerArtTask!=null)bannerArtTask.cancel(true);bannerArtOwner=owner;bannerArtKey=key;bannerArtTrack=id;
         Bitmap chosen=customCache.get(key);if(chosen!=null){applyBannerBitmap(owner,chosen);return;}
@@ -675,6 +677,7 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?"FLAC · 1 411 кб�
     void openNativeLibraryEntry(LibraryEntry e,Bitmap bitmap,RectF windowRect){
         if(screenAnimating)return;
         pendingLibraryRowKey=!selectingTracks&&!e.kind.equals("track")?e.kind+":"+e.path:null;
+        if(pendingLibraryRowKey!=null&&e.track!=null)folderArtTracks.put(entryKey(e),e.track.id);
         if(windowRect!=null&&screenHost!=null&&!selectingTracks){
             int[] origin=new int[2];screenHost.getLocationInWindow(origin);RectF r=new RectF(windowRect);r.offset(-origin[0],-origin[1]);
             int dest=e.kind.equals("track")?1:2;

@@ -23,6 +23,9 @@ class LibraryCoverMotion(
     private val shader=BitmapShader(bitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP)
     private val matrix=Matrix()
     private val shade=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shadeMatrix=Matrix()
+    private val gradient=LinearGradient(0f,0f,0f,1f,intArrayOf(0x80000000.toInt(),0x42000000,0x68000000,0xBC000000.toInt()),null,Shader.TileMode.CLAMP)
+    private var showing=true
     private val path=Path()
     private val radii=FloatArray(8)
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader=this@LibraryCoverMotion.shader }
@@ -30,6 +33,7 @@ class LibraryCoverMotion(
     private fun mix(a:Float,b:Float,t:Float)=a+(b-a)*t
     private val layer=object:Drawable(){
         override fun draw(canvas:Canvas){
+            if(!showing)return
             val p=fraction
             rect.set(mix(start.left,end.left,p),mix(start.top,end.top,p),mix(start.right,end.right,p),mix(start.bottom,end.bottom,p))
             if(rect.width()<=0||rect.height()<=0)return
@@ -47,9 +51,10 @@ class LibraryCoverMotion(
             path.reset();path.addRoundRect(rect,radii,Path.Direction.CW)
             canvas.drawPath(path,paint)
             val dark=if(reverse)1f-p else p
-            fun shadeColor(a:Int)=Color.argb((a*dark).toInt().coerceIn(0,255),0,0,0)
-            shade.shader=LinearGradient(0f,rect.top,0f,rect.bottom,intArrayOf(shadeColor(128),shadeColor(66),shadeColor(104),shadeColor(188)),null,Shader.TileMode.CLAMP)
-            shade.alpha=255
+            shadeMatrix.setScale(1f,rect.height());shadeMatrix.postTranslate(0f,rect.top)
+            gradient.setLocalMatrix(shadeMatrix)
+            shade.shader=gradient
+            shade.alpha=(255f*dark).toInt().coerceIn(0,255)
             canvas.drawPath(path,shade)
         }
         override fun setAlpha(alpha:Int){paint.alpha=alpha}
@@ -58,5 +63,6 @@ class LibraryCoverMotion(
     }
     init { layer.setBounds(0,0,host.width,host.height);host.overlay.add(layer) }
     fun frame(p:Float){fraction=p.coerceIn(0f,1f);layer.invalidateSelf()}
+    fun show(value:Boolean){if(showing!=value){showing=value;layer.invalidateSelf()}}
     fun close(){host.overlay.remove(layer)}
 }
