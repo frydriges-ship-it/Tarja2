@@ -78,6 +78,23 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as out:
               out.write(f"APK_VERSION_CODE={code}\nAPK_VERSION_NAME={name}\nAPK_PATH=TarjaMP-{name}.apk\n")
           PY
+      - name: Guard single interface animation engine
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          root = pathlib.Path("app/src/main/java")
+          pattern = re.compile(r"\b(?:ValueAnimator|ObjectAnimator|AnimatorSet|ViewPropertyAnimator|SpringAnimation|AnimationUtils)\b|\.animate\(\)|\.startAnimation\(")
+          violations = []
+          for path in root.rglob("*.java"):
+              for number, line in enumerate(path.read_text().splitlines(), 1):
+                  if path.name == "MotionUi.java" and ("import android.animation.ValueAnimator;" in line or "ValueAnimator.areAnimatorsEnabled()" in line):
+                      continue
+                  if pattern.search(line):
+                      violations.append(f"{path}:{number}")
+          if violations:
+              raise SystemExit("Legacy UI animation drivers: " + ", ".join(violations))
+          print("Single Compose interface animation engine guard passed")
+          PY
       - name: Assemble
         env:
           LEGACY_STORE_PASSWORD: ${{ secrets.PLAYER_STORE_PASSWORD }}
