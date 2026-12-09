@@ -198,6 +198,8 @@ try:
     enters=[int(n) for n in re.findall(r"libraryEnter frames=(\d+)",frames)]
     if len([n for n in enters if n>=2])<3:
         raise AssertionError("Folder animations did not render multiple frames: "+str(enters))
+    if "libraryLive ready=true interactive=true" not in frames or "librarySurface committed=false interactive=true" not in frames or "librarySurface committed=true interactive=true" not in frames:
+        raise AssertionError("Live folder preview / reverse / commit not exercised")
     if "overBudget=" not in frames:
         raise AssertionError("Compose motion timing not recorded")
     print("Classic signed APK install and navigation smoke checks passed")

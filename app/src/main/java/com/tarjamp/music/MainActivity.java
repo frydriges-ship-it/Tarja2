@@ -128,44 +128,80 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void resetLibraryHeroMotion(){if(libraryList!=null)libraryHeroMotion(libraryList,0,1);}
     void applyContentInsets(){if(body==null)return;int n=page.equals("player")||page.equals("mix")||page.equals("library")?0:dp(12);body.setPadding(n,0,n,0);}
     void finishLocalLibraryMotion(){if(destroyed)return;screenAnimating=false;clearLocalCoverMotion();resetLibraryHeroMotion();if(composeNavigation!=null)composeNavigation.finishLibraryProbe();rememberLibraryPosition();if(libraryRenderPending){libraryRenderPending=false;renderLibrary();}}
-    void rebuildLibrarySurface(String nextScreen,int direction){
-        rememberLibraryPosition();cancelBannerMotion();ArtMorph selectedCover=pendingMorph;pendingMorph=null;Bitmap previousCover=heroBitmap();RectF previousCoverRect=bannerGroup==null?null:screenRect(bannerGroup);String previousRoute=renderedScreen;clearLocalCoverMotion();
-        if(libraryList!=null)libraryList.cancelNavigationMotion();
-        ComposeMotion.cancelView(body);body.setAlpha(1);body.setTranslationX(0);body.setTranslationY(0);body.setScaleX(1);body.setScaleY(1);
-        boolean animate=motionFor("libraryMotion")&&designInt("screenTransition",0)!=2;
-        if(animate&&designInt("screenTransition",0)==0&&nextScreen.startsWith("library:")){
-            if(direction>0&&selectedCover!=null&&selectedCover.destination==2&&selectedCover.bitmap!=null){localCoverSeed=selectedCover;localCoverRoute=nextScreen;if(coverReturnBounds.size()>=48)coverReturnBounds.remove(coverReturnBounds.keySet().iterator().next());coverReturnBounds.put(nextScreen,new RectF(selectedCover.from));}
-            else if(direction<0&&previousCover!=null&&previousCoverRect!=null&&coverReturnBounds.containsKey(previousRoute)&&bannerHeight()>dp(32)){localCoverReverse=true;localCoverRoute=previousRoute;localCoverSeed=new ArtMorph(previousCover,previousCoverRect,2,dp(22),null);}
+    LibrarySurfaceTransition liveLibraryTransition;
+    boolean libraryPreviewBuilding;
+    final class LibrarySurfaceState {
+        final LinearLayout content=body, banner= bannerContent, selection=selectionBar, rows=libraryRows;
+        final FrameLayout group=bannerGroup, viewport=libraryViewport;
+        final View scrim=bannerScrim;
+        final ImageView image=bannerImage;
+        final TextView stats=bannerStats, heading=libraryHeading, back=libraryBack, more=libraryMore, info=libraryInfo, count=selectionCount, artist=artistStats, homeInfo=homeScanInfo, homeCount=homeTrackCount;
+        final ComposeLibraryView list=libraryList;
+        final LibraryAdapter adapter=libraryAdapter;
+        final InlineArtistBio bio=artistBioBlock;
+        final String key=bannerKey, scope=builtLibraryScope, route=renderedScreen, folder=renderedFolder;
+        final int full=bannerFullHeight, view=libraryView, sort=sortMode;
+        final boolean collapsed=bannerCollapsed, grid=gridMode, reverse=reverseSort, visited=libraryVisited, selecting=selectingTracks;
+        final LinkedHashSet<Long> selected=new LinkedHashSet<>(selectedTracks);
+        void restore(){
+            body=content;stage.setTag(content);bannerContent=banner;bannerGroup=group;bannerScrim=scrim;bannerImage=image;
+            bannerStats=stats;libraryHeading=heading;libraryBack=back;libraryMore=more;libraryInfo=info;selectionBar=selection;selectionCount=count;libraryRows=rows;artistStats=artist;homeScanInfo=homeInfo;homeTrackCount=homeCount;
+            libraryViewport=viewport;libraryList=list;libraryAdapter=adapter;artistBioBlock=bio;bannerKey=key;builtLibraryScope=scope;renderedScreen=route;renderedFolder=folder;
+            bannerFullHeight=full;libraryView=view;sortMode=sort;bannerCollapsed=collapsed;gridMode=grid;reverseSort=reverse;libraryVisited=visited;selectingTracks=selecting;selectedTracks.clear();selectedTracks.addAll(selected);
         }
+    }
+    void rebuildLibrarySurface(String nextScreen,int direction){
+        rememberLibraryPosition();cancelBannerMotion();ArtMorph selectedCover=pendingMorph;pendingMorph=null;
+        LibrarySurfaceState old=new LibrarySurfaceState();Bitmap previousCover=heroBitmap();RectF previousCoverRect=old.group==null?null:screenRect(old.group);
+        boolean interactive=libraryPreviewBuilding;
+        boolean animate=motionFor("libraryMotion")&&designInt("screenTransition",0)!=2;
+        clearLocalCoverMotion();
+        if(old.list!=null)old.list.cancelNavigationMotion();
+        FrameLayout viewport=(FrameLayout)old.content.getParent();
+        // Keep both CONTENT surfaces alive inside the same clipped viewport.
+        // The root, background, mini-player and navigation are not reconstructed.
+        body=vertical();body.setClipChildren(true);body.setClipToPadding(true);
+        viewport.addView(body,new FrameLayout.LayoutParams(-1,-1));body.setAlpha(0f);stage.setTag(body);
         librarySurfaceBuilding=true;screenAnimating=animate;
         try{
-            body.removeAllViews();bannerContent=null;bannerGroup=null;bannerImage=null;bannerScrim=null;bannerStats=null;bannerKey=null;bannerCollapsed=false;bannerFullHeight=0;libraryHeading=libraryBack=libraryMore=null;
-            selectionBar=null;selectionCount=null;libraryList=null;libraryAdapter=null;libraryInfo=null;libraryViewport=null;artistBioBlock=null;artistStats=null;homeScanInfo=null;homeTrackCount=null;selectingTracks=false;selectedTracks.clear();
-            renderedScreen=nextScreen;renderedFolder=folderPath;transitionDirection=0;applySafeInsets();applyContentInsets();
-            if(navigation!=null&&navigation.getParent() instanceof View)sideMargins((View)navigation.getParent(),dockStyle==1?dp(8):0);
+            bannerContent=null;bannerGroup=null;bannerImage=null;bannerScrim=null;bannerStats=null;bannerKey=null;bannerCollapsed=false;bannerFullHeight=0;libraryHeading=libraryBack=libraryMore=null;
+            selectionBar=null;selectionCount=null;libraryList=null;libraryAdapter=null;libraryInfo=null;libraryViewport=null;libraryRows=null;artistBioBlock=null;artistStats=null;homeScanInfo=null;homeTrackCount=null;selectingTracks=false;selectedTracks.clear();
+            renderedScreen=nextScreen;renderedFolder=folderPath;transitionDirection=0;applyContentInsets();
+            if(animate&&direction>0&&selectedCover!=null&&selectedCover.destination==2&&selectedCover.bitmap!=null){
+                localCoverSeed=selectedCover;localCoverRoute=nextScreen;
+                if(coverReturnBounds.size()>=48)coverReturnBounds.remove(coverReturnBounds.keySet().iterator().next());
+                coverReturnBounds.put(nextScreen,new RectF(selectedCover.from));
+            }
             if(page.equals("library")){libraryVisited=true;readLibraryView();libraryPage();}else homePage();
             refresh();
         }finally{librarySurfaceBuilding=false;}
-        android.util.Log.i("TarjaMotion","librarySurface reused=true screen="+nextScreen+" back="+(direction<0));
-        if(!animate){finishLocalLibraryMotion();return;}
+        final LinearLayout incoming=body;final FrameLayout incomingHero=bannerGroup;final ImageView incomingImage=bannerImage;
+        final ArtMorph seed=localCoverSeed;localCoverSeed=null;
+        final RectF reverseTarget=direction<0?coverReturnBounds.get(old.route):null;
+        if(!animate){viewport.removeView(old.content);incoming.setAlpha(1);finishLocalLibraryMotion();return;}
         if(composeNavigation!=null)composeNavigation.beginLibraryProbe();
-        int duration=motionTime(1f,260,420);if(localCoverSeed!=null)duration=Math.max(300,duration);boolean fadeOnly=designInt("screenTransition",0)==1;
-        if(libraryList!=null)libraryList.enterNavigation(direction,duration,fadeOnly,()->finishLocalLibraryMotion());
-        else{
-            body.setAlpha(.65f);body.setTranslationY(fadeOnly?0:dp(8));
-            ComposeMotion.transform(body,0,0,1,1,duration,()->finishLocalLibraryMotion());
-        }
+        final NavOrigin origin=gestureOrigin;
+        final int mode=designInt("screenTransition",0);
+        liveLibraryTransition=new LibrarySurfaceTransition(screenHost,viewport,old.content,incoming,old.group,incomingHero,old.image,incomingImage,
+            direction,interactive?gestureSign:direction,mode,interactive,motionTime(1f,230,330),
+            seed==null?null:seed.bitmap,seed==null?null:seed.from,previousCover,previousCoverRect,reverseTarget,dp(listRadius),dp(22),
+            committed->{
+                liveLibraryTransition=null;
+                if(!committed){viewport.removeView(incoming);if(origin!=null)origin.restore();old.restore();bannerArtOwner=null;}
+                else viewport.removeView(old.content);
+                gestureOrigin=null;libraryPreviewBuilding=false;librarySwipeActive=false;
+                finishLocalLibraryMotion();
+                if(!committed&&libraryList!=null){if(heroBitmap()==null)renderLibrary();libraryList.refreshRows();}
+                android.util.Log.i("TarjaMotion","librarySurface committed="+committed+" interactive="+interactive);
+            });
+        liveLibraryTransition.start();
+        android.util.Log.i("TarjaMotion","librarySurface reused=true screen="+nextScreen+" back="+(direction<0)+" interactive="+interactive);
     }
     void build(){if(libraryExitPending||backDragging&&!gestureBuilding)return;
         String localNext=page+(page.equals("library")?":"+libraryScope():"");
-        if(!gestureBuilding&&!librarySurfaceBuilding&&stage!=null&&body!=null&&body.isAttachedToWindow()&&!renderedScreen.equals(localNext)&&libraryRoute(renderedScreen)&&libraryRoute(localNext)){
+        if((!gestureBuilding||libraryPreviewBuilding)&&!librarySurfaceBuilding&&stage!=null&&body!=null&&body.isAttachedToWindow()&&!renderedScreen.equals(localNext)&&libraryRoute(renderedScreen)&&libraryRoute(localNext)){
             int localDirection=transitionDirection!=0?transitionDirection:(page.equals("home")||renderedScreen.startsWith("library:")&&page.equals("library")&&folderPath.length()<renderedFolder.length()?-1:1);
-            if(libraryList!=null&&motionFor("libraryMotion")&&designInt("screenTransition",0)!=2&&!libraryGestureCommit&&!(localDirection>0&&pendingMorph!=null&&pendingMorph.destination==2&&pendingMorph.bitmap!=null)){
-                final ComposeLibraryView owner=libraryList;libraryExitPending=true;screenAnimating=true;cancelBannerMotion();rememberLibraryPosition();
-                owner.exitNavigation(localDirection,motionTime(.36f,95,145),designInt("screenTransition",0)==1,()->{
-                    libraryExitPending=false;if(destroyed||libraryList!=owner)return;rebuildLibrarySurface(localNext,localDirection);
-                });
-            }else rebuildLibrarySurface(localNext,localDirection);return;
+            rebuildLibrarySurface(localNext,localDirection);return;
         }long buildStarted=android.os.SystemClock.elapsedRealtime();clearLocalCoverMotion();clearShared();playerLayout=null;dragging=false;String nextScreen=page+(page.equals("library")?":"+libraryScope():page.equals("editor")?":"+editorTab:"");boolean changed=!renderedScreen.isEmpty()&&!nextScreen.equals(renderedScreen);String oldScreen=renderedScreen;int direction=transitionDirection!=0?transitionDirection:page.equals("library")&&oldScreen.startsWith("library:")&&folderPath.length()<renderedFolder.length()?-1:1;transitionDirection=0;boolean artistTabOnly=changed&&sameArtistTab(oldScreen,nextScreen);boolean folderTransition=changed&&oldScreen.startsWith("library:")&&page.equals("library");final FrameLayout outgoingBack=changed&&stage!=null&&screenHost!=null&&stage.getWidth()>0&&(folderTransition?motionFor("libraryMotion"):motionFor("screenMotion"))&&designInt("screenTransition",0)!=2?stage:null;FrameLayout prior=outgoingBack;renderedScreen=nextScreen;renderedFolder=folderPath;rememberLibraryPosition();if(collapseAnimator!=null){collapseAnimator.cancel();collapseAnimator=null;}bannerContent=null;bannerGroup=null;bannerScrim=null;libraryHeading=null;selectionBar=null;selectionCount=null;bannerCollapsed=false;if(!page.equals("library")||!builtLibraryScope.equals(libraryScope())){selectingTracks=false;selectedTracks.clear();}loadDesign();lyricsPanel=null;lyricsMorphArt=null;artistBioBlock=null;mixBioBlock=null;mixStats=mixTitle=mixArtist=mixPlay=null;mixArt=mixPortrait=null;mixBackdrop=null;waveHero=null;waveIdle=waveNow=null;waveOrb=null;waveHeroPlaying=null;waveHeroToken++;waveSelectionTitle=wavePlayLabel=waveAnalysisLabel=null;wavePlaySurface=null;waveStartToken++;waveStarting=false;miniGestureToken++;miniGestureCommit=false;miniGestureNames=null;if(waveStartTask!=null)waveStartTask.cancel(true);if(waveCountTask!=null)waveCountTask.cancel(true);timer.removeCallbacks(countWave);mixShown=-2;shownId=-2;miniId=-2;title=subtitle=time=total=play=shuffle=repeat=quality=favorite=queueCount=null;wave=null;cover=null;artistAvatar=null;artistStats=null;progress=null;preview=null;libraryRows=null;libraryList=null;libraryAdapter=null;libraryInfo=null;bannerStats=null;bannerImage=null;bannerKey=null;homeScanInfo=null;homeTrackCount=null;thumbPlaceholder=null;
         if(bgAnim!=null)bgAnim.cancel();backdropGeneration++;if(backdropTask!=null)backdropTask.cancel(true);backdropSource=null;globalBackdropId=-2;ambient=bg;if(!usesArtBackdrop())ambientArt=null;stage=new FrameLayout(this);stage.setBackgroundColor(bg);root=vertical();root.setBackgroundColor(Color.TRANSPARENT);if(page.equals("player"))stage.setBackground(backdrop());else if(usesArtBackdrop()&&ambientArt!=null)drawBackground();root.setPadding(0,dp(6),0,dp(6));stage.addView(root,new FrameLayout.LayoutParams(-1,-1));if(screenHost==null){screenHost=new FrameLayout(this);screenHost.setOnApplyWindowInsetsListener((v,i)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets in=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());android.graphics.Insets ime=i.getInsets(WindowInsets.Type.ime());safeLeft=in.left;safeTop=in.top;safeRight=in.right;safeBottom=Math.max(in.bottom,ime.bottom);}else{safeLeft=i.getSystemWindowInsetLeft();safeTop=i.getSystemWindowInsetTop();safeRight=i.getSystemWindowInsetRight();safeBottom=i.getSystemWindowInsetBottom();}applySafeInsets();return i;});setContentView(screenHost);composeNavigation=new ComposeNavigation(this,screenHost);}screenHost.setBackgroundColor(page.equals("mix")?0xFF0B0B12:bg);screenAnimating=false;screenGeneration++;applySafeInsets();screenHost.requestApplyInsets();
         boolean lightBars=Color.red(bg)>180&&!page.equals("mix");if(Build.VERSION.SDK_INT>=30){WindowInsetsController bars=getWindow().getInsetsController();if(bars!=null)bars.setSystemBarsAppearance(lightBars?WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS:0,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);}else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|(lightBars?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));getWindow().setStatusBarColor(Color.TRANSPARENT);getWindow().setNavigationBarColor(Color.TRANSPARENT);applyWindowBehavior();
@@ -197,11 +233,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     void motionFinished(boolean cancelled){screenAnimating=false;if(!cancelled&&libraryRenderPending){libraryRenderPending=false;renderLibrary();}if(cancelled&&gestureOrigin!=null&&!destroyed){NavOrigin origin=gestureOrigin;gestureOrigin=null;origin.restore();renderedScreen="";transitionDirection=0;gestureBuilding=true;try{build();}finally{gestureBuilding=false;}}else gestureOrigin=null;}
     float gestureSpan(){return Math.max(1,gestureKind==1?screenHost.getWidth()*.42f:screenHost.getHeight()*.34f);}
-    void driveGesture(float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign;float p=Math.max(0,Math.min(1,amount/gestureSpan()));if(librarySwipeActive&&libraryList!=null){libraryList.dragNavigation(p,gestureSign);return;}if(composeNavigation!=null)composeNavigation.drag(p);}
-    void finishGesture(boolean cancelled,float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign;float velocity=(gestureKind==1?backVelocityX:backVelocityY)*gestureSign;boolean commit=!cancelled&&(amount>gestureSpan()*(gestureKind==1?.40f:.28f)||(amount>dp(28)&&velocity>dp(560)));if(librarySwipeActive&&libraryList!=null){
-        final ComposeLibraryView owner=libraryList;librarySwipeActive=false;backCandidate=false;backDragging=false;backMoving=null;gestureOrigin=null;
+    void driveGesture(float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign;float p=Math.max(0,Math.min(1,amount/gestureSpan()));if(librarySwipeActive&&liveLibraryTransition!=null){liveLibraryTransition.drag(p);return;}if(composeNavigation!=null)composeNavigation.drag(p);}
+    void finishGesture(boolean cancelled,float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign;float velocity=(gestureKind==1?backVelocityX:backVelocityY)*gestureSign;boolean commit=!cancelled&&(amount>gestureSpan()*(gestureKind==1?.40f:.28f)||(amount>dp(28)&&velocity>dp(560)));if(librarySwipeActive&&liveLibraryTransition!=null){
+        librarySwipeActive=false;backCandidate=false;backDragging=false;backMoving=null;
         android.util.Log.i("TarjaMotion","gestureRelease fraction="+Math.max(0,Math.min(1,amount/gestureSpan()))+" commit="+commit+" velocity="+velocity/gestureSpan());
-        owner.releaseNavigation(commit,velocity/gestureSpan(),()->{if(destroyed||libraryList!=owner)return;finishLocalLibraryMotion();if(commit){libraryGestureCommit=true;try{onBackPressed();}finally{libraryGestureCommit=false;}}});return;
+        liveLibraryTransition.release(commit,velocity/gestureSpan());return;
       }if(composeNavigation!=null)composeNavigation.release(commit,velocity/gestureSpan());backCandidate=false;backDragging=false;backMoving=null;}
     @Override public boolean dispatchTouchEvent(MotionEvent e){
       int a=e.getActionMasked();if(screenAnimating&&!backDragging)return true;
@@ -226,7 +262,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();
             gestureOrigin=new NavOrigin();gestureKind=kind;gestureSign=kind==1?Math.signum(dx):kind==2||kind==4?-1:1;
             backDragging=true;backVertical=kind!=1;backMoving=stage;
-            if(kind==1&&useLocalLibraryBack()){librarySwipeActive=true;gestureOrigin=null;screenAnimating=true;cancelBannerMotion();if(composeNavigation!=null)composeNavigation.beginLibraryProbe();libraryList.beginNavigation();driveGesture(dx,dy);return true;}
+            if(kind==1&&useLocalLibraryBack()){
+                librarySwipeActive=true;libraryPreviewBuilding=true;gestureBuilding=true;
+                try{transitionDirection=-1;onBackPressed();}finally{gestureBuilding=false;libraryPreviewBuilding=false;}
+                if(liveLibraryTransition!=null){driveGesture(dx,dy);return true;}
+                librarySwipeActive=false;backDragging=false;backCandidate=false;gestureOrigin=null;return true;
+            }
             gestureBuilding=true;
             try{if(kind==2){transitionDirection=1;go("player");}else if(kind==4){transitionDirection=1;openLyrics();}else{transitionDirection=-1;onBackPressed();}}finally{gestureBuilding=false;}
             if(backMoving==stage||!screenAnimating){backDragging=false;backCandidate=false;gestureOrigin=null;return true;}
@@ -570,7 +611,7 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?"FLAC · 1 411 кб�
         @Override protected void onDraw(Canvas c){prepareArtwork();if(imagePaint.getShader()!=null)c.drawRect(artworkBounds,imagePaint);}
     }
     final ExecutorService bannerWorker=Executors.newSingleThreadExecutor();Future<?> bannerArtTask;ImageView bannerArtOwner;String bannerArtKey="";long bannerArtTrack=-2;
-    void applyBannerBitmap(ImageView owner,Bitmap bitmap){if(owner!=bannerImage||bitmap==null)return;if(screenAnimating&&(localCoverSeed!=null||libraryCoverMotion!=null)){deferredBannerOwner=owner;deferredBannerArt=bitmap;}else owner.setImageBitmap(bitmap);}
+    void applyBannerBitmap(ImageView owner,Bitmap bitmap){if(owner!=bannerImage||bitmap==null)return;if(screenAnimating&&(localCoverSeed!=null||libraryCoverMotion!=null||liveLibraryTransition!=null)){deferredBannerOwner=owner;deferredBannerArt=bitmap;}else owner.setImageBitmap(bitmap);}
     void updateBanner(List<Track> all){
         final ImageView owner=bannerImage;final String key=bannerKey;if(owner==null||key==null)return;
         final Track track=all.isEmpty()?null:all.get(0);final long id=track==null?-1:track.id;
@@ -771,5 +812,5 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?"FLAC · 1 411 кб�
       @Override protected void onLayout(boolean c,int l,int t,int r,int b){inner.layout(0,0,naturalW,naturalH);inner.setPivotX(0);inner.setPivotY(0);inner.setScaleX(scale);inner.setScaleY(scale);inner.setTranslationX((getWidth()-naturalW*scale)/2);inner.setTranslationY((getHeight()-naturalH*scale)/2);}
       @Override public boolean onInterceptTouchEvent(MotionEvent e){return true;}
       @Override public boolean onTouchEvent(MotionEvent e){if(editorTab!=10)return true;float x=(e.getX()-inner.getTranslationX())/Math.max(.001f,scale),y=(e.getY()-inner.getTranslationY())/Math.max(.001f,scale)-player.getTop();if(e.getActionMasked()==MotionEvent.ACTION_DOWN){dragged=null;downX=x;downY=y;for(Map.Entry<String,View> entry:player.blocks.entrySet()){View row=entry.getValue();if(row.getParent()==player&&y>=row.getTop()&&y<=row.getBottom()){dragged=entry.getKey();row.setAlpha(.72f);break;}}return true;}if(dragged==null)return true;View row=player.blocks.get(dragged);if(e.getActionMasked()==MotionEvent.ACTION_MOVE){row.setTranslationY(Math.max(-player.getHeight(),Math.min(player.getHeight(),y-downY)));if(dragged.equals("counter"))row.setTranslationX(x-downX);return true;}if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){String key=dragged;dragged=null;row.setAlpha(1);row.setTranslationX(0);row.setTranslationY(0);if(e.getActionMasked()==MotionEvent.ACTION_UP){if(key.equals("counter")&&Math.abs(x-downX)>dp(12))prefs.edit().putInt("counterX",Math.max(0,Math.min(100,Math.round(x/Math.max(1,player.getWidth())*100)))).apply();if(Math.abs(y-downY)>dp(12)){String nearest=null;float distance=Float.MAX_VALUE;boolean after=false;for(Map.Entry<String,View> entry:player.blocks.entrySet()){View other=entry.getValue();if(other==row||other.getParent()!=player)continue;float center=(other.getTop()+other.getBottom())/2f,d=Math.abs(y-center);if(d<distance){distance=d;nearest=entry.getKey();after=y>center;}}if(nearest!=null)moveBlock(key,nearest,after);}post(()->{if(page.equals("editor")&&editorTab==10)build();});}return true;}return true;}}
-    @Override protected void onDestroy(){destroyed=true;pendingMorph=null;clearLocalCoverMotion();clearShared();if(composeNavigation!=null)composeNavigation.dispose();if(observingCatalog)try{getContentResolver().unregisterContentObserver(catalogObserver);}catch(Exception ignored){}if(collapseAnimator!=null)collapseAnimator.cancel();if(bgAnim!=null)bgAnim.cancel();timer.removeCallbacksAndMessages(null);if(service!=null)service.listener=null;if(binding)unbindService(connection);worker.shutdownNow();waveSelectionWorker.shutdownNow();coverWorker.shutdownNow();backdropWorker.shutdownNow();artNetwork.shutdownNow();bannerWorker.shutdownNow();mixWorker.shutdownNow();thumbs.shutdownNow();if(scanFuture!=null)scanFuture.cancel(true);scanner.shutdownNow();if(waveTask!=null)waveTask.cancel(true);if(wavePrefetch!=null)wavePrefetch.cancel(true);waveWorker.shutdownNow();wavePrefetchWorker.shutdownNow();bioWorker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;pendingMorph=null;if(liveLibraryTransition!=null){liveLibraryTransition.dispose();liveLibraryTransition=null;}clearLocalCoverMotion();clearShared();if(composeNavigation!=null)composeNavigation.dispose();if(observingCatalog)try{getContentResolver().unregisterContentObserver(catalogObserver);}catch(Exception ignored){}if(collapseAnimator!=null)collapseAnimator.cancel();if(bgAnim!=null)bgAnim.cancel();timer.removeCallbacksAndMessages(null);if(service!=null)service.listener=null;if(binding)unbindService(connection);worker.shutdownNow();waveSelectionWorker.shutdownNow();coverWorker.shutdownNow();backdropWorker.shutdownNow();artNetwork.shutdownNow();bannerWorker.shutdownNow();mixWorker.shutdownNow();thumbs.shutdownNow();if(scanFuture!=null)scanFuture.cancel(true);scanner.shutdownNow();if(waveTask!=null)waveTask.cancel(true);if(wavePrefetch!=null)wavePrefetch.cancel(true);waveWorker.shutdownNow();wavePrefetchWorker.shutdownNow();bioWorker.shutdownNow();super.onDestroy();}
 }
