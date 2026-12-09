@@ -119,10 +119,11 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
     fun restorePosition(index:Int,top:Int) { restoring=true;initialIndex=index.coerceAtLeast(0);initialOffset=(-top).coerceAtLeast(0);scrollToEntry(index,top) }
     fun cancelNavigationMotion(){enterRequest=null;navHandle?.cancel();navHandle=null;navKind=0;navProgress=1f}
     fun beginNavigation(){cancelNavigationMotion();navKind=2;navProgress=0f}
-    fun dragNavigation(progress:Float,sign:Float){navSign=sign;navProgress=progress.coerceIn(0f,1f)}
+    private fun navigationFrame(progress:Float){navProgress=progress.coerceIn(0f,1f);host.libraryHeroMotion(this,navKind,navProgress)}
+    fun dragNavigation(progress:Float,sign:Float){navSign=sign;navigationFrame(progress)}
     fun releaseNavigation(commit:Boolean,velocity:Float,done:Runnable){
         navHandle?.cancel()
-        navHandle=ComposeMotion.springFloat(navProgress,if(commit)1f else 0f,velocity,java.util.function.Consumer{navProgress=it},Runnable{
+        navHandle=ComposeMotion.springFloat(navProgress,if(commit)1f else 0f,velocity,java.util.function.Consumer{navigationFrame(it)},Runnable{
             navHandle=null
             if(!commit){navKind=0;navProgress=1f}
             done.run()
@@ -130,11 +131,11 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
     }
     fun enterNavigation(direction:Int,duration:Int,fadeOnly:Boolean,done:Runnable){
         cancelNavigationMotion();navKind=1;navSign=if(direction<0)-1f else 1f;navFadeOnly=fadeOnly;navProgress=0f
-        enterRequest=EnterRequest(duration,done)
+        navigationFrame(0f);enterRequest=EnterRequest(duration,done)
     }
     fun exitNavigation(direction:Int,duration:Int,fadeOnly:Boolean,done:Runnable){
         cancelNavigationMotion();navKind=3;navSign=if(direction<0)-1f else 1f;navFadeOnly=fadeOnly;navProgress=0f
-        navHandle=ComposeMotion.tweenFloat(0f,1f,duration,java.util.function.Consumer{navProgress=it},Runnable{navHandle=null;done.run()})
+        navHandle=ComposeMotion.tweenFloat(0f,1f,duration,java.util.function.Consumer{navigationFrame(it)},Runnable{navHandle=null;done.run()})
     }
     override fun onDetachedFromWindow(){cancelNavigationMotion();super.onDetachedFromWindow()}
     fun restoringPosition():Boolean = restoring
@@ -153,7 +154,7 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
             withFrameNanos { }; withFrameNanos { }
             var frames=0
             val animation=androidx.compose.animation.core.Animatable(0f)
-            animation.animateTo(1f,androidx.compose.animation.core.tween(r.duration,easing=androidx.compose.animation.core.CubicBezierEasing(.2f,0f,.12f,1f))) { navProgress=value;frames++ }
+            animation.animateTo(1f,androidx.compose.animation.core.tween(r.duration,easing=androidx.compose.animation.core.CubicBezierEasing(.2f,0f,.12f,1f))) { navigationFrame(value);frames++ }
             navKind=0;navProgress=1f
             android.util.Log.i("TarjaMotion","libraryEnter frames="+frames+" duration="+r.duration)
             r.done.run();enterRequest=null
@@ -213,7 +214,7 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
             val p=navProgress.coerceIn(0f,1f)
             alpha=1f;translationX=0f;translationY=0f;scaleX=1f;scaleY=1f
             transformOrigin=TransformOrigin(.5f,.18f)
-            if(navKind==1){alpha=.18f+.82f*p;if(!navFadeOnly){translationX=navSign*size.width*.10f*(1f-p);scaleX=if(navSign>0).88f+.12f*p else 1.10f-.10f*p;scaleY=scaleX}}
+            if(navKind==1){alpha=.38f+.62f*p;if(!navFadeOnly){translationX=navSign*size.width*.16f*(1f-p);scaleX=if(navSign>0).80f+.20f*p else 1.15f-.15f*p;scaleY=scaleX}}
             else if(navKind==2){translationX=navSign*size.width*.42f*p;scaleX=1f-.06f*p;scaleY=scaleX;alpha=1f-.55f*p}
             else if(navKind==3){alpha=1f-.82f*p;if(!navFadeOnly){translationX=-navSign*size.width*.055f*p;scaleX=if(navSign>0)1f+.10f*p else 1f-.10f*p;scaleY=scaleX}}
         }) {

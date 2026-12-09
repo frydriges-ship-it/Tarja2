@@ -1,7 +1,7 @@
 package com.tarjamp.music;
 import android.content.Context;import android.graphics.*;import android.view.View;
 final class BassEqView extends View{
- final AudioTuning t;final int accent,fg,muted,panel,selected;final Paint p=new Paint(3);final Path curve=new Path(),area=new Path();BassEqView(Context c,AudioTuning t,int a,int f,int m,int b,int selected){super(c);this.t=t;accent=a;fg=f;muted=m;panel=b;this.selected=selected;}
+ final AudioTuning t;final int accent,fg,muted,panel;int selected;final Paint p=new Paint(3);final Path curve=new Path(),area=new Path();BassEqView(Context c,AudioTuning t,int a,int f,int m,int b,int selected){super(c);this.t=t;accent=a;fg=f;muted=m;panel=b;this.selected=selected;}
  float x(float hz){return 44+(getWidth()-60)*(float)(Math.log10(hz/20)/3);}
  float y(float db){return 36+(getHeight()-66)*(.5f-Math.max(-24,Math.min(24,db))/48);}
  float estimate(double hz){double out=t.preamp/10.0-t.attenuation();for(int i=0;i<10;i++){if(t.gain[i]==0)continue;double a=Math.pow(10,t.gain[i]/400.0),ratio=hz/t.hz[i],bw=Math.pow(2,t.width[i]/24.0)-Math.pow(2,-t.width[i]/24.0),z=(ratio-1/ratio)/bw;out+=10*Math.log10((z*z+a*a)/(z*z+1/(a*a)));}return (float)out;}
