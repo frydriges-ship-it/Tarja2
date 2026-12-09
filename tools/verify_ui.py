@@ -69,6 +69,16 @@ def seed_music():
         time.sleep(2)
     raise AssertionError("Fixture not indexed in MediaStore")
 
+def dock_bounds(root):
+    controls={}
+    for n in root.iter("node"):
+        label=n.get("content-desc")
+        if n.get("package")==PACKAGE and label in ("Медиатека","Открыть плеер","Настройки"):
+            controls[label]=n.get("bounds")
+    if len(controls)!=3:
+        raise AssertionError("Missing dock controls: "+str(controls))
+    return controls
+
 def tap_label(root, label):
     for node in root.iter("node"):
         if label_matches(node,label):
@@ -131,12 +141,14 @@ try:
     alive()
     shot("02-library")
     library = dump("02-library")
+    expected_dock=dock_bounds(library)
     tap_label(library, "Папки")
     alive()
     shot("02a-folders")
     # Default root on a fresh install is the full indexed catalog.
     for depth,label in enumerate(["storage","emulated","0","Music","TarjaSmoke","AlbumA","Nested"]):
         folders=wait_label("02a-folder-"+str(depth),label)
+        if dock_bounds(folders)!=expected_dock: raise AssertionError("Dock geometry changed at "+label+": "+str(dock_bounds(folders)))
         tap_label(folders,label)
         alive()
     shot("02a-nested")
@@ -182,6 +194,9 @@ try:
     dump("08-settings-menu")
     frames = adb("logcat", "-d", "-s", "TarjaMotion:I", "*:S")
     (OUT / "motion-frame-metrics.txt").write_text(frames, encoding="utf-8")
+    enters=[int(n) for n in re.findall(r"libraryEnter frames=(\d+)",frames)]
+    if len([n for n in enters if n>=2])<3:
+        raise AssertionError("Folder animations did not render multiple frames: "+str(enters))
     if "overBudget=" not in frames:
         raise AssertionError("Compose motion timing not recorded")
     print("Classic signed APK install and navigation smoke checks passed")

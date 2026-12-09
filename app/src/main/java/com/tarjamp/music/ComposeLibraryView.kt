@@ -70,6 +70,8 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
     private var navKind by mutableIntStateOf(0)
     private var navFadeOnly by mutableStateOf(false)
     private var navHandle:ComposeMotion.Handle?=null
+    private data class EnterRequest(val duration:Int,val done:Runnable)
+    private var enterRequest by mutableStateOf<EnterRequest?>(null)
     private companion object { val artworkSlots=Semaphore(3) }
     private class ArtworkState { var bitmap by mutableStateOf<Bitmap?>(null); var bounds:RectF?=null }
     private var first = 0
@@ -115,7 +117,7 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
     fun firstOffset(): Int = -offset
     fun scrollToEntry(index: Int, top: Int) { request = ScrollRequest(++sequence,index.coerceAtLeast(0),(-top).coerceAtLeast(0)) }
     fun restorePosition(index:Int,top:Int) { restoring=true;initialIndex=index.coerceAtLeast(0);initialOffset=(-top).coerceAtLeast(0);scrollToEntry(index,top) }
-    fun cancelNavigationMotion(){navHandle?.cancel();navHandle=null;navKind=0;navProgress=1f}
+    fun cancelNavigationMotion(){enterRequest=null;navHandle?.cancel();navHandle=null;navKind=0;navProgress=1f}
     fun beginNavigation(){cancelNavigationMotion();navKind=2;navProgress=0f}
     fun dragNavigation(progress:Float,sign:Float){navSign=sign;navProgress=progress.coerceIn(0f,1f)}
     fun releaseNavigation(commit:Boolean,velocity:Float,done:Runnable){
@@ -128,7 +130,11 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
     }
     fun enterNavigation(direction:Int,duration:Int,fadeOnly:Boolean,done:Runnable){
         cancelNavigationMotion();navKind=1;navSign=if(direction<0)-1f else 1f;navFadeOnly=fadeOnly;navProgress=0f
-        navHandle=ComposeMotion.tweenFloat(0f,1f,duration,java.util.function.Consumer{navProgress=it},Runnable{navKind=0;navProgress=1f;navHandle=null;done.run()})
+        enterRequest=EnterRequest(duration,done)
+    }
+    fun exitNavigation(direction:Int,duration:Int,fadeOnly:Boolean,done:Runnable){
+        cancelNavigationMotion();navKind=3;navSign=if(direction<0)-1f else 1f;navFadeOnly=fadeOnly;navProgress=0f
+        navHandle=ComposeMotion.tweenFloat(0f,1f,duration,java.util.function.Consumer{navProgress=it},Runnable{navHandle=null;done.run()})
     }
     override fun onDetachedFromWindow(){cancelNavigationMotion();super.onDetachedFromWindow()}
     fun restoringPosition():Boolean = restoring
@@ -140,6 +146,18 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
         val version = revision
         val artVersion = artworkRevision
         val scope = rememberCoroutineScope()
+        val entering=enterRequest
+        LaunchedEffect(entering) {
+            val r=entering ?: return@LaunchedEffect
+            // Start the clock only after Compose has attached and produced its first frame.
+            withFrameNanos { }; withFrameNanos { }
+            var frames=0
+            val animation=androidx.compose.animation.core.Animatable(0f)
+            animation.animateTo(1f,androidx.compose.animation.core.tween(r.duration,easing=androidx.compose.animation.core.CubicBezierEasing(.2f,0f,.12f,1f))) { navProgress=value;frames++ }
+            navKind=0;navProgress=1f
+            android.util.Log.i("TarjaMotion","libraryEnter frames="+frames+" duration="+r.duration)
+            r.done.run();enterRequest=null
+        }
         val connection = remember {
             object: NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -193,9 +211,11 @@ class ComposeLibraryView(private val host: MainActivity) : FrameLayout(host) {
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp))) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             val p=navProgress.coerceIn(0f,1f)
-            transformOrigin=TransformOrigin(.5f,.12f)
-            if(navKind==1){alpha=.65f+.35f*p;if(!navFadeOnly){translationX=navSign*size.width*.035f*(1f-p);scaleX=if(navSign>0).94f+.06f*p else 1.04f-.04f*p;scaleY=scaleX}}
-            else if(navKind==2){translationX=navSign*size.width*.22f*p;scaleX=1f-.035f*p;scaleY=scaleX;alpha=1f-.30f*p}
+            alpha=1f;translationX=0f;translationY=0f;scaleX=1f;scaleY=1f
+            transformOrigin=TransformOrigin(.5f,.18f)
+            if(navKind==1){alpha=.18f+.82f*p;if(!navFadeOnly){translationX=navSign*size.width*.10f*(1f-p);scaleX=if(navSign>0).88f+.12f*p else 1.10f-.10f*p;scaleY=scaleX}}
+            else if(navKind==2){translationX=navSign*size.width*.42f*p;scaleX=1f-.06f*p;scaleY=scaleX;alpha=1f-.55f*p}
+            else if(navKind==3){alpha=1f-.82f*p;if(!navFadeOnly){translationX=-navSign*size.width*.055f*p;scaleX=if(navSign>0)1f+.10f*p else 1f-.10f*p;scaleY=scaleX}}
         }) {
         if(grid) LazyVerticalGrid(columns=GridCells.Fixed(columns),state=cells,
             modifier=Modifier.fillMaxSize().nestedScroll(connection),contentPadding=pad,
