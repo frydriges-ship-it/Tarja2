@@ -140,6 +140,8 @@ try:
         alive()
     shot("01-start")
     start = dump("01-start")
+    if has_label(start,"Моя волна") and not has_label(start,"Настроить волну"):
+        raise AssertionError("Studio wave controls missing")
     tap_label(start, "Медиатека")
     alive()
     shot("02-library")

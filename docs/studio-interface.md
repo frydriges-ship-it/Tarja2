@@ -1,0 +1,3 @@
+# Studio 0.50.0
+
+New UI direction, not a reskin of Concept 01. The old appearance values are archived in a profile once, then visual-only defaults are reset. Catalogue, audio, analysis, gestures and playback stay in their existing native services. StudioScreens creates new collection, wave and settings routes. Player uses a new header/artwork/transport arrangement and adjustable existing functional blocks; folder controls move out of the cover. The neutral styling does not reproduce Spotify, Yandex Music or Poweramp graphics. Existing EQ algorithms, library recycler, search, lyrics and queue behavior are preserved; their deeper presentation and real-device QA still need work.
