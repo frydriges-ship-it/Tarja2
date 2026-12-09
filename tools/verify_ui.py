@@ -207,6 +207,8 @@ try:
         raise AssertionError("Live folder preview / reverse / commit not exercised")
     if "libraryCover exclusive=false" in frames:
         raise AssertionError("Shared artwork had more than one visible owner")
+    if "libraryZoom active=true reverse=false" not in frames or "libraryZoom active=true reverse=true" not in frames:
+        raise AssertionError("Forward and reverse folder zoom were not exercised")
     if " title=true" not in frames:
         raise AssertionError("Shared folder title transition not exercised")
     if "overBudget=" not in frames:

@@ -46,6 +46,12 @@ class LibrarySurfaceTransition(
     private var maskedImageVisibility=View.VISIBLE
     private var frames=0
     private var layoutAttempts=0
+    private var parentPivotX=0f
+    private var parentPivotY=0f
+    private var childPivotX=0f
+    private var childPivotY=0f
+    private var horizontalSign=1f
+    private var motionLogged=false
     private fun bounds(v:View?):RectF? {
         if(v==null||v.width<2||v.height<2)return null
         val root=IntArray(2);val here=IntArray(2);host.getLocationOnScreen(root);v.getLocationOnScreen(here)
@@ -96,6 +102,23 @@ class LibrarySurfaceTransition(
                     sharedList?.hideSharedRow(sharedKey,cover!=null,title!=null)
                     if(cover!=null)android.util.Log.i("TarjaMotion","libraryCover exclusive="+(maskedImage?.visibility==View.INVISIBLE&&sharedList?.sharedCoverHidden(sharedKey)==true)+" reverse="+back)
                 }
+                // Shared sprites are anchored in screen space, independent
+                // of both content layers. All layer transforms are calculated
+                // from the same forward fraction (1-p on return).
+                val back=direction<0
+                val parent=if(back)incoming else outgoing
+                val child=if(back)outgoing else incoming
+                val parentBounds=bounds(parent)
+                val childBounds=bounds(child)
+                val anchor=(if(back)newList?.sharedRow(returnKey)else oldList?.sharedRow(selectedKey))?.art
+                    ?:if(back)returnBounds else selectedBounds
+                parentPivotX=(anchor?.centerX()?.minus(parentBounds?.left?:0f)?:parent.width*.5f).coerceIn(0f,parent.width.toFloat())
+                parentPivotY=(anchor?.centerY()?.minus(parentBounds?.top?:0f)?:parent.height*.4f).coerceIn(0f,parent.height.toFloat())
+                childPivotX=child.width*.5f
+                childPivotY=(bounds(if(back)oldHero else newHero)?.centerY()?.minus(childBounds?.top?:0f)?:child.height*.2f).coerceIn(0f,child.height.toFloat())
+                horizontalSign=1f
+                parent.pivotX=parentPivotX;parent.pivotY=parentPivotY
+                child.pivotX=childPivotX;child.pivotY=childPivotY
                 ready=true
                 apply(progress)
                 android.util.Log.i("TarjaMotion","libraryLive ready=true interactive="+interactive+" shared="+(cover!=null)+" title="+(title!=null))
@@ -112,10 +135,33 @@ class LibrarySurfaceTransition(
         if(!ready||ended)return
         val p=progress
         frames++
-        // Only the two shared elements move. All other content keeps its
-        // position, size and layout; a short fade-through avoids duplicate text.
-        outgoing.alpha=1f-smooth(p/.46f)
-        incoming.alpha=smooth((p-.44f)/.56f)
+        if(mode==0){
+            val forward=if(direction<0)1f-p else p
+            val parent=if(direction<0)incoming else outgoing
+            val child=if(direction<0)outgoing else incoming
+            // A reversible zoom: parent moves left and recedes, child
+            // enters from the opposite side and expands to its final size.
+            // No transforms touch the stable dock or the shared sprites.
+            val q=smooth(forward)
+            val w=viewport.width.toFloat()
+            parent.scaleX=1f-.13f*q;parent.scaleY=parent.scaleX
+            parent.translationX=-horizontalSign*w*.23f*q
+            parent.translationY=0f
+            parent.alpha=1f-smooth(forward/.64f)
+            child.scaleX=.91f+.09f*q;child.scaleY=child.scaleX
+            child.translationX=horizontalSign*w*.12f*(1f-q)
+            child.translationY=0f
+            child.alpha=smooth((forward-.38f)/.62f)
+            // Expose the endpoint artwork only after removing the shared
+            // overlay in finish(). No alpha crossfade between copies.
+            if(!motionLogged&&p in 0.12f..0.88f){
+                motionLogged=true
+                android.util.Log.i("TarjaMotion","libraryZoom active=true reverse="+(direction<0)+" parentScale="+parent.scaleX+" childScale="+child.scaleX)
+            }
+        }else{
+            outgoing.alpha=1f-smooth(p/.46f)
+            incoming.alpha=smooth((p-.44f)/.56f)
+        }
         cover?.frame(p)
         title?.frame(p)
 
