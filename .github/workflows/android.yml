@@ -114,20 +114,27 @@ jobs:
               echo "Built using cached Gradle dependencies"
             else
               cat "$RUNNER_TEMP/assemble.log"
-              if ! grep -Eqi 'offline mode|no cached version|not available for offline|no cached resource' "$RUNNER_TEMP/assemble.log"; then
+              if ! grep -Eqi 'offline mode|no cached version|not available for offline|no cached resource|could not resolve plugin artifact|was not found in any of the following sources' "$RUNNER_TEMP/assemble.log"; then
                 exit 1
               fi
               for attempt in 1 2 3 4; do
-              if gradle --no-daemon assembleRelease > "$RUNNER_TEMP/assemble.log" 2>&1; then
+                if gradle --no-daemon assembleRelease > "$RUNNER_TEMP/assemble.log" 2>&1; then
+                  cat "$RUNNER_TEMP/assemble.log"
+                  break
+                fi
                 cat "$RUNNER_TEMP/assemble.log"
-                break
-              fi
-              cat "$RUNNER_TEMP/assemble.log"
-              if [ "$attempt" -eq 4 ] || ! grep -Eq 'status code 429|Too Many Requests|status code 50[234]|Read timed out|Connection timed out' "$RUNNER_TEMP/assemble.log"; then
-                exit 1
-              fi
-              echo "::warning::Temporary dependency download failure; retry $attempt of 3"
-              sleep "$((attempt * 60))"
+                if [ "$attempt" -eq 4 ] || ! grep -Eqi 'status code 429|Too Many Requests|status code 50[234]|Read timed out|Connection timed out' "$RUNNER_TEMP/assemble.log"; then
+                  exit 1
+                fi
+                if grep -Eqi 'status code 429|Too Many Requests' "$RUNNER_TEMP/assemble.log"; then
+                  if [ "${TARJA_MAVEN_MIRROR:-0}" = "1" ]; then
+                    unset TARJA_MAVEN_MIRROR
+                  else
+                    export TARJA_MAVEN_MIRROR=1
+                  fi
+                  echo "::warning::Maven rate limited; switching repository endpoint"
+                fi
+                sleep "$((attempt * 15))"
               done
             fi
             cp app/build/outputs/apk/release/app-release.apk "$APK_PATH"
