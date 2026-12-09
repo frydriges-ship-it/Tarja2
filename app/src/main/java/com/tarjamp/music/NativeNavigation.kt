@@ -16,10 +16,10 @@ import java.util.function.Consumer
 import kotlin.math.max
 
 /**
- * Stable surface compositor. Native Compose content and legacy content share
- * one Jetpack Compose animation clock, with no AndroidView reparenting.
+ * Stable surface compositor. All native content share
+ * one Jetpack native animation clock, with no AndroidView reparenting.
  */
-class ComposeNavigation(private val host: MainActivity, private val container: FrameLayout) {
+class NativeNavigation(private val host: MainActivity, private val container: FrameLayout) {
     private data class Release(val commit:Boolean,val velocity:Float)
     private class Scene(
         val current:FrameLayout,val old:FrameLayout,val back:Boolean,val vertical:Boolean,
@@ -29,7 +29,7 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
         var progress=0f
         var ready=false
         var release:Release?=null
-        var motion:ComposeMotion.Handle?=null
+        var motion:NativeMotion.Handle?=null
         var preDraw:ViewTreeObserver.OnPreDrawListener?=null
         var incoming:View?=null
         var outgoing:View?=null
@@ -249,8 +249,8 @@ class ComposeNavigation(private val host: MainActivity, private val container: F
         val end=if(r.commit)1f else 0f
         val update=Consumer<Float>{if(active===s)apply(s,it)}
         val done=Runnable{if(active===s)complete(s,r.commit,true)}
-        if(s.interactive) s.motion=ComposeMotion.springFloat(s.progress,end,r.velocity,update,done)
-        else s.motion=ComposeMotion.tweenFloat(s.progress,end,if(s.vertical)s.duration.coerceIn(220,380) else if(s.library)(s.duration*.78f).toInt().coerceIn(200,280) else (s.duration*.75f).toInt().coerceIn(180,300),update,done)
+        if(s.interactive) s.motion=NativeMotion.springFloat(s.progress,end,r.velocity,update,done)
+        else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.vertical)s.duration.coerceIn(220,380) else if(s.library)(s.duration*.78f).toInt().coerceIn(200,280) else (s.duration*.75f).toInt().coerceIn(180,300),update,done)
     }
     private fun complete(s:Scene,commit:Boolean,notify:Boolean) {
         if(active!==s)return

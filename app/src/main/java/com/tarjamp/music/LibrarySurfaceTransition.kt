@@ -25,7 +25,7 @@ class LibrarySurfaceTransition(
     private val selected:Bitmap?,private val selectedBounds:RectF?,
     private val previous:Bitmap?,private val previousBounds:RectF?,private val returnBounds:RectF?,
     private val rowRadius:Float,private val heroRadius:Float,
-    private val oldList:ComposeLibraryView?,private val newList:ComposeLibraryView?,
+    private val oldList:NativeLibraryView?,private val newList:NativeLibraryView?,
     private val selectedKey:String?,private val returnKey:String?,
     private val oldTitle:TextView?,private val newTitle:TextView?,
     private val completed:Consumer<Boolean>
@@ -35,10 +35,10 @@ class LibrarySurfaceTransition(
     private var progress=0f
     private var pending:Pair<Boolean,Float>?=null
     private var listener:ViewTreeObserver.OnPreDrawListener?=null
-    private var animation:ComposeMotion.Handle?=null
+    private var animation:NativeMotion.Handle?=null
     private var cover:LibraryCoverMotion?=null
     private var title:LibrarySharedTitle?=null
-    private var sharedList:ComposeLibraryView?=null
+    private var sharedList:NativeLibraryView?=null
     private var sharedKey:String?=null
     private var sharedHeaderTitle:TextView?=null
     private var headerTitleAlpha=1f
@@ -128,8 +128,8 @@ class LibrarySurfaceTransition(
         val end=if(commit)1f else 0f
         val update=Consumer<Float>{apply(it)}
         val done=Runnable{finish(commit,true)}
-        animation=if(interactive)ComposeMotion.springFloat(progress,end,velocity,update,done)
-            else ComposeMotion.tweenFloat(progress,end,duration,update,done)
+        animation=if(interactive)NativeMotion.springFloat(progress,end,velocity,update,done)
+            else NativeMotion.tweenFloat(progress,end,duration,update,done)
     }
     private fun reset(v:View){v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.pivotX=v.width*.5f;v.pivotY=v.height*.5f}
     private fun finish(commit:Boolean,notify:Boolean){
