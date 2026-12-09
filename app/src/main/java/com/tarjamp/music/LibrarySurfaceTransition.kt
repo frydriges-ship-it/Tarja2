@@ -60,7 +60,9 @@ class LibrarySurfaceTransition(
     private var heroAlpha=1f
     private var chromeAlpha=1f
     private var sharedLanded=false
-    private val landing=.86f
+    private val landing=.90f
+    private var sourceAnchor:RectF?=null
+    private var preparedAt=0L
     private fun bounds(v:View?):RectF? {
         if(v==null||v.width<2||v.height<2)return null
         val root=IntArray(2);val here=IntArray(2);host.getLocationOnScreen(root);v.getLocationOnScreen(here)
@@ -69,6 +71,7 @@ class LibrarySurfaceTransition(
     }
     private fun visible(r:RectF?)=r!=null&&r.width()>1&&r.height()>1&&r.top>=0&&r.bottom<=host.height
     fun start(){
+        preparedAt=android.os.SystemClock.uptimeMillis()
         incoming.alpha=0f;outgoing.alpha=1f
         outgoing.bringToFront()
         listener=object:ViewTreeObserver.OnPreDrawListener {
@@ -78,7 +81,7 @@ class LibrarySurfaceTransition(
                 // Wait briefly for the actual target rather than using a stale rectangle.
                 val key=if(direction<0)returnKey else selectedKey
                 val row=if(direction<0)newList?.sharedRow(key) else oldList?.sharedRow(key)
-                if(mode==0&&key!=null&&row?.title==null&&layoutAttempts++<2){viewport.postInvalidateOnAnimation();return true}
+                if(!interactive&&mode==0&&key!=null&&row?.title==null&&layoutAttempts++<2){viewport.postInvalidateOnAnimation();return true}
                 listener?.let{if(viewport.viewTreeObserver.isAlive)viewport.viewTreeObserver.removeOnPreDrawListener(it)}
                 listener=null
                 if(mode==0){
@@ -90,6 +93,7 @@ class LibrarySurfaceTransition(
                     val heroBounds=bounds(hero)
                     val bitmap=if(back)previous?:row?.bitmap else row?.bitmap?:selected
                     val rowBounds=row?.art?:if(!back)selectedBounds else null
+                    sourceAnchor=rowBounds?.let{RectF(it)}?:row?.title?.rect?.let{RectF(it)}
                     if(bitmap!=null&&visible(rowBounds)&&visible(heroBounds)&&heroBounds!!.height()>rowRadius*4){
                         // Exclusive ownership: the sprite is the only visible shared
                         // artwork, including the first and last animation frames.
@@ -119,13 +123,12 @@ class LibrarySurfaceTransition(
                 val child=if(back)outgoing else incoming
                 val parentBounds=bounds(parent)
                 val childBounds=bounds(child)
-                val anchor=(if(back)newList?.sharedRow(returnKey)else oldList?.sharedRow(selectedKey))?.art
-                    ?:if(back)returnBounds else selectedBounds
+                val anchor=sourceAnchor?:row?.art?:row?.title?.rect?:if(back)returnBounds else selectedBounds
                 parentPivotX=(anchor?.centerX()?.minus(parentBounds?.left?:0f)?:parent.width*.5f).coerceIn(0f,parent.width.toFloat())
                 parentPivotY=(anchor?.centerY()?.minus(parentBounds?.top?:0f)?:parent.height*.4f).coerceIn(0f,parent.height.toFloat())
-                childPivotX=child.width*.5f
-                childPivotY=(bounds(if(back)oldHero else newHero)?.centerY()?.minus(childBounds?.top?:0f)?:child.height*.2f).coerceIn(0f,child.height.toFloat())
-                horizontalSign=1f
+                childPivotX=(anchor?.centerX()?.minus(childBounds?.left?:0f)?:child.width*.5f).coerceIn(0f,child.width.toFloat())
+                childPivotY=(anchor?.centerY()?.minus(childBounds?.top?:0f)?:child.height*.4f).coerceIn(0f,child.height.toFloat())
+                horizontalSign=if(back&&interactive&&sign<0f)-1f else 1f
                 parent.pivotX=parentPivotX;parent.pivotY=parentPivotY
                 child.pivotX=childPivotX;child.pivotY=childPivotY
                 if(mode==0){
@@ -147,7 +150,7 @@ class LibrarySurfaceTransition(
                 }
                 ready=true
                 apply(progress)
-                android.util.Log.i("TarjaMotion","libraryLive ready=true interactive="+interactive+" shared="+(cover!=null)+" title="+(title!=null))
+                android.util.Log.i("TarjaMotion","libraryLive ready=true interactive="+interactive+" shared="+(cover!=null)+" title="+(title!=null)+" readyMs="+(android.os.SystemClock.uptimeMillis()-preparedAt))
                 if(!interactive)settle(true,0f)else pending?.let{settle(it.first,it.second)}
                 return true
             }
@@ -165,45 +168,49 @@ class LibrarySurfaceTransition(
             val forward=if(direction<0)1f-p else p
             val parent=if(direction<0)incoming else outgoing
             val child=if(direction<0)outgoing else incoming
-            // The parent recedes and slides away. The new list grows from
-            // 76% while it is actually visible, not during a hidden prelude.
-            // Header geometry is independent and never scales a second time.
-            val q=forward
+            val back=direction<0
             val w=viewport.width.toFloat()
+            val q=forward
+            // The layer position is linear in finger progress. A left back
+            // swipe takes the active folder left, a right swipe takes it right.
+            // Tap-open zoom uses the actual clicked row as its pivot.
             parent.scaleX=1f-.30f*q;parent.scaleY=parent.scaleX
             parent.translationX=-horizontalSign*w*.36f*q
             parent.translationY=-viewport.height*.035f*q
-            parent.alpha=1f-smooth((forward-.12f)/.66f)
+            parent.alpha=1f-smooth((forward-.08f)/.72f)
             child.alpha=1f;child.scaleX=1f;child.scaleY=1f
             child.translationX=0f;child.translationY=0f
-            val listProgress=((forward-.12f)/.88f).coerceIn(0f,1f)
-            val childScale=.76f+.24f*listProgress
-            val listAlpha=smooth((forward-.23f)/.68f)
+            val listProgress=if(back)1f-p else ((forward-.08f)/.92f).coerceIn(0f,1f)
+            val childScale=.68f+.32f*listProgress
+            val listAlpha=if(back)1f-smooth(p/.92f) else smooth((forward-.08f)/.78f)
+            val childDx=if(back)horizontalSign*w*.58f*p else 0f
             for(piece in childPieces){
                 val v=piece.view
                 v.alpha=piece.alpha*listAlpha
                 v.scaleX=childScale;v.scaleY=childScale
-                v.translationX=w*.12f*(1f-listProgress)
-                v.translationY=viewport.height*.045f*(1f-listProgress)
+                v.translationX=childDx
+                v.translationY=0f
             }
+            // Shared header follows the drag immediately; no stationary
+            // first 14% and no second easing while the finger is down.
+            val morph=if(back)p else (forward/landing).coerceIn(0f,1f)
+            val lateral=if(back)horizontalSign*w*.88f*p*(1f-p) else 0f
             if(cover!=null){
-                // Do not expose a blank dark hero frame below the traveling
-                // cover. At landing the real image is in the exact same rect.
-                val landed=forward>=landing
+                val landed=if(back)p<=0f else forward>=landing
                 childHero?.alpha=if(landed)heroAlpha else 0f
-                heroChrome?.alpha=if(landed)chromeAlpha*smooth((forward-landing)/(1f-landing)) else 0f
+                heroChrome?.alpha=if(landed)chromeAlpha*(if(back)1f else smooth((forward-landing)/(1f-landing))) else 0f
                 if(landed!=sharedLanded || p==0f || p==1f){
                     maskedImage?.visibility=if(landed)maskedImageVisibility else View.INVISIBLE
                     cover?.show(!landed)
                     sharedLanded=landed
                 }
-                val morph=smooth((forward/landing).coerceIn(0f,1f))
-                cover?.frame(if(direction<0)1f-morph else morph)
+                cover?.frame(morph,lateral)
             }else{
                 childHero?.alpha=heroAlpha*listAlpha
+                childHero?.translationX=childDx
+                childHero?.scaleX=childScale;childHero?.scaleY=childScale
             }
-            val titleProgress=smooth((forward/landing).coerceIn(0f,1f))
-            title?.frame(if(direction<0)1f-titleProgress else titleProgress)
+            title?.frame(morph,lateral)
             if(!motionLogged&&p in 0.12f..0.88f){
                 motionLogged=true
                 android.util.Log.i("TarjaMotion","libraryZoom active=true reverse="+(direction<0)+" parentScale="+parent.scaleX+" childScale="+childScale)
@@ -225,7 +232,7 @@ class LibrarySurfaceTransition(
         val end=if(commit)1f else 0f
         val update=Consumer<Float>{apply(it)}
         val done=Runnable{finish(commit,true)}
-        animation=if(interactive)NativeMotion.springFloat(progress,end,velocity,update,done)
+        animation=if(interactive)NativeMotion.settleGesture(progress,end,velocity,update,done)
             else NativeMotion.tweenFloat(progress,end,duration,update,done)
     }
     private fun reset(v:View){v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.pivotX=v.width*.5f;v.pivotY=v.height*.5f}
@@ -245,7 +252,7 @@ class LibrarySurfaceTransition(
             val v=piece.view
             reset(v);v.alpha=piece.alpha;v.pivotX=piece.pivotX;v.pivotY=piece.pivotY
         }
-        childHero?.alpha=heroAlpha;heroChrome?.alpha=chromeAlpha
+        childHero?.let{reset(it);it.alpha=heroAlpha};heroChrome?.alpha=chromeAlpha
         if(notify)completed.accept(commit)
         // These changes happen synchronously before the next draw.
         header?.visibility=maskedImageVisibility

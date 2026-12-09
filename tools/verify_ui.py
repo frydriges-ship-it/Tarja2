@@ -161,7 +161,11 @@ try:
     swipe_fraction(.8,.48,.65,.48,900,"02a-folder-cancel")
     wait_label("02a-folder-cancel-state","TarjaSmokeNested")
     swipe_fraction(.8,.48,.16,.48,950,"02a-folder-commit")
-    wait_label("02a-folder-commit-state","Nested")
+    parent = wait_label("02a-folder-commit-state","Nested")
+    tap_label(parent,"Nested")
+    wait_label("02a-right-ready","TarjaSmokeNested")
+    swipe_fraction(.2,.48,.84,.48,720,"02a-folder-right-commit")
+    wait_label("02a-right-parent","Nested")
     for _ in range(7):
         adb("shell", "input", "keyevent", "4")
         time.sleep(.8)
@@ -205,6 +209,8 @@ try:
         raise AssertionError("Folder animations did not render multiple frames: "+str(enters))
     if "libraryLive ready=true interactive=true" not in frames or "librarySurface committed=false interactive=true" not in frames or "librarySurface committed=true interactive=true" not in frames:
         raise AssertionError("Live folder preview / reverse / commit not exercised")
+    if "librarySwipe begin direction=left" not in frames or "librarySwipe begin direction=right" not in frames:
+        raise AssertionError("Both full-area back swipe directions must be exercised")
     if "libraryCover exclusive=false" in frames:
         raise AssertionError("Shared artwork had more than one visible owner")
     if "libraryZoom active=true reverse=false" not in frames or "libraryZoom active=true reverse=true" not in frames:

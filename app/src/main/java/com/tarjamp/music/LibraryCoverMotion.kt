@@ -30,12 +30,14 @@ class LibraryCoverMotion(
     private val radii=FloatArray(8)
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader=this@LibraryCoverMotion.shader }
     private var fraction=0f
+    private var offsetX=0f
     private fun mix(a:Float,b:Float,t:Float)=a+(b-a)*t
     private val layer=object:Drawable(){
         override fun draw(canvas:Canvas){
             if(!showing)return
             val p=fraction
             rect.set(mix(start.left,end.left,p),mix(start.top,end.top,p),mix(start.right,end.right,p),mix(start.bottom,end.bottom,p))
+            rect.offset(offsetX,0f)
             if(rect.width()<=0||rect.height()<=0)return
             val scale=max(rect.width()/bitmap.width,rect.height()/bitmap.height)
             val h=bitmap.height*scale
@@ -62,7 +64,7 @@ class LibraryCoverMotion(
         @Deprecated("Deprecated in Java") override fun getOpacity()=PixelFormat.TRANSLUCENT
     }
     init { layer.setBounds(0,0,host.width,host.height);host.overlay.add(layer) }
-    fun frame(p:Float){fraction=p.coerceIn(0f,1f);layer.invalidateSelf()}
+    @JvmOverloads fun frame(p:Float,dx:Float=0f){fraction=p.coerceIn(0f,1f);offsetX=dx;layer.invalidateSelf()}
     fun show(value:Boolean){if(showing!=value){showing=value;layer.invalidateSelf()}}
     fun close(){host.overlay.remove(layer)}
 }

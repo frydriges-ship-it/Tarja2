@@ -21,6 +21,7 @@ class LibrarySharedTitle(private val host:FrameLayout,private val from:LibraryTi
         }
     }
     private var p=0f
+    private var offsetX=0f
     private val paint=TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private fun mix(a:Float,b:Float)=a+(b-a)*p
     private fun channel(a:Int,b:Int)=mix(a.toFloat(),b.toFloat()).toInt().coerceIn(0,255)
@@ -31,13 +32,13 @@ class LibrarySharedTitle(private val host:FrameLayout,private val from:LibraryTi
             paint.color=Color.argb(channel(Color.alpha(from.color),Color.alpha(to.color)),channel(Color.red(from.color),Color.red(to.color)),channel(Color.green(from.color),Color.green(to.color)),channel(Color.blue(from.color),Color.blue(to.color)))
             val w=mix(from.rect.width(),to.rect.width()).coerceAtLeast(1f)
             val text=TextUtils.ellipsize(to.text,paint,w,TextUtils.TruncateAt.END).toString()
-            c.drawText(text,mix(from.rect.left,to.rect.left),mix(from.baseline,to.baseline),paint)
+            c.drawText(text,mix(from.rect.left,to.rect.left)+offsetX,mix(from.baseline,to.baseline),paint)
         }
         override fun setAlpha(a:Int){paint.alpha=a}
         override fun setColorFilter(f:ColorFilter?){paint.colorFilter=f}
         @Deprecated("Deprecated in Java") override fun getOpacity()=PixelFormat.TRANSLUCENT
     }
     init{drawable.setBounds(0,0,host.width,host.height);host.overlay.add(drawable)}
-    fun frame(value:Float){p=value.coerceIn(0f,1f);drawable.invalidateSelf()}
+    @JvmOverloads fun frame(value:Float,dx:Float=0f){p=value.coerceIn(0f,1f);offsetX=dx;drawable.invalidateSelf()}
     fun close(){host.overlay.remove(drawable)}
 }

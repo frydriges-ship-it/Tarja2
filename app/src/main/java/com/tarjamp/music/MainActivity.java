@@ -250,9 +250,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       void restore(){page=p;filter=f;query=q;folderPath=folder;selectedGroup=group;artistAlbumFilter=album;artistReturnPage=artistReturn;linkedArtistReturn=linked;playerReturnPage=playerReturn;editorReturn=editReturn;editorTab=tab;artistAlbums=albums;}
     }
     void motionFinished(boolean cancelled){screenAnimating=false;if(!cancelled&&libraryRenderPending){libraryRenderPending=false;renderLibrary();}if(cancelled&&gestureOrigin!=null&&!destroyed){NavOrigin origin=gestureOrigin;gestureOrigin=null;origin.restore();renderedScreen="";transitionDirection=0;gestureBuilding=true;try{build();}finally{gestureBuilding=false;}}else gestureOrigin=null;}
-    float gestureSpan(){return Math.max(1,gestureKind==1?screenHost.getWidth()*(librarySwipeActive?.78f:.42f):screenHost.getHeight()*.34f);}
+    float gestureSpan(){return Math.max(1,gestureKind==1?screenHost.getWidth()*(librarySwipeActive?.58f:.42f):screenHost.getHeight()*.34f);}
     void driveGesture(float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign;float p=Math.max(0,Math.min(1,amount/gestureSpan()));if(librarySwipeActive&&liveLibraryTransition!=null){liveLibraryTransition.drag(p);return;}if(composeNavigation!=null)composeNavigation.drag(p);}
-    void finishGesture(boolean cancelled,float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign;float velocity=(gestureKind==1?backVelocityX:backVelocityY)*gestureSign;boolean commit=!cancelled&&(amount>gestureSpan()*(gestureKind==1?.40f:.28f)||(amount>dp(28)&&velocity>dp(560)));if(librarySwipeActive&&liveLibraryTransition!=null){
+    void finishGesture(boolean cancelled,float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign;float velocity=(gestureKind==1?backVelocityX:backVelocityY)*gestureSign;boolean commit=!cancelled&&(amount>gestureSpan()*(librarySwipeActive?.36f:gestureKind==1?.40f:.28f)||(amount>dp(librarySwipeActive?18:28)&&velocity>dp(librarySwipeActive?420:560)));if(librarySwipeActive&&liveLibraryTransition!=null){
         float span=gestureSpan();librarySwipeActive=false;backCandidate=false;backDragging=false;backMoving=null;
         android.util.Log.i("TarjaMotion","gestureRelease fraction="+Math.max(0,Math.min(1,amount/span))+" commit="+commit+" velocity="+velocity/span);
         liveLibraryTransition.release(commit,velocity/span);return;
@@ -271,19 +271,24 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       if(a==MotionEvent.ACTION_MOVE&&backCandidate){
         long elapsed=Math.max(1,e.getEventTime()-lastTouchTime);backVelocityX=.45f*backVelocityX+.55f*(e.getRawX()-lastTouchX)*1000f/elapsed;backVelocityY=.45f*backVelocityY+.55f*(e.getRawY()-lastTouchY)*1000f/elapsed;lastTouchX=e.getRawX();lastTouchY=e.getRawY();lastTouchTime=e.getEventTime();
         if(!backDragging){
-          float slop=dp(9);boolean vertical=Math.abs(dy)>slop&&Math.abs(dy)>Math.abs(dx)*1.45f,horizontal=Math.abs(dx)>slop&&Math.abs(dx)>Math.abs(dy)*1.45f;int kind=0;
+          boolean libraryGesture=useLocalLibraryBack()&&!gestureMini&&!gestureCover;
+          float slop=libraryGesture?Math.max(dp(4),ViewConfiguration.get(this).getScaledTouchSlop()*.65f):dp(9);
+          float axisRatio=libraryGesture?1.18f:1.45f;
+          boolean vertical=Math.abs(dy)>slop&&Math.abs(dy)>Math.abs(dx)*axisRatio,horizontal=Math.abs(dx)>slop&&Math.abs(dx)>Math.abs(dy)*axisRatio;int kind=0;
           if(gestureMini&&vertical&&dy<0)kind=2;
           else if(page.equals("player")&&vertical&&dy>0)kind=3;
           else if(page.equals("player")&&gestureCover&&vertical&&dy<0&&designFlag("lyricsSwipe",true)&&service!=null&&service.current()!=null)kind=4;
-          else if(!gestureMini&&!gestureCover&&horizontal&&(dx<0||backStartX<dp(28)))kind=1;
+          else if(!gestureMini&&!gestureCover&&horizontal&&(libraryGesture||dx<0||backStartX<dp(28)))kind=1;
           if(kind!=0){
             MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();
             gestureOrigin=new NavOrigin();gestureKind=kind;gestureSign=kind==1?Math.signum(dx):kind==2||kind==4?-1:1;
             backDragging=true;backVertical=kind!=1;backMoving=stage;
             if(kind==1&&useLocalLibraryBack()){
                 librarySwipeActive=true;libraryPreviewBuilding=true;gestureBuilding=true;
+                long gesturePreparedAt=android.os.SystemClock.uptimeMillis();
+                android.util.Log.i("TarjaMotion","librarySwipe begin direction="+(gestureSign>0?"right":"left"));
                 try{transitionDirection=-1;onBackPressed();}finally{gestureBuilding=false;libraryPreviewBuilding=false;}
-                if(liveLibraryTransition!=null){driveGesture(dx,dy);return true;}
+                if(liveLibraryTransition!=null){android.util.Log.i("TarjaMotion","librarySwipe prepareMs="+(android.os.SystemClock.uptimeMillis()-gesturePreparedAt));driveGesture(dx,dy);return true;}
                 librarySwipeActive=false;backDragging=false;backCandidate=false;gestureOrigin=null;return true;
             }
             gestureBuilding=true;
