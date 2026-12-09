@@ -69,6 +69,14 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     fun restoringPosition()=restoring
     fun cancelNavigationMotion(){list.stopScroll()}
     fun hideSharedRow(key:String?,art:Boolean,title:Boolean){hiddenCover=if(art)key else null;hiddenTitle=if(title)key else null;refreshRows()}
+    fun sharedCoverHidden(key:String?):Boolean {
+        if(key==null||hiddenCover!=key)return false
+        for(i in 0 until list.childCount){
+            val row=list.getChildViewHolder(list.getChildAt(i)) as? Row?:continue
+            if(row.entry?.let{id(it)}==key&&row.art.visibility==View.VISIBLE)return false
+        }
+        return true
+    }
     private fun rect(v:View?):RectF?{
         if(v==null||!v.isAttachedToWindow||v.width<2||v.height<2||v.visibility!=View.VISIBLE)return null
         val root=IntArray(2);val here=IntArray(2);host.screenHost?.getLocationInWindow(root)?:return null;v.getLocationInWindow(here)
@@ -125,7 +133,9 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         fun highlight(e:MainActivity.LibraryEntry){
             val track=e.kind=="track";val current=track&&host.isPlayingTrack(e.track);val selected=track&&host.selectingTracks&&host.selectedTracks.contains(e.track.id)
             box.background=host.skin.row(selected,current);name.setTextColor(if(current)host.accent else host.fg)
-            name.alpha=if(hiddenTitle==id(e))0f else 1f;art.alpha=if(hiddenCover==id(e))0f else 1f
+            name.alpha=if(hiddenTitle==id(e))0f else 1f
+            art.visibility=if(!grid&&viewMode==4)View.GONE else if(hiddenCover==id(e))View.INVISIBLE else View.VISIBLE
+            art.alpha=1f
             more.text=if(track)if(selected)"✓" else "⋮" else "›";more.isClickable=track
         }
         fun bind(e:MainActivity.LibraryEntry,index:Int){
@@ -141,7 +151,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             art.scaleType=ImageView.ScaleType.CENTER_CROP
             val hit=host.customCache.get(key)?:e.track?.let{host.thumbCache.get(it.id)}
             if(hit!=null)art.setImageBitmap(hit)else{art.setImageDrawable(PlayerIcon(if(artist)"artist" else if(e.kind=="folder")"folder" else "music",host.muted,host.dp(28f),host.designInt("iconPack",0)));art.scaleType=ImageView.ScaleType.CENTER_INSIDE}
-            if(art.visibility==View.VISIBLE)task=host.thumbs.submit{
+            if(art.visibility!=View.GONE)task=host.thumbs.submit{
                 val bitmap=host.nativeLibraryArtwork(key,e.track,artist)
                 if(!Thread.currentThread().isInterrupted&&bitmap!=null)host.runOnUiThread{if(entry===e&&!host.destroyed){art.scaleType=ImageView.ScaleType.CENTER_CROP;art.setImageBitmap(bitmap)}}
             }

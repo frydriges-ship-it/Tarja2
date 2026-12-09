@@ -11,7 +11,7 @@ import java.util.function.Consumer
 import kotlin.math.abs
 
 /**
- * Two live content surfaces, one stationary viewport and dock. A single Compose
+ * Two live content surfaces, one stationary viewport and dock. A single native
  * progress drives the incoming and outgoing content and the shared cover.
  * Interactive gestures can pause, reverse or finish without rebuilding the old view.
  */
@@ -42,8 +42,8 @@ class LibrarySurfaceTransition(
     private var sharedKey:String?=null
     private var sharedHeaderTitle:TextView?=null
     private var headerTitleAlpha=1f
-    private var oldImageAlpha=1f
-    private var newImageAlpha=1f
+    private var maskedImage:ImageView?=null
+    private var maskedImageVisibility=View.VISIBLE
     private var frames=0
     private var layoutAttempts=0
     private fun bounds(v:View?):RectF? {
@@ -54,7 +54,6 @@ class LibrarySurfaceTransition(
     }
     private fun visible(r:RectF?)=r!=null&&r.width()>1&&r.height()>1&&r.top>=0&&r.bottom<=host.height
     fun start(){
-        oldImageAlpha=oldImage?.alpha?:1f;newImageAlpha=newImage?.alpha?:1f
         incoming.alpha=0f;outgoing.alpha=1f
         outgoing.bringToFront()
         listener=object:ViewTreeObserver.OnPreDrawListener {
@@ -77,9 +76,15 @@ class LibrarySurfaceTransition(
                     val bitmap=if(back)previous?:row?.bitmap else row?.bitmap?:selected
                     val rowBounds=row?.art?:if(!back)selectedBounds else null
                     if(bitmap!=null&&visible(rowBounds)&&visible(heroBounds)&&heroBounds!!.height()>rowRadius*4){
+                        // Exclusive ownership: the sprite is the only visible shared
+                        // artwork, including the first and last animation frames.
+                        // INVISIBLE preserves geometry even if a refresh changes alpha.
+                        maskedImage=if(back)oldImage else newImage
+                        maskedImageVisibility=maskedImage?.visibility?:View.VISIBLE
+                        maskedImage?.visibility=View.INVISIBLE
+                        sharedList?.hideSharedRow(sharedKey,true,false)
                         cover=if(back)LibraryCoverMotion(host,bitmap,heroBounds,rowBounds!!,heroRadius,rowRadius,true)
                             else LibraryCoverMotion(host,bitmap,rowBounds!!,heroBounds,rowRadius,heroRadius,false)
-                        if(!back)newImage?.alpha=0f
                     }
                     val header=if(back)oldTitle else newTitle
                     val ht=LibrarySharedTitle.anchor(host,header)
@@ -89,6 +94,7 @@ class LibrarySurfaceTransition(
                         sharedHeaderTitle=header;headerTitleAlpha=header?.alpha?:1f;header?.alpha=0f
                     }
                     sharedList?.hideSharedRow(sharedKey,cover!=null,title!=null)
+                    if(cover!=null)android.util.Log.i("TarjaMotion","libraryCover exclusive="+(maskedImage?.visibility==View.INVISIBLE&&sharedList?.sharedCoverHidden(sharedKey)==true)+" reverse="+back)
                 }
                 ready=true
                 apply(progress)
@@ -110,11 +116,7 @@ class LibrarySurfaceTransition(
         // position, size and layout; a short fade-through avoids duplicate text.
         outgoing.alpha=1f-smooth(p/.46f)
         incoming.alpha=smooth((p-.44f)/.56f)
-        cover?.let{
-            it.frame(p)
-            if(direction>0)newImage?.alpha=newImageAlpha*smooth((p-.72f)/.28f)
-            else oldImage?.alpha=oldImageAlpha*(1f-smooth(p/.16f))
-        }
+        cover?.frame(p)
         title?.frame(p)
 
     }
@@ -137,12 +139,20 @@ class LibrarySurfaceTransition(
         ended=true
         animation?.cancel()
         listener?.let{if(viewport.viewTreeObserver.isAlive)viewport.viewTreeObserver.removeOnPreDrawListener(it)}
-        listener=null;cover?.close();cover=null;title?.close();title=null
-        sharedList?.hideSharedRow(null,false,false);sharedHeaderTitle?.alpha=headerTitleAlpha
-        oldImage?.alpha=oldImageAlpha;newImage?.alpha=newImageAlpha
-        reset(outgoing);reset(incoming)
-        android.util.Log.i("TarjaMotion","libraryEnter frames="+frames+" duration="+duration+" committed="+commit)
+        listener=null
+        // Commit the winning surface first. The overlay still owns the
+        // artwork until the losing surface has been detached.
+        val header=maskedImage
+        val rowList=sharedList
+        val headerTitle=sharedHeaderTitle
+        if(commit){reset(incoming);outgoing.alpha=0f}else{reset(outgoing);incoming.alpha=0f}
         if(notify)completed.accept(commit)
+        // These changes happen synchronously before the next draw.
+        header?.visibility=maskedImageVisibility
+        rowList?.hideSharedRow(null,false,false)
+        headerTitle?.alpha=headerTitleAlpha
+        cover?.close();cover=null;title?.close();title=null
+        android.util.Log.i("TarjaMotion","libraryEnter frames="+frames+" duration="+duration+" committed="+commit)
     }
     fun dispose(){finish(true,false)}
 }

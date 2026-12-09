@@ -205,6 +205,8 @@ try:
         raise AssertionError("Folder animations did not render multiple frames: "+str(enters))
     if "libraryLive ready=true interactive=true" not in frames or "librarySurface committed=false interactive=true" not in frames or "librarySurface committed=true interactive=true" not in frames:
         raise AssertionError("Live folder preview / reverse / commit not exercised")
+    if "libraryCover exclusive=false" in frames:
+        raise AssertionError("Shared artwork had more than one visible owner")
     if " title=true" not in frames:
         raise AssertionError("Shared folder title transition not exercised")
     if "overBudget=" not in frames:

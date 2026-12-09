@@ -6,7 +6,7 @@ import android.widget.FrameLayout
 import kotlin.math.max
 import kotlin.math.min
 
-/** A single artwork sprite. Timing is supplied exclusively by the live Compose
+/** A single artwork sprite. Timing is supplied exclusively by the live native
  * library transition. No screenshots, no new window, no second list. */
 class LibraryCoverMotion(
     private val host:FrameLayout,
@@ -38,17 +38,16 @@ class LibraryCoverMotion(
             val top=rect.top+(rect.height()-h)*(if(reverse)p*.5f else (1-p)*.5f)
             matrix.setScale(scale,scale);matrix.postTranslate(rect.centerX()-bitmap.width*scale*.5f,top);shader.setLocalMatrix(matrix)
             val r=min(min(rect.width(),rect.height())*.5f,mix(startRadius,endRadius,p))
-            // The final header is already underneath; hand over to it instead
-            // of keeping the sprite over its buttons or text.
-            val opacity=(if(reverse)(p/.10f).coerceIn(0f,1f) else 1f)*(if(reverse)1f else 1f-((p-.72f)/.28f).coerceIn(0f,1f))
-            paint.alpha=(255f*opacity).toInt()
+            // Never fade the shared bitmap into a second differently-sized
+            // bitmap. Both endpoints remain masked until the atomic handoff.
+            paint.alpha=255
             val topRadius=min(r,if(reverse)endRadius*p else startRadius*(1f-p))
             for(i in 0..3)radii[i]=topRadius
             for(i in 4..7)radii[i]=r
             path.reset();path.addRoundRect(rect,radii,Path.Direction.CW)
             canvas.drawPath(path,paint)
             val dark=if(reverse)1f-p else p
-            fun shadeColor(a:Int)=Color.argb((a*opacity*dark).toInt().coerceIn(0,255),0,0,0)
+            fun shadeColor(a:Int)=Color.argb((a*dark).toInt().coerceIn(0,255),0,0,0)
             shade.shader=LinearGradient(0f,rect.top,0f,rect.bottom,intArrayOf(shadeColor(128),shadeColor(66),shadeColor(104),shadeColor(188)),null,Shader.TileMode.CLAMP)
             shade.alpha=255
             canvas.drawPath(path,shade)
