@@ -1,0 +1,3 @@
+# TARJA MUSE 0.40.0 — visual foundation
+
+Shared theme tokens, restrained surfaces, typography and icons. New collection hub, player controls and mini-player, grouped settings, compact EQ, unified category/sort sheets, revised wave and lyrics styling, queue/search/history details. Native gestures and playback retained. Existing custom preferences preserved, new defaults apply only where not customized. This is the first integrated redesign, not a verified final release. Inspect every route on real devices, including large fonts, light themes, long titles, all layout modes and 120 Hz animation performance. System pickers and some legacy dialogs remain.

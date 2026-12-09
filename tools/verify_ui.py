@@ -145,6 +145,8 @@ try:
     shot("02-library")
     library = dump("02-library")
     expected_dock=dock_bounds(library)
+    if not has_label(library,"Коллекция") or not has_label(library,"TARJA MUSE"):
+        raise AssertionError("Redesigned collection hub not visible")
     if has_label(library,"0 треков"):
         print("Initial library still loading; requesting indexed refresh")
     tap_label(library, "Папки")
@@ -201,7 +203,10 @@ try:
     tap_label(returned, "Настройки")
     alive()
     shot("08-settings-menu")
-    dump("08-settings-menu")
+    settings_menu=dump("08-settings-menu")
+    tap_label(settings_menu,"Все настройки")
+    wait_label("09-settings-editor","ОБЩИЕ")
+    shot("09-settings-editor")
     frames = adb("logcat", "-d", "-s", "TarjaMotion:I", "*:S")
     (OUT / "motion-frame-metrics.txt").write_text(frames, encoding="utf-8")
     enters=[int(n) for n in re.findall(r"libraryEnter frames=(\d+)",frames)]
