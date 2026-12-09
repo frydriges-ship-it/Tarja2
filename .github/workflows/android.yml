@@ -88,7 +88,18 @@ jobs:
             export PLAYER_STORE_PASSWORD="${PLAYER_STORE_PASSWORD:-$LEGACY_STORE_PASSWORD}"
             export PLAYER_KEY_ALIAS="${PLAYER_KEY_ALIAS:-$LEGACY_KEY_ALIAS}"
             export PLAYER_KEY_PASSWORD="${PLAYER_KEY_PASSWORD:-$LEGACY_KEY_PASSWORD}"
-            gradle --no-daemon assembleRelease
+            for attempt in 1 2 3 4; do
+              if gradle --no-daemon assembleRelease > "$RUNNER_TEMP/assemble.log" 2>&1; then
+                cat "$RUNNER_TEMP/assemble.log"
+                break
+              fi
+              cat "$RUNNER_TEMP/assemble.log"
+              if [ "$attempt" -eq 4 ] || ! grep -Eq 'status code 429|Too Many Requests|status code 50[234]|Read timed out|Connection timed out' "$RUNNER_TEMP/assemble.log"; then
+                exit 1
+              fi
+              echo "::warning::Temporary dependency download failure; retry $attempt of 3"
+              sleep "$((attempt * 45))"
+            done
             cp app/build/outputs/apk/release/app-release.apk "$APK_PATH"
           else
             echo "::error::Permanent signing key is missing. Configure TARJAMP_SIGNING."
