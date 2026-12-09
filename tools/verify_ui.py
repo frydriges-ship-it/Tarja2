@@ -60,6 +60,23 @@ try:
     print(adb("shell", "am", "start", "-W", "-n", PACKAGE+"/.MainActivity"))
     time.sleep(3)
     alive()
+    for attempt in range(5):
+        start = dump("01-start")
+        nodes = list(start.iter("node"))
+        if any(n.get("package")==PACKAGE and (n.get("text")=="Медиатека" or n.get("content-desc")=="Медиатека") for n in nodes):
+            break
+        launcher_anr = any(n.get("package")=="android" and n.get("text")=="Pixel Launcher isn't responding" for n in nodes)
+        if launcher_anr:
+            shot("01-launcher-anr-"+str(attempt))
+            print("Emulator Pixel Launcher ANR: dismissing unrelated system dialog")
+            tap_label(start, "Close app")
+            print(adb("shell", "am", "start", "-W", "-n", PACKAGE+"/.MainActivity"))
+        elif any(n.get("package")==PACKAGE for n in nodes):
+            time.sleep(2)
+        else:
+            print("Unexpected foreground packages:", sorted({n.get("package","") for n in nodes}))
+            time.sleep(2)
+        alive()
     shot("01-start")
     start = dump("01-start")
     tap_label(start, "Медиатека")
