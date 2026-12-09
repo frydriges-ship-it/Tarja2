@@ -160,10 +160,7 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            shopt -s nullglob
-            apks=(apk/TarjaMP-*.apk)
-            test "${#apks[@]}" -eq 1
-            python3 tools/verify_ui.py "${apks[0]}"
+            python3 -c 'from pathlib import Path; import subprocess, sys; apks = list(Path("apk").glob("TarjaMP-*.apk")); assert len(apks) == 1, apks; subprocess.run([sys.executable, "tools/verify_ui.py", str(apks[0])], check=True)'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
