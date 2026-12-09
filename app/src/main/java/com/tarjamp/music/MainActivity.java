@@ -104,7 +104,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(owner!=libraryList||screenHost==null||localCoverSeed==null)return;
         ArtMorph seed=localCoverSeed;localCoverSeed=null;
         if(seed.bitmap==null||seed.from.width()<=1||seed.from.height()<=1)return;
-        RectF target=localCoverReverse?coverReturnBounds.get(localCoverRoute):bannerImage==null?null:screenRect(bannerImage);
+        RectF target=localCoverReverse?coverReturnBounds.get(localCoverRoute):bannerGroup==null?null:screenRect(bannerGroup);
         if(target==null||target.width()<=1||target.height()<=1)return;
         if(!localCoverReverse&&bannerHeight()<dp(32))return;
         if(target.top<0||target.bottom>screenHost.getHeight())return;
@@ -121,7 +121,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         boolean shared=phase==1&&(libraryCoverMotion!=null||localCoverSeed!=null)&&!localCoverReverse;
         float visibility=phase==1?.32f+.68f*p:phase==3?1-.25f*p:phase==2?1-.25f*p:1f;
         if(libraryCoverMotion!=null&&phase==1)libraryCoverMotion.frame(p);
-        if(bannerImage!=null)bannerImage.setAlpha(base*(shared?Math.max(0,Math.min(1,(p-.52f)/.48f)):visibility));
+        if(bannerImage!=null)bannerImage.setAlpha(base*(shared?Math.max(0,Math.min(1,(p-.38f)/.30f)):visibility));
         if(bannerScrim!=null)bannerScrim.setAlpha(base*visibility);
         bannerContent.setAlpha(Math.min(1,Math.max(0,(base-.2f)/.8f))*visibility);
     }
@@ -129,7 +129,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void applyContentInsets(){if(body==null)return;int n=page.equals("player")||page.equals("mix")||page.equals("library")?0:dp(12);body.setPadding(n,0,n,0);}
     void finishLocalLibraryMotion(){if(destroyed)return;screenAnimating=false;clearLocalCoverMotion();resetLibraryHeroMotion();if(composeNavigation!=null)composeNavigation.finishLibraryProbe();rememberLibraryPosition();if(libraryRenderPending){libraryRenderPending=false;renderLibrary();}}
     void rebuildLibrarySurface(String nextScreen,int direction){
-        rememberLibraryPosition();cancelBannerMotion();ArtMorph selectedCover=pendingMorph;pendingMorph=null;Bitmap previousCover=heroBitmap();RectF previousCoverRect=bannerImage==null?null:screenRect(bannerImage);String previousRoute=renderedScreen;clearLocalCoverMotion();
+        rememberLibraryPosition();cancelBannerMotion();ArtMorph selectedCover=pendingMorph;pendingMorph=null;Bitmap previousCover=heroBitmap();RectF previousCoverRect=bannerGroup==null?null:screenRect(bannerGroup);String previousRoute=renderedScreen;clearLocalCoverMotion();
         if(libraryList!=null)libraryList.cancelNavigationMotion();
         ComposeMotion.cancelView(body);body.setAlpha(1);body.setTranslationX(0);body.setTranslationY(0);body.setScaleX(1);body.setScaleY(1);
         boolean animate=motionFor("libraryMotion")&&designInt("screenTransition",0)!=2;
@@ -505,7 +505,7 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?"FLAC · 1 411 кб�
     void rememberLibraryPosition(){if(libraryList==null||builtLibraryScope.isEmpty()||libraryList.restoringPosition())return;libraryPositions.put(builtLibraryScope,new int[]{libraryList.firstIndex(),libraryList.firstOffset(),bannerHeight()==0&&bannerContent!=null?1:0,bannerContent==null?-1:bannerHeight()});}
     void restoreLibraryPosition(){int[] p=libraryPositions.get(builtLibraryScope);if(p==null||libraryList==null)return;libraryList.restorePosition(p[0],p[1]);if(bannerContent!=null){if(p.length>3&&p[3]>=0){applyBannerHeight(p[3]);bannerCollapsed=bannerHeight()==0;}else setBannerCollapsed(p[2]==1,false);}}
     int bannerHeight(){return bannerContent==null?0:Math.max(0,bannerContent.getLayoutParams().height);}
-    void applyBannerHeight(int value){if(bannerContent==null)return;value=Math.max(0,Math.min(bannerFullHeight,value));float a=value/(float)Math.max(1,bannerFullHeight);if(bannerContent.getLayoutParams().height!=value){bannerContent.getLayoutParams().height=value;bannerContent.requestLayout();}if(bannerGroup!=null&&bannerGroup.getLayoutParams()!=null&&bannerGroup.getLayoutParams().height!=dp(46)+value){bannerGroup.getLayoutParams().height=dp(46)+value;bannerGroup.requestLayout();}bannerContent.setAlpha(Math.min(1,Math.max(0,(a-.2f)/.8f)));bannerContent.setVisibility(value==0?View.GONE:View.VISIBLE);if(bannerImage!=null){bannerImage.setAlpha(a);bannerImage.setTranslationY(0);}if(bannerScrim!=null)bannerScrim.setAlpha(a);if(bannerGroup!=null)bannerGroup.setBackground(shape(a>.05f?0xFF151519:bg,a>.05f?22:14));if(libraryHeading!=null){int color=a>.05f?Color.WHITE:fg;if(libraryHeading.getCurrentTextColor()!=color){libraryHeading.setTextColor(color);if(libraryBack!=null)symbol(libraryBack,"back",a>.05f?Color.WHITE:accent,23);if(libraryMore!=null)symbol(libraryMore,"more",a>.05f?Color.WHITE:fg,24);}}if(libraryHeading!=null){String label=a<.3f?libraryTitle():filter.equals("Папки")?"Папки (иерархия)":libraryParent();if(!TextUtils.equals(libraryHeading.getText(),label))libraryHeading.setText(label);}}
+    void applyBannerHeight(int value){if(bannerContent==null)return;value=Math.max(0,Math.min(bannerFullHeight,value));float a=value/(float)Math.max(1,bannerFullHeight);if(bannerContent.getLayoutParams().height!=value){bannerContent.getLayoutParams().height=value;bannerContent.requestLayout();}if(bannerGroup!=null&&bannerGroup.getLayoutParams()!=null&&bannerGroup.getLayoutParams().height!=dp(46)+value){bannerGroup.getLayoutParams().height=dp(46)+value;bannerGroup.requestLayout();}bannerContent.setAlpha(Math.min(1,Math.max(0,(a-.2f)/.8f)));bannerContent.setVisibility(value==0?View.GONE:View.VISIBLE);if(bannerImage!=null){bannerImage.setAlpha(a);bannerImage.setTranslationY(0);}if(bannerScrim!=null)bannerScrim.setAlpha(a);if(bannerGroup!=null&&!Boolean.valueOf(a>.05f).equals(bannerGroup.getTag())){bannerGroup.setTag(a>.05f);bannerGroup.setBackground(shape(a>.05f?0xFF151519:bg,a>.05f?22:14));}if(libraryHeading!=null){int color=a>.05f?Color.WHITE:fg;if(libraryHeading.getCurrentTextColor()!=color){libraryHeading.setTextColor(color);if(libraryBack!=null)symbol(libraryBack,"back",a>.05f?Color.WHITE:accent,23);if(libraryMore!=null)symbol(libraryMore,"more",a>.05f?Color.WHITE:fg,24);}}if(libraryHeading!=null){String label=a<.3f?libraryTitle():filter.equals("Папки")?"Папки (иерархия)":libraryParent();if(!TextUtils.equals(libraryHeading.getText(),label))libraryHeading.setText(label);}}
     void cancelBannerMotion(){if(collapseAnimator!=null){collapseAnimator.cancel();collapseAnimator=null;}}
     void setBannerCollapsed(boolean collapse,boolean animate){if(bannerContent==null)return;int from=bannerHeight(),to=collapse?0:bannerFullHeight;bannerCollapsed=collapse;cancelBannerMotion();if(from==to){applyBannerHeight(to);return;}final LinearLayout target=bannerContent;if(!motionFor("libraryMotion")||!animate){applyBannerHeight(to);return;}collapseAnimator=ComposeMotion.tweenFloat(from,to,Math.max(115,Math.round(motionTime(.85f,180,340)*(float)Math.sqrt(Math.abs(to-from)/(float)Math.max(1,bannerFullHeight)))),p->{if(bannerContent==target)applyBannerHeight(Math.round(p));},()->{if(bannerContent==target)rememberLibraryPosition();});}
     String libraryTitle(){return filter.equals("Папки")?(folderPath.isEmpty()?"Папки":leaf(folderPath)):selectedGroup==null?filter:selectedGroup;}
@@ -530,7 +530,7 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?"FLAC · 1 411 кб�
         bannerKey=artist?"artist:"+selectedGroup:filter.equals("Папки")?"folder:"+folderPath:filter.equals("Альбомы")||artistAlbumFilter!=null?"album:"+(artistAlbumFilter==null?selectedGroup:artistAlbumFilter):"playlist:"+selectedGroup;
         int screen=getResources().getConfiguration().screenHeightDp;int h=artist?Math.max(190,Math.min(238,Math.round(screen*.25f))):Math.max(172,Math.min(218,Math.round(screen*.23f)));
         FrameLayout group=new FrameLayout(this);group.setClipChildren(true);group.setClipToPadding(true);
-        group.setBackground(shape(0xFF151519,22));group.setClipToOutline(true);bannerGroup=group;
+        group.setBackground(shape(0xFF151519,22));group.setTag(true);group.setClipToOutline(true);bannerGroup=group;
         bannerImage=new HeroImage(this);bannerImage.setScaleType(ImageView.ScaleType.MATRIX);group.addView(bannerImage,new FrameLayout.LayoutParams(-1,dp(46)+dp(h)));
         if(localCoverSeed!=null&&!localCoverReverse&&localCoverSeed.bitmap!=null)bannerImage.setImageBitmap(localCoverSeed.bitmap);
         View scrim=new View(this);bannerScrim=scrim;
