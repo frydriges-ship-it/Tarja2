@@ -66,6 +66,14 @@ try:
     alive()
     shot("02-library")
     library = dump("02-library")
+    tap_label(library, "Папки")
+    alive()
+    shot("02a-folders")
+    dump("02a-folders")
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(1.3)
+    alive()
+    library = dump("02b-library-return")
     tap_label(library, "Треки")
     alive()
     shot("03-tracks")
@@ -107,6 +115,10 @@ finally:
         log=adb("logcat", "-d", "-v", "threadtime")
         (OUT / "logcat.txt").write_text(log, encoding="utf-8")
         if "FATAL EXCEPTION" in log and "Process: "+PACKAGE in log:
+            lines = log.splitlines()
+            for i, line in enumerate(lines):
+                if "FATAL EXCEPTION" in line and any("Process: "+PACKAGE in v for v in lines[i:i+5]):
+                    print("\n".join(lines[i:i+45]))
             raise AssertionError("Fatal exception in application")
     except subprocess.CalledProcessError:
         pass
