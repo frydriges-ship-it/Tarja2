@@ -45,7 +45,7 @@ public class PlayerService extends Service {
     int position(){return ready?(bassEngine!=null?bassEngine.position():player!=null?player.getCurrentPosition():0):Math.max(0,restorePosition);}
     int duration(){return ready&&bassEngine!=null?bassEngine.duration():ready&&player!=null?player.getDuration():current()==null?0:(int)current().duration;}
     long queueRevision=0;
-    void setQueue(List<Track> list,int selected){if(selected>=0&&selected<list.size()&&list.get(selected).id==editingTrackId)return;queueRevision++;queue.clear();queue.addAll(list);shuffleBag.clear();history.clear();open(selected);if(shuffle){refillShuffle();publish();prepareNext();}saveQueue();}
+    void setQueue(List<Track> list,int selected){if(selected>=0&&selected<list.size()&&list.get(selected).id==editingTrackId)return;queueRevision++;queue.clear();queue.addAll(list);shuffleBag.clear();history.clear();open(selected);if(shuffle){cancelPrepared();refillShuffle();publish();prepareNext();}saveQueue();}
     void open(int i){openInternal(i,true,0);}
     void openInternal(int i,boolean autoplay,int position){
         if(i<0||i>=queue.size()||queue.get(i).id==editingTrackId)return; releasePlayer();gain=1f;historyMs=0;historyTick=0;historyCounted=false;index=i; ready=false; error=""; playWhenReady=autoplay;restorePosition=position;audioDescription="";trackGenre="";
