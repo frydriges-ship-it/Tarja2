@@ -53,6 +53,15 @@ public final class MuseFlutterActivity extends FlutterActivity {
                 if(service!=null){Track t=service.current();if(t!=null)state.putAll(row(t));state.put("playing",service.isPlaying());state.put("position",service.position());state.put("duration",service.duration());state.put("engine",service.engineStatus);state.put("index",service.index);state.put("count",service.queue.size());state.put("shuffle",service.shuffle);state.put("repeat",service.repeat);state.put("repeatAll",service.repeatAll);}
                 result.success(state);break;
             }
+            case "favorites":result.success(new ArrayList<>(getSharedPreferences("design",0).getStringSet("favorites",Collections.emptySet())));break;
+            case "favoriteSet":{
+                String id=call.argument("id");Boolean enabled=call.argument("enabled");
+                if(id==null||enabled==null){result.error("FAVORITE","Invalid track",null);break;}
+                android.content.SharedPreferences prefs=getSharedPreferences("design",0);
+                Set<String> ids=new HashSet<>(prefs.getStringSet("favorites",Collections.emptySet()));
+                if(enabled)ids.add(id);else ids.remove(id);
+                prefs.edit().putStringSet("favorites",ids).apply();result.success(true);break;
+            }
             case "getDesign": result.success(new HashMap<>(getSharedPreferences("flutter-design",0).getAll()));break;
             case "setDesign": {
                 String key=call.argument("key");Integer value=call.argument("value");

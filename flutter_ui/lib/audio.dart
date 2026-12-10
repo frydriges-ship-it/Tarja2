@@ -13,13 +13,16 @@ class Audio extends ChangeNotifier {
   final playback=ValueNotifier<Map<dynamic,dynamic>>({});
   final position=ValueNotifier<int>(0);
   final activeTrack=ValueNotifier<String>('');
+  final favorites=ValueNotifier<Set<String>>(<String>{});
+  Future<void> loadFavorites() async{try{final list=await channel.invokeListMethod<String>('favorites');if(!_disposed&&list!=null)favorites.value=list.toSet();}catch(_){}}
+  Future<void> favorite(String id) async{if(id.isEmpty)return;final selected=!favorites.value.contains(id);try{await channel.invokeMethod('favoriteSet',{'id':id,'enabled':selected});await loadFavorites();}catch(e){if(!_disposed){error=e.toString();notifyListeners();}}}
   List<Track> tracks=[];
   bool loading=false, allowed=false;
   String? error;
   Timer? _timer;
   bool _polling=false;
   bool _disposed=false;
-  void start(){_timer=Timer.periodic(const Duration(milliseconds: 350),(_)=>poll());poll();scan();}
+  void start(){_timer=Timer.periodic(const Duration(milliseconds: 350),(_)=>poll());poll();scan();loadFavorites();}
   Future<void> poll() async {
     if(_polling||_disposed)return;_polling=true;
     try{final state=await channel.invokeMapMethod<dynamic,dynamic>('state');if(state!=null&&!_disposed){final metadata=Map<dynamic,dynamic>.of(state);final at=(metadata.remove('position') as num?)?.toInt()??0;final id=metadata['id']?.toString()??'';if(activeTrack.value!=id){position.value=at;activeTrack.value=id;}else if(position.value!=at){position.value=at;}if(!mapEquals(playback.value,metadata))playback.value=metadata;}}catch(_){}finally{_polling=false;}
@@ -42,5 +45,5 @@ class Audio extends ChangeNotifier {
     if(_art.length>48)_art.remove(_art.keys.first);
     return next;
   }
-  @override void dispose(){_disposed=true;_timer?.cancel();playback.dispose();position.dispose();activeTrack.dispose();super.dispose();}
+  @override void dispose(){_disposed=true;_timer?.cancel();playback.dispose();position.dispose();activeTrack.dispose();favorites.dispose();super.dispose();}
 }
