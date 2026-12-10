@@ -10,5 +10,7 @@ final class SeekDesign {
  static int renderer(int style){return RENDER[clamp(style,RENDER.length-1)];}
  static float window(int seconds,int duration){return Math.max(.025f,Math.min(1,seconds*1000f/Math.max(1,duration)));}
  static float start(float p,float window){return Math.max(0,Math.min(1-window,p-window*.5f));}
+ static float touch(float fraction,float start,float window){return Math.max(0,Math.min(1,start+Math.max(0,Math.min(1,fraction))*window));}
+ static float drag(float base,float delta,float window,int sensitivity){return Math.max(0,Math.min(1,base+delta*window*Math.max(.25f,Math.min(2,sensitivity/100f))));}
  static float local(float p,float start,float window){return Math.max(0,Math.min(1,(p-start)/Math.max(.0001f,window)));}
 }

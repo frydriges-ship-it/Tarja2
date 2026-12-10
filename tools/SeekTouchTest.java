@@ -1,0 +1,2 @@
+package com.tarjamp.music;
+public final class SeekTouchTest{public static void main(String[] args){float w=SeekDesign.window(45,240000),start=SeekDesign.start(.5f,w);if(Math.abs(SeekDesign.touch(.5f,start,w)-.5f)>.0001f)throw new AssertionError("center");if(SeekDesign.touch(-1,0,1)!=0||SeekDesign.touch(2,0,1)!=1)throw new AssertionError("limits");if(SeekDesign.drag(.5f,.5f,w,100)<=.5f||SeekDesign.drag(.5f,-.5f,w,100)>=.5f)throw new AssertionError("direction");System.out.println("SeekTouch: stable window, drag and bounds OK");}}
