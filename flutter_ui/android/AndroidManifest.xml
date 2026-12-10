@@ -13,7 +13,49 @@
         <activity-alias android:name="com.tarjamp.music.MuseDefaultIcon" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="true" android:exported="true" android:icon="@mipmap/muse_icon" android:label="TARJA MUSE 1">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
-        <activity-alias android:name="com.tarjamp.music.MuseAltIcon" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_alt" android:label="TARJA MUSE 1">
+        <activity-alias android:name="com.tarjamp.music.MuseAltIcon" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_1" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon2" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_2" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon3" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_3" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon4" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_4" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon5" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_5" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon6" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_6" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon7" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_7" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon8" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_8" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon9" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_9" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon10" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_10" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon11" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_11" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon12" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_12" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon13" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_13" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon14" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_14" android:label="TARJA MUSE 1">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.tarjamp.music.MuseIcon15" android:targetActivity="com.tarjamp.music.MuseFlutterActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/muse_icon_15" android:label="TARJA MUSE 1">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity android:name="com.tarjamp.music.MainActivity" android:exported="false"/>

@@ -80,18 +80,17 @@ public final class MuseFlutterActivity extends FlutterActivity {
             }
             case "setIcon": {
                 Integer value=call.argument("value");
-                if(value==null||value<0||value>1){result.error("ICON","Invalid icon",null);break;}
-                ComponentName primary=new ComponentName(getPackageName(),"com.tarjamp.music.MuseDefaultIcon");
-                ComponentName alternate=new ComponentName(getPackageName(),"com.tarjamp.music.MuseAltIcon");
+                if(value==null||value<0||value>=16){result.error("ICON","Invalid icon",null);break;}
                 PackageManager pm=getPackageManager();
-                ComponentName selected=value==0?primary:alternate, other=value==0?alternate:primary;
+                String[] names={"com.tarjamp.music.MuseDefaultIcon","com.tarjamp.music.MuseAltIcon","com.tarjamp.music.MuseIcon2","com.tarjamp.music.MuseIcon3","com.tarjamp.music.MuseIcon4","com.tarjamp.music.MuseIcon5","com.tarjamp.music.MuseIcon6","com.tarjamp.music.MuseIcon7","com.tarjamp.music.MuseIcon8","com.tarjamp.music.MuseIcon9","com.tarjamp.music.MuseIcon10","com.tarjamp.music.MuseIcon11","com.tarjamp.music.MuseIcon12","com.tarjamp.music.MuseIcon13","com.tarjamp.music.MuseIcon14","com.tarjamp.music.MuseIcon15"};
+                ComponentName selected=new ComponentName(getPackageName(),names[value]);
                 if(Build.VERSION.SDK_INT>=33){
-                    pm.setComponentEnabledSettings(Arrays.asList(
-                        new PackageManager.ComponentEnabledSetting(selected,PackageManager.COMPONENT_ENABLED_STATE_ENABLED,PackageManager.DONT_KILL_APP),
-                        new PackageManager.ComponentEnabledSetting(other,PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP)));
+                    List<PackageManager.ComponentEnabledSetting> changes=new ArrayList<>();
+                    for(int i=0;i<names.length;i++)changes.add(new PackageManager.ComponentEnabledSetting(new ComponentName(getPackageName(),names[i]),i==value?PackageManager.COMPONENT_ENABLED_STATE_ENABLED:PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP));
+                    pm.setComponentEnabledSettings(changes);
                 }else{
                     pm.setComponentEnabledSetting(selected,PackageManager.COMPONENT_ENABLED_STATE_ENABLED,PackageManager.DONT_KILL_APP);
-                    pm.setComponentEnabledSetting(other,PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP);
+                    for(int i=0;i<names.length;i++)if(i!=value)pm.setComponentEnabledSetting(new ComponentName(getPackageName(),names[i]),PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP);
                 }
                 getSharedPreferences("flutter-design",0).edit().putInt("icon",value).apply();
                 result.success(true);break;

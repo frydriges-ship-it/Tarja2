@@ -1,39 +1,28 @@
-"""Render high-resolution, antialiased launcher icons from contours of the supplied 1254x1254 artwork."""
-import base64,zlib,struct,sys
+"""High-resolution TM logo from user supplied alpha contours; no baked rounding."""
 from pathlib import Path
-from PIL import Image,ImageDraw,ImageChops
-ICONS=[
-("muse_icon","#1d2129","#fdaf08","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"),
-("muse_icon_alt","#211529","#fc394a","eNodkM1LlFEUxn+vM6OjKDO9+JFSoyJhZm5CUQwXuiiEIIhWkVsX7tq0Ef+AZuMmXApuKmzRLomghbhQEalFYYkf5JhFKpOlTja+j09yOdxz73nuOb/7lHCF7vgv/iqvQ68DFbSnE+VU1IpgVkmWVMmi0rxQEzOOaV0nUoxHvFcvuyqjqB72VQrUUtAd5138Uz0BjSQJqSDtlaTaigar0xzpIsdKWRHQzDff7KrC75L8VIkrDxmPDwejinPo8ztH1rUfJjpy/jwKkSI9oFUJfut/fmqOKT0x7V3Hpj5rWwEJbnDP2jj70X02PKnX818ry3e1OTo4VTlv6NJb1vXYBCkzjqjPpyE+acw/jfRHN+3PgF8/879CPqiKZfN+NU/B9WMv2b2YaUO2VO3Ol723OD6qgTlds77Dt02cnE9IEaPUvpRT5qzGkTFls6u3zNDGgXsFJm05dwvrirrAmnaYIB91MqnbrFq74q45dfNF7SZudF7nKZdcyynDprN5tTKufp5aJbvUw4SJFvSSVxpkR1fJ2x04Aw1A+uM="),
-]
-def contours(encoded):
-    raw=zlib.decompress(base64.b64decode(encoded)); n,=struct.unpack_from("<H",raw); offset=2
-    for _ in range(n):
-        k,=struct.unpack_from("<H",raw,offset); offset+=2
-        x=y=0; points=[]
-        for _ in range(k):
-            dx,dy=struct.unpack_from("<hh",raw,offset); offset+=4
-            x+=dx;y+=dy;points.append((x,y))
-        yield points
-    assert offset==len(raw)
-def render(encoded,fg,bg):
-    side=2508
-    mask=Image.new("1",(side,side))
-    for poly in contours(encoded):
-        layer=Image.new("1",(side,side))
-        ImageDraw.Draw(layer).polygon([(x*2,y*2) for x,y in poly],fill=1)
-        mask=ImageChops.logical_xor(mask,layer)
-    mask=mask.convert("L")
-    img=Image.new("RGB",(side,side),bg)
-    img.paste(fg,(0,0,side,side),mask)
-    return img
+from PIL import Image,ImageDraw
+import sys
+POLYGONS=[[[466,622],[458,644],[455,657],[431,732],[508,732],[510,729],[545,623],[544,622]],[[834,603],[827,606],[824,611],[824,631],[825,634],[831,639],[839,638],[843,634],[844,631],[843,609],[838,604]],[[650,583],[646,586],[644,591],[644,637],[649,643],[655,644],[661,641],[664,635],[664,592],[661,585],[658,583]],[[797,579],[794,580],[790,584],[789,587],[789,647],[793,653],[803,654],[806,652],[809,645],[808,585],[803,580]],[[869,654],[883,651],[895,645],[926,619],[940,611],[949,609],[966,609],[985,613],[986,618],[976,648],[951,731],[1028,731],[1057,645],[1061,638],[1072,628],[1086,624],[1139,622],[1140,621],[1222,616],[1199,616],[1198,615],[1177,615],[1157,613],[1073,610],[1047,607],[1024,596],[988,564],[979,561],[970,561],[954,569],[929,594],[898,628],[878,648]],[[691,546],[683,548],[680,553],[680,669],[682,673],[687,676],[694,675],[699,669],[699,569],[700,563],[698,551],[694,547]],[[762,543],[757,545],[753,551],[753,679],[758,686],[766,687],[773,680],[773,551],[769,545]],[[723,496],[717,502],[717,543],[716,544],[717,553],[717,569],[716,570],[717,688],[716,689],[716,705],[718,717],[723,721],[730,721],[734,718],[736,714],[736,503],[731,497]],[[1171,337],[1162,336],[1161,337],[1160,336],[1157,337],[1148,336],[1112,337],[1097,341],[1083,348],[872,522],[765,429],[756,424],[746,421],[731,419],[719,420],[703,425],[692,432],[685,439],[674,455],[671,462],[655,486],[640,513],[613,556],[599,573],[583,583],[574,586],[553,589],[385,595],[384,596],[319,599],[380,601],[381,602],[400,602],[401,603],[427,603],[428,604],[487,605],[488,606],[588,607],[589,608],[606,606],[618,599],[623,593],[697,482],[707,472],[715,468],[730,467],[744,474],[766,496],[845,582],[863,603],[873,618],[884,603],[913,574],[971,524],[1051,452],[1052,453],[1051,460],[1042,486],[1040,497],[1034,514],[1023,555],[1023,567],[1029,578],[1036,584],[1045,589],[1063,593],[1082,593],[1084,590],[1087,578],[1109,517],[1109,514],[1114,503],[1126,465],[1134,445],[1137,433]],[[333,406],[335,407],[534,406],[535,409],[526,432],[480,574],[535,574],[548,570],[555,564],[559,558],[608,422],[611,417],[619,409],[632,404],[844,404],[857,397],[914,337],[909,336],[874,336],[873,337],[862,337],[861,336],[849,336],[848,337],[837,337],[836,336],[785,336],[784,337],[774,336],[643,336],[642,337],[634,336],[555,336],[554,337],[548,336],[512,336],[511,337],[502,336],[468,336],[467,337],[416,336],[409,337],[402,340]]]
+BACKGROUNDS=["#202126","#18141e","#1a2832","#e9e7e2"]
+FOREGROUNDS=["#ffffff","#ffbc36","#ff465c","#15171b"]
 host=Path(sys.argv[1])
 res=host/"android/app/src/main/res"
 assets=host/"assets";assets.mkdir(parents=True,exist_ok=True)
-for name,bg,fg,encoded in ICONS:
-    image=render(encoded,fg,bg)
-    image.resize((768,768),Image.Resampling.LANCZOS).save(assets/(name+".webp"),"WEBP",lossless=True)
-    for density,size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
-        path=res/("mipmap-"+density);path.mkdir(parents=True,exist_ok=True)
-        image.resize((size,size),Image.Resampling.LANCZOS).save(path/(name+".png"))
-    print(name,"768px preview and 5 density-specific launcher resources")
+side=2048
+mask=Image.new("L",(side,side))
+draw=ImageDraw.Draw(mask)
+# Fit within 76% of square width and preserve original proportions.
+factor=side*.76/903
+for poly in POLYGONS:
+    draw.polygon([((x-770.5)*factor+side/2,(y-534)*factor+side/2) for x,y in poly],fill=255)
+for b,bg in enumerate(BACKGROUNDS):
+    for f,fg in enumerate(FOREGROUNDS):
+        i=b*len(FOREGROUNDS)+f
+        name="muse_icon" if i==0 else f"muse_icon_{i}"
+        image=Image.new("RGB",(side,side),bg)
+        image.paste(fg,(0,0,side,side),mask)
+        image.resize((768,768),Image.Resampling.LANCZOS).save(assets/(name+".webp"),"WEBP",lossless=True)
+        for density,size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
+            path=res/("mipmap-"+density);path.mkdir(parents=True,exist_ok=True)
+            image.resize((size,size),Image.Resampling.LANCZOS).save(path/(name+".png"))
+print("Generated 16 TM icon combinations")

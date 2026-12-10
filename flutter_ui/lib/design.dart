@@ -5,8 +5,8 @@ class MuseDesign extends ChangeNotifier {
   static const accents=[Color(0xffff8451),Color(0xffb5c8ef),Color(0xffd0adf0),Color(0xffb8d7b4),Color(0xffe6d3a8)];
   Color get color=>accents[accent.clamp(0,accents.length-1).toInt()];
   Duration get duration=>Duration(milliseconds:motion==0?0:motion==2?420:280);
-  void apply(Map<dynamic,dynamic> m){accent=(m['accent'] as int?)??0;layout=(m['layout'] as int?)??0;density=(m['density'] as int?)??1;motion=(m['motion'] as int?)??1;icon=(m['icon'] as int?)??0;notifyListeners();}
-  void set(String key,int v){switch(key){case 'accent':accent=v;break;case 'layout':layout=v;break;case 'density':density=v;break;case 'motion':motion=v;break;case 'icon':icon=v;break;}notifyListeners();}
+  void apply(Map<dynamic,dynamic> m){accent=(m['accent'] as int?)??0;layout=(m['layout'] as int?)??0;density=(m['density'] as int?)??1;motion=(m['motion'] as int?)??1;icon=((m['icon'] as int?)??0).clamp(0,15).toInt();notifyListeners();}
+  void set(String key,int v){switch(key){case 'accent':accent=v;break;case 'layout':layout=v;break;case 'density':density=v;break;case 'motion':motion=v;break;case 'icon':icon=v.clamp(0,15).toInt();break;}notifyListeners();}
 }
 class MuseIcon extends StatelessWidget{
  final IconData icon; final VoidCallback? tap;final Color color;final double size;final String label;
