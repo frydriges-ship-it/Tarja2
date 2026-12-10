@@ -11,6 +11,8 @@ class Track {
 class Audio extends ChangeNotifier {
   static const channel=MethodChannel('tarja.muse/audio');
   final playback=ValueNotifier<Map<dynamic,dynamic>>({});
+  final position=ValueNotifier<int>(0);
+  final activeTrack=ValueNotifier<String>('');
   List<Track> tracks=[];
   bool loading=false, allowed=false;
   String? error;
@@ -20,11 +22,11 @@ class Audio extends ChangeNotifier {
   void start(){_timer=Timer.periodic(const Duration(milliseconds: 350),(_)=>poll());poll();scan();}
   Future<void> poll() async {
     if(_polling||_disposed)return;_polling=true;
-    try{final state=await channel.invokeMapMethod<dynamic,dynamic>('state');if(state!=null&&!_disposed&&!mapEquals(playback.value,state))playback.value=state;}catch(_){}finally{_polling=false;}
+    try{final state=await channel.invokeMapMethod<dynamic,dynamic>('state');if(state!=null&&!_disposed){final metadata=Map<dynamic,dynamic>.of(state);final at=(metadata.remove('position') as num?)?.toInt()??0;final id=metadata['id']?.toString()??'';if(activeTrack.value!=id){position.value=at;activeTrack.value=id;}else if(position.value!=at){position.value=at;}if(!mapEquals(playback.value,metadata))playback.value=metadata;}}catch(_){}finally{_polling=false;}
   }
   Future<void> scan() async{
     if(loading)return;loading=true;error=null;notifyListeners();
-    try{allowed=await channel.invokeMethod<bool>('permission')??false;if(allowed){final data=await channel.invokeListMethod<dynamic>('library')??[];tracks=data.map((e)=>Track(e as Map)).toList();}}
+    try{allowed=await channel.invokeMethod<bool>('permission')??false;if(allowed){final data=await channel.invokeListMethod<dynamic>('library')??[];tracks=data.map((e)=>Track(e as Map)).toList();_art.clear();}}
     catch(e){error=e.toString();}finally{loading=false;if(!_disposed)notifyListeners();}
   }
   Future<void> command(String name,[Map<String,dynamic>? args]) async{
@@ -40,5 +42,5 @@ class Audio extends ChangeNotifier {
     if(_art.length>48)_art.remove(_art.keys.first);
     return next;
   }
-  @override void dispose(){_disposed=true;_timer?.cancel();playback.dispose();super.dispose();}
+  @override void dispose(){_disposed=true;_timer?.cancel();playback.dispose();position.dispose();activeTrack.dispose();super.dispose();}
 }

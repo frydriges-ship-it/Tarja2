@@ -50,7 +50,7 @@ public final class MuseFlutterActivity extends FlutterActivity {
             }
             case "state": {
                 Map<String,Object> state=new HashMap<>();
-                if(service!=null){Track t=service.current();if(t!=null)state.putAll(row(t));state.put("playing",service.isPlaying());state.put("position",service.position());state.put("duration",service.duration());state.put("engine",service.engineStatus);state.put("index",service.index);state.put("count",service.queue.size());state.put("shuffle",service.shuffle);state.put("repeat",service.repeat);}
+                if(service!=null){Track t=service.current();if(t!=null)state.putAll(row(t));state.put("playing",service.isPlaying());state.put("position",service.position());state.put("duration",service.duration());state.put("engine",service.engineStatus);state.put("index",service.index);state.put("count",service.queue.size());state.put("shuffle",service.shuffle);state.put("repeat",service.repeat);state.put("repeatAll",service.repeatAll);}
                 result.success(state);break;
             }
             case "getDesign": result.success(new HashMap<>(getSharedPreferences("flutter-design",0).getAll()));break;
@@ -69,7 +69,59 @@ public final class MuseFlutterActivity extends FlutterActivity {
                 if(service!=null&&at!=null&&at>=0&&at<service.queue.size())service.manualSwitch(at);
                 result.success(null);break;
             }
-            case "legacy": startActivity(new Intent(this,MainActivity.class));result.success(null);break;
+            case "setIcon": {
+                Integer value=call.argument("value");
+                if(value==null||value<0||value>1){result.error("ICON","Invalid icon",null);break;}
+                ComponentName primary=new ComponentName(getPackageName(),"com.tarjamp.music.MuseDefaultIcon");
+                ComponentName alternate=new ComponentName(getPackageName(),"com.tarjamp.music.MuseAltIcon");
+                PackageManager pm=getPackageManager();
+                ComponentName selected=value==0?primary:alternate, other=value==0?alternate:primary;
+                if(Build.VERSION.SDK_INT>=33){
+                    pm.setComponentEnabledSettings(Arrays.asList(
+                        new PackageManager.ComponentEnabledSetting(selected,PackageManager.COMPONENT_ENABLED_STATE_ENABLED,PackageManager.DONT_KILL_APP),
+                        new PackageManager.ComponentEnabledSetting(other,PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP)));
+                }else{
+                    pm.setComponentEnabledSetting(selected,PackageManager.COMPONENT_ENABLED_STATE_ENABLED,PackageManager.DONT_KILL_APP);
+                    pm.setComponentEnabledSetting(other,PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP);
+                }
+                getSharedPreferences("flutter-design",0).edit().putInt("icon",value).apply();
+                result.success(true);break;
+            }
+            case "sound": {
+                if(service==null){result.error("NOT_READY","Audio service is connecting",null);break;}
+                Map<String,Object> m=new HashMap<>();
+                m.put("enabled",service.tuning.enabled);m.put("preamp",service.tuning.preamp);m.put("limiter",service.tuning.limiter);m.put("headroom",service.tuning.headroom);
+                m.put("hz",service.tuning.hz);m.put("gain",service.tuning.gain);m.put("width",service.tuning.width);
+                m.put("replayGain",service.replayGain);m.put("transition",service.transitionMode);m.put("crossfade",service.crossfadeSeconds);m.put("balance",service.balance);m.put("engine",service.engineStatus);
+                result.success(m);break;
+            }
+            case "soundSet": {
+                if(service==null){result.error("NOT_READY","Audio service is connecting",null);break;}
+                String key=call.argument("key");Integer v=call.argument("value"),band=call.argument("band");
+                if(key==null||v==null){result.error("SOUND","Invalid parameter",null);break;}
+                switch(key){
+                    case "enabled":service.tuning.enabled=v!=0;service.applyTuning();break;
+                    case "limiter":service.tuning.limiter=v!=0;service.applyTuning();break;
+                    case "headroom":service.tuning.headroom=v!=0;service.applyTuning();break;
+                    case "preamp":service.tuning.preamp=AudioTuning.clamp(v,-240,120);service.applyTuning();break;
+                    case "gain":case "hz":case "width":
+                        if(band==null||band<0||band>=10)throw new IllegalArgumentException("Invalid EQ band");
+                        if(key.equals("gain"))service.tuning.gain[band]=AudioTuning.clamp(v,-150,150);
+                        if(key.equals("hz"))service.tuning.hz[band]=AudioTuning.clamp(v,20,20000);
+                        if(key.equals("width"))service.tuning.width[band]=AudioTuning.clamp(v,1,36);
+                        service.applyTuning();break;
+                    case "replayGain":service.setReplayGain(v!=0);break;
+                    case "transition":service.setTransition(Math.max(0,Math.min(2,v)));break;
+                    case "crossfade":service.setCrossfade(v);break;
+                    case "balance":service.setBalance(v);break;
+                    default:throw new IllegalArgumentException("Unknown sound parameter");
+                }result.success(true);break;
+            }
+            case "shuffle":case "repeat":{
+                if(service==null){result.error("NOT_READY","Audio service is connecting",null);break;}
+                if(call.method.equals("shuffle"))service.setShuffle(!service.shuffle);else service.cycleRepeat();
+                result.success(null);break;
+            }
             case "play": {
                 if(service==null){result.error("NOT_READY","Audio service is connecting",null);break;}
                 List<String> ids=call.argument("ids");Integer index=call.argument("index");
