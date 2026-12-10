@@ -5,6 +5,8 @@ import 'design.dart';
 import 'artwork.dart';
 import 'motion.dart';
 import 'sound.dart';
+import 'features.dart';
+import 'dart:typed_data';
 import 'dart:ui' show FontFeature;
 class Mini extends StatelessWidget{
  final Audio audio;final MuseDesign design;final VoidCallback open;
@@ -29,12 +31,20 @@ class SeekPanel extends StatefulWidget {
  @override State<SeekPanel> createState()=>_SeekPanelState();
 }
 class _SeekPanelState extends State<SeekPanel>{
- double? drag;
- @override void didUpdateWidget(SeekPanel old){super.didUpdateWidget(old);if(old.id!=widget.id)drag=null;}
+ double? drag;Future<Float32List?>? peaks;
+ void loadPeaks(){peaks=widget.id.isEmpty?null:Audio.channel.invokeMethod<Float32List>('peaks',{'id':widget.id}).catchError((Object e)=>null);}
+ @override void initState(){super.initState();loadPeaks();}
+ @override void didUpdateWidget(SeekPanel old){super.didUpdateWidget(old);if(old.id!=widget.id){drag=null;loadPeaks();}}
  @override Widget build(BuildContext context)=>ValueListenableBuilder(valueListenable:widget.audio.position,builder:(c,p,_){
  final max=math.max(1,widget.duration).toDouble();final value=(drag??p.toDouble()).clamp(0.0,max).toDouble();
- return Column(children:[SliderTheme(data:SliderTheme.of(context).copyWith(trackHeight:3,activeTrackColor:widget.color,inactiveTrackColor:line,thumbColor:widget.color,thumbShape:const RoundSliderThumbShape(enabledThumbRadius:5),overlayShape:const RoundSliderOverlayShape(overlayRadius:16)),child:Slider(value:value,max:max,onChanged:widget.duration>0?(v)=>setState(()=>drag=v):null,onChangeEnd:(v) async {final id=widget.id;await widget.audio.command('seek',{'ms':v.round()});if(mounted&&id==widget.id)setState(()=>drag=null);})),Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(timeOf(value.round()),style:const TextStyle(color:dim,fontFeatures:[FontFeature.tabularFigures()])),Text('-${timeOf(math.max(0,widget.duration-value.round()))}',style:const TextStyle(color:dim,fontFeatures:[FontFeature.tabularFigures()]))])]);
+ return Column(children:[FutureBuilder<Float32List?>(key:ValueKey(widget.id),future:peaks,builder:(c,s)=>SizedBox(height:35,width:double.infinity,child:s.data==null?const SizedBox.shrink():CustomPaint(painter:PeakPainter(s.data!,value/max,widget.color)))),SliderTheme(data:SliderTheme.of(context).copyWith(trackHeight:3,activeTrackColor:widget.color,inactiveTrackColor:line,thumbColor:widget.color,thumbShape:const RoundSliderThumbShape(enabledThumbRadius:5),overlayShape:const RoundSliderOverlayShape(overlayRadius:16)),child:Slider(value:value,max:max,onChanged:widget.duration>0?(v)=>setState(()=>drag=v):null,onChangeEnd:(v) async {final id=widget.id;await widget.audio.command('seek',{'ms':v.round()});if(mounted&&id==widget.id)setState(()=>drag=null);})),Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(timeOf(value.round()),style:const TextStyle(color:dim,fontFeatures:[FontFeature.tabularFigures()])),Text('-${timeOf(math.max(0,widget.duration-value.round()))}',style:const TextStyle(color:dim,fontFeatures:[FontFeature.tabularFigures()]))])]);
  });
+}
+class PeakPainter extends CustomPainter{
+ final Float32List data;final double fraction;final Color color;
+ PeakPainter(this.data,this.fraction,this.color);
+ @override void paint(Canvas canvas,Size size){if(data.isEmpty)return;final n=math.max(1,(size.width/3).floor());for(int i=0;i<n;i++){final j=(i*data.length/n).floor();final h=math.max(2.0,data[j]*size.height);final x=(i+.5)*size.width/n;canvas.drawLine(Offset(x,(size.height-h)/2),Offset(x,(size.height+h)/2),Paint()..color=(i/n<=fraction?color:dim.withValues(alpha:.35))..strokeWidth=1.8..strokeCap=StrokeCap.round);}}
+ @override bool shouldRepaint(PeakPainter old)=>old.data!=data||old.fraction!=fraction||old.color!=color;
 }
 class Player extends StatefulWidget{
  final Audio audio;final MuseDesign design;
@@ -76,7 +86,7 @@ class _PlayerState extends State<Player>{
  MuseIcon(Icons.skip_next_rounded,tap:()=>widget.audio.command('next'),size:36,label:'Следующий'),
  MuseIcon(s['repeat']==true?Icons.repeat_one:Icons.repeat,tap:()=>widget.audio.command('repeat'),color:s['repeat']==true||s['repeatAll']==true?color:dim,label:'Повтор')])
  ],
- const SizedBox(height:18),const Divider(color:line),Row(children:[MuseIcon(Icons.graphic_eq,tap:sound,color:color,label:'Эквалайзер'),ValueListenableBuilder(valueListenable:widget.audio.favorites,builder:(c,ids,_)=>MuseIcon(ids.contains(id)?Icons.favorite:Icons.favorite_border,tap:()=>widget.audio.favorite(id),color:ids.contains(id)?color:dim,label:'Избранное')),Expanded(child:Text(s['engine']?.toString()??'BASS',textAlign:TextAlign.center,style:const TextStyle(color:dim,fontSize:11,letterSpacing:1))),MuseIcon(Icons.queue_music,tap:queue,label:'Очередь')])
+ const SizedBox(height:8),const Divider(color:line),Row(children:[MuseIcon(Icons.lyrics_outlined,tap:()=>Navigator.of(context).push(MuseDetailRoute(builder:(_)=>LyricsView(audio:widget.audio,design:widget.design),duration:widget.design.duration)),label:'Текст'),MuseIcon(Icons.tune,tap:()=>Navigator.of(context).push(MuseDetailRoute(builder:(_)=>TransportTools(design:widget.design),duration:widget.design.duration)),label:'Громкость, скорость, таймер'),MuseIcon(Icons.graphic_eq,tap:sound,color:color,label:'Эквалайзер'),ValueListenableBuilder(valueListenable:widget.audio.favorites,builder:(c,ids,_)=>MuseIcon(ids.contains(id)?Icons.favorite:Icons.favorite_border,tap:()=>widget.audio.favorite(id),color:ids.contains(id)?color:dim,label:'Избранное')),Expanded(child:Text(s['engine']?.toString()??'BASS',textAlign:TextAlign.center,style:const TextStyle(color:dim,fontSize:11,letterSpacing:1))),MuseIcon(Icons.queue_music,tap:queue,label:'Очередь')])
  ]))))]));
  }))));
 }
@@ -86,9 +96,9 @@ class QueuePage extends StatefulWidget {
  @override State<QueuePage> createState()=>_QueuePageState();
 }
 class _QueuePageState extends State<QueuePage>{
- late final Future<List<dynamic>> data=Audio.channel.invokeListMethod<dynamic>('queue').then((v)=>v??[]);
- @override Widget build(BuildContext context)=>Scaffold(body:SafeArea(child:Column(children:[
- Row(children:[MuseIcon(Icons.arrow_back,tap:()=>Navigator.pop(context),label:'Назад'),const Expanded(child:Text('Очередь',style:TextStyle(fontSize:25,fontWeight:FontWeight.w700)))]),
- Expanded(child:FutureBuilder<List<dynamic>>(future:data,builder:(c,s){if(s.hasError)return Center(child:Text(s.error.toString()));if(!s.hasData)return const Center(child:CircularProgressIndicator());final rows=s.data!;return ValueListenableBuilder(valueListenable:widget.audio.activeTrack,builder:(c,id,_)=>ListView.builder(itemCount:rows.length,itemBuilder:(c,i){final t=Track(rows[i] as Map);return ListTile(leading:SizedBox(width:48,height:48,child:Artwork(audio:widget.audio,id:t.id)),title:Text(t.title,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:id==t.id?widget.design.color:text)),subtitle:Text(t.artist,maxLines:1),onTap:()=>widget.audio.command('queuePlay',{'index':i}));}));}))
- ])));
+ List<Track> rows=[];bool busy=true;String? error;
+ @override void initState(){super.initState();load();}
+ Future<void> load()async{try{final list=await Audio.channel.invokeListMethod<dynamic>('queue')??[];if(mounted)setState((){rows=list.map((e)=>Track(e as Map)).toList();busy=false;error=null;});}catch(e){if(mounted)setState((){busy=false;error=e.toString();});}}
+ Future<void> edit(int i,int? to)async{try{await api('queueEdit',{'from':i,'to':to,'id':rows[i].id});await load();await widget.audio.poll();}catch(e){if(mounted)fail(context,e);await load();}}
+ @override Widget build(BuildContext context)=>Scaffold(body:SafeArea(child:Column(children:[heading(context,'Очередь'),Expanded(child:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Text(error!)):ValueListenableBuilder(valueListenable:widget.audio.activeTrack,builder:(c,id,_)=>ReorderableListView.builder(buildDefaultDragHandles:false,itemCount:rows.length,onReorder:(a,b){if(b>a)b--;edit(a,b);},itemBuilder:(c,i){final t=rows[i];return ListTile(key:ValueKey('${t.id}-$i'),leading:SizedBox(width:46,height:46,child:Artwork(audio:widget.audio,id:t.id,pixels:160)),title:Text(t.title,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:t.id==id?widget.design.color:text)),subtitle:Text(t.artist,maxLines:1),onTap:()=>widget.audio.command('queuePlay',{'index':i}),trailing:Row(mainAxisSize:MainAxisSize.min,children:[MuseIcon(Icons.close,tap:()=>edit(i,null),label:'Убрать'),ReorderableDragStartListener(index:i,child:const Padding(padding:EdgeInsets.all(10),child:Icon(Icons.drag_handle)))]));}))) ])));
 }

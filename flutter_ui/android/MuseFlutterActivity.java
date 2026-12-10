@@ -19,6 +19,7 @@ public final class MuseFlutterActivity extends FlutterActivity {
     private boolean bound;
     private MethodChannel.Result pendingPermission;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService features=Executors.newSingleThreadExecutor(), analysis=Executors.newSingleThreadExecutor(), waveform=Executors.newSingleThreadExecutor();
     private final ExecutorService artWorker=Executors.newFixedThreadPool(2);
     private final Map<String,Track> catalog=new ConcurrentHashMap<>();
     private final ServiceConnection connection=new ServiceConnection(){
@@ -63,6 +64,65 @@ public final class MuseFlutterActivity extends FlutterActivity {
                 Set<String> ids=new HashSet<>(prefs.getStringSet("favorites",Collections.emptySet()));
                 if(enabled)ids.add(id);else ids.remove(id);
                 prefs.edit().putStringSet("favorites",ids).apply();result.success(true);break;
+            }
+            case "history":result.success(new HashMap<>(getSharedPreferences("listen-history",0).getAll()));break;
+            case "playlists":{
+                Map<String,Object> lists=new TreeMap<>();
+                for(Map.Entry<String,?> e:getSharedPreferences("design",0).getAll().entrySet())if(e.getKey().startsWith("playlist:")&&e.getValue() instanceof Set)lists.put(e.getKey().substring(9),new ArrayList<>((Set<?>)e.getValue()));
+                result.success(lists);break;
+            }
+            case "playlistEdit":{
+                String name=call.argument("name"),id=call.argument("id"),op=call.argument("op");
+                if(name==null||name.trim().isEmpty()||name.length()>120)throw new IllegalArgumentException("Invalid playlist name");
+                SharedPreferences prefs=getSharedPreferences("design",0);String key="playlist:"+name.trim();
+                if("delete".equals(op))prefs.edit().remove(key).apply();
+                else{Set<String> ids=new HashSet<>(prefs.getStringSet(key,Collections.emptySet()));if("add".equals(op)&&id!=null)ids.add(id);if("remove".equals(op)&&id!=null)ids.remove(id);prefs.edit().putStringSet(key,ids).apply();}
+                result.success(true);break;
+            }
+            case "queueEdit":{
+                Integer from=call.argument("from"),to=call.argument("to");String id=call.argument("id");
+                if(service==null||from==null||from<0||from>=service.queue.size()||!Long.toString(service.queue.get(from).id).equals(id)||(to!=null&&(to<0||to>=service.queue.size())))throw new IllegalArgumentException("Queue changed; reload");
+                if(to==null)service.removeAt(from);else service.moveAt(from,to);
+                result.success(true);break;
+            }
+            case "queueAdd":{
+                String id=call.argument("id");Track t=catalog.get(id);
+                if(service==null||t==null)throw new IllegalArgumentException("Track unavailable");
+                if(service.current()==null){startService(new Intent(this,PlayerService.class));service.setQueue(Collections.singletonList(t),0);}
+                else {service.cancelPrepared();service.queue.add(t);service.queueRevision++;if(service.shuffle)service.refillShuffle();service.saveQueue();service.publish();service.prepareNext();}
+                result.success(true);break;
+            }
+            case "transport":{
+                if(service==null)throw new IllegalStateException("Audio service not ready");
+                Map<String,Object> m=new HashMap<>();m.put("volume",service.volume);m.put("speed",Math.round(service.speed*100));m.put("sleep",Math.max(0,service.sleepUntil-SystemClock.elapsedRealtime()));m.put("format",service.audioDescription);result.success(m);break;
+            }
+            case "transportSet":{
+                if(service==null)throw new IllegalStateException("Audio service not ready");
+                String key=call.argument("key");Integer v=call.argument("value");if(v==null)throw new IllegalArgumentException("Invalid value");
+                if("volume".equals(key))service.setVolume(Math.max(0,Math.min(100,v)));else if("speed".equals(key))service.setSpeed(Math.max(50,Math.min(200,v))/100f);else if("sleep".equals(key))service.sleep(Math.max(0,Math.min(180,v)));
+                result.success(true);break;
+            }
+            case "lyrics":case "lyricsOnline":{
+                String id=call.argument("id");Track t=catalog.get(id);
+                if(t==null&&service!=null&&service.current()!=null&&Long.toString(service.current().id).equals(id))t=service.current();
+                if(t==null){result.success(null);break;}
+                final Track chosen=t;final boolean online=call.method.equals("lyricsOnline");
+                features.execute(()->{try{String raw;if(online){raw=LyricsPanel.searchLyrics(chosen);if(raw!=null&&!raw.trim().isEmpty())LyricsPanel.save(this,chosen,raw);}else{raw=LyricsPanel.local(this,chosen);if(raw==null)raw=EmbeddedLyrics.read(this,chosen.uri);}final String out=raw;runOnUiThread(()->result.success(out));}catch(Exception e){runOnUiThread(()->result.error("LYRICS",e.toString(),null));}});break;
+            }
+            case "peaks":{
+                String id=call.argument("id");Track t=catalog.get(id);
+                if(t==null&&service!=null&&service.current()!=null&&Long.toString(service.current().id).equals(id))t=service.current();
+                if(t==null){result.success(null);break;}final Track chosen=t;
+                waveform.execute(()->{try{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);float[] p=WaveStore.read(this,chosen);if(p==null){p=WaveSeek.decode(this,chosen.uri,chosen.duration);if(p!=null)WaveStore.save(this,chosen,p);}final float[] out=p;runOnUiThread(()->result.success(out));}catch(Exception e){runOnUiThread(()->result.success(null));}});break;
+            }
+            case "waveSelect":{
+                String source=call.argument("source"),mood=call.argument("mood"),tempo=call.argument("tempo");Integer order=call.argument("order");
+                List<Track> all=new ArrayList<>(catalog.values());
+                features.execute(()->{try{WaveSelection.Result sel=WaveSelection.compute(all,new HashSet<>(getSharedPreferences("design",0).getStringSet("favorites",Collections.emptySet())),getSharedPreferences("mix-analysis-v2",0).getAll(),getSharedPreferences("listen-history",0).getAll(),getSharedPreferences("mix-mood",0).getAll(),getSharedPreferences("mix-excluded",0).getAll(),source,mood,tempo,order==null?0:order,true);Map<String,Object> out=new HashMap<>();List<Map<String,Object>> rows=new ArrayList<>();for(Track t:sel.tracks)rows.add(row(t));out.put("tracks",rows);out.put("analyzed",sel.analyzed);runOnUiThread(()->result.success(out));}catch(Exception e){runOnUiThread(()->result.error("WAVE",e.toString(),null));}});break;
+            }
+            case "waveAnalyze":{
+                List<Track> all=new ArrayList<>(catalog.values());
+                analysis.execute(()->{try{android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);SharedPreferences p=getSharedPreferences("mix-analysis-v2",0);int n=0;for(Track t:all){if(Thread.currentThread().isInterrupted())break;String k=WaveSelection.key(t);if(p.contains("energy:"+k))continue;int[] f=TempoAnalyzer.features(this,t.uri,t.duration);p.edit().putInt(k,f[0]).putInt("energy:"+k,f[1]).apply();if(++n>=12)break;}final int count=n;runOnUiThread(()->result.success(count));}catch(Exception e){runOnUiThread(()->result.error("ANALYSIS",e.toString(),null));}});break;
             }
             case "getDesign": result.success(new HashMap<>(getSharedPreferences("flutter-design",0).getAll()));break;
             case "setDesign": {
@@ -151,5 +211,5 @@ public final class MuseFlutterActivity extends FlutterActivity {
     private static Map<String,Object> row(Track t){Map<String,Object> m=new HashMap<>();m.put("id",Long.toString(t.id));m.put("title",t.title);m.put("artist",t.artist);m.put("album",t.album);m.put("folder",t.folder);m.put("duration",t.duration);m.put("addedAt",t.addedAt);return m;}
     private byte[] art(Track t,int pixels){MediaMetadataRetriever r=new MediaMetadataRetriever();try{r.setDataSource(getApplicationContext(),t.uri);byte[] data=r.getEmbeddedPicture();if(data==null)return null;BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(data,0,data.length,o);o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>pixels*2)o.inSampleSize*=2;o.inJustDecodeBounds=false;Bitmap b=BitmapFactory.decodeByteArray(data,0,data.length,o);if(b==null)return null;ByteArrayOutputStream out=new ByteArrayOutputStream();if(Math.max(b.getWidth(),b.getHeight())>pixels){float scale=(float)pixels/Math.max(b.getWidth(),b.getHeight());Bitmap scaled=Bitmap.createScaledBitmap(b,Math.max(1,Math.round(b.getWidth()*scale)),Math.max(1,Math.round(b.getHeight()*scale)),true);if(scaled!=b){b.recycle();b=scaled;}}b.compress(Bitmap.CompressFormat.JPEG,92,out);b.recycle();return out.toByteArray();}catch(Exception e){return null;}finally{try{r.release();}catch(Exception ignored){}}}
     @Override public void onRequestPermissionsResult(int code,@NonNull String[] permissions,@NonNull int[] grants){super.onRequestPermissionsResult(code,permissions,grants);if(code==42&&pendingPermission!=null){pendingPermission.success(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED);pendingPermission=null;}}
-    @Override public void onDestroy(){if(bound)unbindService(connection);worker.shutdownNow();artWorker.shutdownNow();super.onDestroy();}
+    @Override public void onDestroy(){if(bound)unbindService(connection);worker.shutdownNow();artWorker.shutdownNow();features.shutdownNow();analysis.shutdownNow();waveform.shutdownNow();super.onDestroy();}
 }

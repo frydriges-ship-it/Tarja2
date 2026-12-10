@@ -103,19 +103,19 @@ jobs:
             fi
             sleep "$((attempt * 25))"
           done
-          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/Tarja-Muse-2.1.0.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/Tarja-Muse-2.2.0.apk"
       - name: Verify APK
         run: |
           TOOL=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
-          "$TOOL" dump badging Tarja-Muse-2.1.0.apk | tee /tmp/muse-badging.txt
+          "$TOOL" dump badging Tarja-Muse-2.2.0.apk | tee /tmp/muse-badging.txt
           grep -F "name='com.tarjamp.muse.next'" /tmp/muse-badging.txt
-          grep -F "versionName='2.1.0'" /tmp/muse-badging.txt
-          unzip -tq Tarja-Muse-2.1.0.apk
-          unzip -l Tarja-Muse-2.1.0.apk | grep 'lib/arm64-v8a/libbass.so'
-          "$(dirname "$TOOL")/apksigner" verify --verbose --print-certs Tarja-Muse-2.1.0.apk | tee /tmp/muse-cert.txt
+          grep -F "versionName='2.2.0'" /tmp/muse-badging.txt
+          unzip -tq Tarja-Muse-2.2.0.apk
+          unzip -l Tarja-Muse-2.2.0.apk | grep 'lib/arm64-v8a/libbass.so'
+          "$(dirname "$TOOL")/apksigner" verify --verbose --print-certs Tarja-Muse-2.2.0.apk | tee /tmp/muse-cert.txt
           grep -q "5e762b0190ac158f3ff38f511047ad5f23463badda3c90c9688c7864737e7790" /tmp/muse-cert.txt
       - uses: actions/upload-artifact@v4
         with:
           name: TARJA-MUSE-1-APK
-          path: Tarja-Muse-2.1.0.apk
+          path: Tarja-Muse-2.2.0.apk
           if-no-files-found: error
