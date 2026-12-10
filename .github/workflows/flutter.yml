@@ -22,7 +22,11 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.2'
           cache: true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Fetch native assets and BASS
         run: |
           python3 tools/fetch_fonts.py
@@ -69,6 +73,9 @@ jobs:
           cd "$RUNNER_TEMP/muse"
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings lib
+      - name: Configure Maven Central mirror for Flutter and included Gradle builds
+        run: |
+          python3 flutter_ui/android/gradle_mirror.py "$RUNNER_TEMP/muse/android" "$FLUTTER_ROOT/packages/flutter_tools/gradle"
       - name: Build signed APK
         env:
           LEGACY_STORE_PASSWORD: ${{ secrets.PLAYER_STORE_PASSWORD }}
@@ -80,7 +87,17 @@ jobs:
           export PLAYER_KEY_ALIAS="${PLAYER_KEY_ALIAS:-$LEGACY_KEY_ALIAS}"
           export PLAYER_KEY_PASSWORD="${PLAYER_KEY_PASSWORD:-$LEGACY_KEY_PASSWORD}"
           cd "$RUNNER_TEMP/muse"
-          flutter build apk --release --target-platform android-arm64
+          for attempt in 1 2 3; do
+            if flutter build apk --release --target-platform android-arm64 > "$RUNNER_TEMP/muse-build.log" 2>&1; then
+              cat "$RUNNER_TEMP/muse-build.log"
+              break
+            fi
+            cat "$RUNNER_TEMP/muse-build.log"
+            if [ "$attempt" -eq 3 ] || ! grep -Eqi '429|Too Many Requests|status code 50[234]|Read timed out|Connection timed out' "$RUNNER_TEMP/muse-build.log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 25))"
+          done
           cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/Tarja-Muse-1.0.0.apk"
       - name: Verify APK
         run: |
