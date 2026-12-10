@@ -1,0 +1,11 @@
+name: tarja_muse
+description: Tarja Muse native audio with Flutter UI
+publish_to: none
+version: 1.0.0+100
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  uses-material-design: true

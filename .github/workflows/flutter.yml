@@ -1,0 +1,99 @@
+name: TARJA MUSE 1 Flutter APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [tarja-muse-flutter]
+    paths: ['flutter_ui/**', '.github/workflows/flutter.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: muse-flutter-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Fetch native assets and BASS
+        run: |
+          python3 tools/fetch_fonts.py
+          python3 tools/fetch_icons.py
+          python3 tools/fetch_bass.py
+          test -s app/src/main/jniLibs/arm64-v8a/libbass.so
+          test -s app/src/main/jniLibs/arm64-v8a/libbassmix.so
+          test -s app/src/main/jniLibs/arm64-v8a/libbassflac.so
+      - name: Restore persistent signing key
+        env:
+          SIGNING_JSON: ${{ secrets.TARJAMP_SIGNING }}
+          KEYSTORE_B64: ${{ secrets.PLAYER_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$SIGNING_JSON" ]; then
+            python - <<'PY'
+          import os, json, base64, pathlib
+          cfg=json.loads(os.environ["SIGNING_JSON"])
+          path=pathlib.Path(os.environ["RUNNER_TEMP"])/"tarjamp.p12"
+          path.write_bytes(base64.b64decode(cfg["keystore"],validate=True))
+          path.chmod(0o600)
+          values={"PLAYER_KEYSTORE":str(path),"PLAYER_STORE_TYPE":"PKCS12","PLAYER_STORE_PASSWORD":cfg["password"],"PLAYER_KEY_ALIAS":cfg["alias"],"PLAYER_KEY_PASSWORD":cfg["password"]}
+          for key,value in values.items():
+              if "\n" in value or "\r" in value: raise ValueError("Invalid signing value")
+              if "PASSWORD" in key: print("::add-mask::"+value)
+          with open(os.environ["GITHUB_ENV"],"a") as out:
+              for key,value in values.items(): out.write(key+"="+value+"\n")
+          PY
+          elif [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/player.jks"
+            echo "PLAYER_KEYSTORE=$RUNNER_TEMP/player.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Generate Flutter host
+        run: |
+          flutter create --platforms android --org com.tarjamp --project-name tarja_muse --no-pub "$RUNNER_TEMP/muse"
+          cp -a flutter_ui/lib/. "$RUNNER_TEMP/muse/lib/"
+          cp flutter_ui/pubspec.yaml "$RUNNER_TEMP/muse/pubspec.yaml"
+          rm -rf "$RUNNER_TEMP/muse/test"
+          cp -a app/src/main/. "$RUNNER_TEMP/muse/android/app/src/main/"
+          cp flutter_ui/android/MuseFlutterActivity.java "$RUNNER_TEMP/muse/android/app/src/main/java/com/tarjamp/music/"
+          cp flutter_ui/android/AndroidManifest.xml "$RUNNER_TEMP/muse/android/app/src/main/AndroidManifest.xml"
+          cp flutter_ui/android/build.gradle.kts "$RUNNER_TEMP/muse/android/app/build.gradle.kts"
+          mkdir -p "$RUNNER_TEMP/muse/android/app/src/main/res/drawable-nodpi"
+          cp flutter_ui/android/muse_icon.webp "$RUNNER_TEMP/muse/android/app/src/main/res/drawable-nodpi/"
+          cd "$RUNNER_TEMP/muse"
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings lib
+      - name: Build signed APK
+        env:
+          LEGACY_STORE_PASSWORD: ${{ secrets.PLAYER_STORE_PASSWORD }}
+          LEGACY_KEY_ALIAS: ${{ secrets.PLAYER_KEY_ALIAS }}
+          LEGACY_KEY_PASSWORD: ${{ secrets.PLAYER_KEY_PASSWORD }}
+        run: |
+          test -n "$PLAYER_KEYSTORE"
+          export PLAYER_STORE_PASSWORD="${PLAYER_STORE_PASSWORD:-$LEGACY_STORE_PASSWORD}"
+          export PLAYER_KEY_ALIAS="${PLAYER_KEY_ALIAS:-$LEGACY_KEY_ALIAS}"
+          export PLAYER_KEY_PASSWORD="${PLAYER_KEY_PASSWORD:-$LEGACY_KEY_PASSWORD}"
+          cd "$RUNNER_TEMP/muse"
+          flutter build apk --release --target-platform android-arm64
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/Tarja-Muse-1.0.0.apk"
+      - name: Verify APK
+        run: |
+          TOOL=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
+          "$TOOL" dump badging Tarja-Muse-1.0.0.apk | tee /tmp/muse-badging.txt
+          grep -F "name='com.tarjamp.muse.next'" /tmp/muse-badging.txt
+          grep -F "versionName='1.0.0'" /tmp/muse-badging.txt
+          unzip -tq Tarja-Muse-1.0.0.apk
+          unzip -l Tarja-Muse-1.0.0.apk | grep 'lib/arm64-v8a/libbass.so'
+          "$(dirname "$TOOL")/apksigner" verify --verbose --print-certs Tarja-Muse-1.0.0.apk | tee /tmp/muse-cert.txt
+          grep -q "5e762b0190ac158f3ff38f511047ad5f23463badda3c90c9688c7864737e7790" /tmp/muse-cert.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TARJA-MUSE-1-APK
+          path: Tarja-Muse-1.0.0.apk
+          if-no-files-found: error
