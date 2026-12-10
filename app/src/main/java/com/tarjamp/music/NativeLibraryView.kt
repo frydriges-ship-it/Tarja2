@@ -16,11 +16,12 @@ import java.util.concurrent.Future
 
 /** Native recycled rows with real view coordinates for the shared title and cover. */
 class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
-    private val grid=host.gridMode
+    private val geometry=LibraryAppearance.read(host)
+    private val grid=geometry.grid()
     private val filter=host.filter
     private val folder=host.leaf(host.folderPath)
     private val viewMode=host.libraryView
-    private val layout:LinearLayoutManager=if(grid)GridLayoutManager(host,host.libraryColumns().coerceAtLeast(1)) else LinearLayoutManager(host)
+    private val layout:LinearLayoutManager=if(grid)GridLayoutManager(host,geometry.count()) else LinearLayoutManager(host)
     private var entries:List<MainActivity.LibraryEntry> = emptyList()
     private var restoring=false
     private var pending:IntArray?=null
@@ -101,7 +102,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     }
     private inner class Row:RecyclerView.ViewHolder(LinearLayout(host)){
         private val box=itemView as LinearLayout
-        val art=ImageView(host)
+        val art=object:ImageView(host){override fun onMeasure(w:Int,h:Int){if(grid){val width=View.MeasureSpec.getSize(w);if(width>0){setMeasuredDimension(width,(width/geometry.aspect()).toInt().coerceAtLeast(1));return}};super.onMeasure(w,h)}}
         val name=host.text("",host.listText,host.fg)
         private val sub=host.text("",host.skin.listSub,host.muted)
         private val meta=host.text("",host.skin.listMeta,host.muted)
@@ -111,11 +112,11 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         var task:Future<*>?=null
         init{
             box.orientation=if(grid)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL;box.gravity=Gravity.CENTER_VERTICAL
-            val gap=host.dp(host.skin.rowGap.toFloat());box.setPadding(host.dp(2f),gap,host.dp(2f),gap)
-            val lp=RecyclerView.LayoutParams(-1,-2);if(grid){lp.leftMargin=host.dp(host.skin.gridGap/2f);lp.rightMargin=lp.leftMargin};box.layoutParams=lp
-            val round=GradientDrawable();round.setColor(host.panel);round.cornerRadius=host.dp(host.listRadius.toFloat()).toFloat()
+            val gap=host.dp((if(geometry.custom())geometry.gap else host.skin.rowGap).toFloat());box.setPadding(host.dp(2f),gap,host.dp(2f),gap)
+            val lp=RecyclerView.LayoutParams(-1,-2);if(grid){lp.leftMargin=host.dp((if(geometry.custom())geometry.gap else host.skin.gridGap)/2f);lp.rightMargin=lp.leftMargin};box.layoutParams=lp
+            val round=GradientDrawable();round.setColor(host.panel);round.cornerRadius=host.dp((if(geometry.custom())geometry.radius else host.listRadius).toFloat()).toFloat()
             art.background=round;art.clipToOutline=true;art.scaleType=ImageView.ScaleType.CENTER_CROP
-            if(grid){val width=(host.resources.displayMetrics.widthPixels-host.dp((host.skin.listInset*2+host.skin.gridGap*host.libraryColumns()).toFloat()))/host.libraryColumns().coerceAtLeast(1);box.addView(art,LinearLayout.LayoutParams(-1,width.coerceAtLeast(host.dp(48f))))}
+            if(grid){box.addView(art,LinearLayout.LayoutParams(-1,-2))}
             else box.addView(art,LinearLayout.LayoutParams(host.dp(host.skin.rowArt.toFloat()),host.dp(host.skin.rowArt.toFloat())).apply{rightMargin=host.dp(12f)})
             labels.orientation=LinearLayout.VERTICAL
             if(grid)box.addView(labels,LinearLayout.LayoutParams(-1,-2).apply{topMargin=gap})else box.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
@@ -134,24 +135,24 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             val track=e.kind=="track";val current=track&&host.isPlayingTrack(e.track);val selected=track&&host.selectingTracks&&host.selectedTracks.contains(e.track.id)
             box.background=host.skin.row(selected,current);name.setTextColor(if(current)host.accent else host.fg)
             name.alpha=if(hiddenTitle==id(e))0f else 1f
-            art.visibility=if(!grid&&viewMode==4)View.GONE else if(hiddenCover==id(e))View.INVISIBLE else View.VISIBLE
+            art.visibility=if(!geometry.cover())View.GONE else if(hiddenCover==id(e))View.INVISIBLE else View.VISIBLE
             art.alpha=1f
             more.setImageDrawable(PlayerIcon(if(track)if(selected)"check" else "more" else "forward",if(selected)host.accent else host.muted,host.dp(20f)));more.contentDescription=if(track)"Действия трека" else "Открыть";more.isClickable=track
         }
         fun bind(e:MainActivity.LibraryEntry,index:Int){
             task?.cancel(true);entry=e;val track=e.kind=="track";val artist=e.kind=="group"&&filter=="Артисты"
-            name.text=e.name;name.setTextSize((if(track||grid)host.listText else host.listText+2)*host.uiDensity/100f)
+            name.text=e.name;val textFactor=if(geometry.custom())geometry.text/100f else 1f;val limit=if(grid&&geometry.count()>=5)12f else 100f;name.setTextSize(((if(track||grid)host.listText else host.listText+2)*host.uiDensity/100f*textFactor).coerceAtMost(limit));sub.setTextSize((host.skin.listSub*host.uiDensity/100f*textFactor).coerceAtMost(limit));meta.setTextSize((host.skin.listMeta*host.uiDensity/100f*textFactor).coerceAtMost(limit));
             sub.text=if(track)if(grid)e.track.artist else e.track.artist+" · "+e.track.album else if(grid)e.count.toString()+" треков · "+host.durationTotal(e.duration) else when(e.kind){"folder"->folder;"playlist"->"Плейлист";else->"Музыка"}
             meta.text=if(track)host.format(e.track.duration)else (if(e.track!=null&&e.track.year>0&&(e.kind=="artistAlbum"||filter=="Альбомы"))e.track.year.toString()+" · " else "")+e.count+" треков · "+host.durationTotal(e.duration)
-            meta.visibility=if(!grid&&host.skin.listMetadata)View.VISIBLE else View.GONE;more.visibility=if(!grid&&host.skin.listMenu)View.VISIBLE else View.GONE
-            art.visibility=if(!grid&&viewMode==4)View.GONE else View.VISIBLE
-            if(!grid&&viewMode!=4){val side=when(viewMode){0->(host.skin.rowArt-18).coerceAtLeast(28);7->host.skin.rowArt+14;8->host.skin.rowArt+42;else->if(track)host.skin.rowArt else host.skin.rowArt+16};art.layoutParams=LinearLayout.LayoutParams(host.dp(side.toFloat()),host.dp(side.toFloat())).apply{rightMargin=host.dp(12f)}}
+            labels.visibility=if(grid&&geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;sub.visibility=if(geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;meta.visibility=if((!geometry.custom()&&!grid&&host.skin.listMetadata)||(geometry.custom()&&geometry.labels==2))View.VISIBLE else View.GONE;more.visibility=if(!grid&&host.skin.listMenu)View.VISIBLE else View.GONE
+            art.visibility=if(!geometry.cover())View.GONE else View.VISIBLE
+            if(!grid&&geometry.cover()){val side=geometry.artSize(track).coerceAtMost((host.resources.configuration.screenWidthDp-120).coerceAtLeast(40));art.layoutParams=LinearLayout.LayoutParams(host.dp(side.toFloat()),host.dp(side.toFloat())).apply{rightMargin=host.dp(12f)}}
             highlight(e)
             val key=when(e.kind){"folder"->"folder:"+e.path;"artistAlbum"->"album:"+e.name;"group"->(if(filter=="Альбомы")"album:" else "artist:")+e.name;"track"->"album:"+e.track.album;else->"playlist:"+e.name}
             art.scaleType=ImageView.ScaleType.CENTER_CROP
-            val hit=host.customCache.get(key)?:e.track?.let{host.thumbCache.get(it.id)}
+            val hit=if(art.visibility==View.GONE)null else host.customCache.get(key)?:e.track?.let{host.thumbCache.get(it.id)}
             if(hit!=null)art.setImageBitmap(hit)else{art.setImageDrawable(PlayerIcon(if(artist)"artist" else if(e.kind=="folder")"folder" else if(e.kind=="playlist")"queue" else if(e.kind=="group"||e.kind=="artistAlbum")"album" else "music",host.muted,host.dp(28f)));art.scaleType=ImageView.ScaleType.CENTER_INSIDE}
-            if(art.visibility!=View.GONE)task=host.thumbs.submit{
+            if(art.visibility!=View.GONE&&(hit==null||host.customCache.get(key)==null&&host.coverFile(key).exists()))task=host.thumbs.submit{
                 val bitmap=host.nativeLibraryArtwork(key,e.track,artist)
                 if(!Thread.currentThread().isInterrupted&&bitmap!=null)host.runOnUiThread{if(entry===e&&!host.destroyed){art.scaleType=ImageView.ScaleType.CENTER_CROP;art.setImageBitmap(bitmap)}}
             }
