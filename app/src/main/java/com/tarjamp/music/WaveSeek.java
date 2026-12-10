@@ -24,16 +24,18 @@ final class WaveSeek extends SeekBar{
  float touchFraction(float x){float inset=Math.max(3,thumbSize)*getResources().getDisplayMetrics().density;return (x-inset)/Math.max(1,getWidth()-2*inset);}
  float absoluteTouch(float x,float y){return SeekDesign.touch(touchFraction(x),touchStart,touchWindow);}
  void fromTouch(float f){int n=Math.round(Math.max(0,Math.min(1,f))*getMax());if(n!=getProgress()){setProgress(n);if(callback!=null)callback.onProgressChanged(this,n,true);}invalidate();}
+ int lastDetent=-1;
+ void seekDetent(){if(!(getContext() instanceof MainActivity))return;MainActivity host=(MainActivity)getContext();if(!host.designFlag("seekHaptic",true))return;int bucket=(int)(playDuration*(double)getProgress()/Math.max(1,getMax())/1000);if(bucket!=lastDetent){lastDetent=bucket;host.haptic(this,"seek");}}
  @Override public boolean onTouchEvent(MotionEvent e){
   if(!isEnabled()||getWidth()<=0||playDuration<=0)return false;int a=e.getActionMasked();float x=e.getX(),span=Math.max(1,getWidth()-2*Math.max(3,thumbSize)*getResources().getDisplayMetrics().density);
   switch(a){
    case MotionEvent.ACTION_DOWN:
     long now=android.os.SystemClock.uptimeMillis();touchBase=behavior==0?getProgress()/(float)getMax():clock.fraction(now);startProgress=Math.round(touchBase*getMax());setProgress(startProgress);
     fullTouch=!floating()||overview&&e.getY()>getHeight()-12*getResources().getDisplayMetrics().density;touchWindow=fullTouch?1:SeekDesign.window(windowSeconds,playDuration);touchStart=fullTouch?0:SeekDesign.start(touchBase,touchWindow);relative=!fullTouch&&seekGesture!=1;
-    tracking=true;moved=false;touchX=x;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);if(callback!=null)callback.onStartTrackingTouch(this);if(!relative)fromTouch(absoluteTouch(x,e.getY()));return true;
+    tracking=true;moved=false;lastDetent=(int)(playDuration*(double)startProgress/Math.max(1,getMax())/1000);touchX=x;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);if(callback!=null)callback.onStartTrackingTouch(this);if(!relative)fromTouch(absoluteTouch(x,e.getY()));return true;
    case MotionEvent.ACTION_MOVE:
     if(!tracking)return false;if(Math.abs(x-touchX)>ViewConfiguration.get(getContext()).getScaledTouchSlop())moved=true;
-    if(relative){if(moved)fromTouch(SeekDesign.drag(touchBase,(touchX-x)/span,touchWindow,seekSensitivity));}else fromTouch(absoluteTouch(x,e.getY()));return true;
+    if(relative){if(moved)fromTouch(SeekDesign.drag(touchBase,(touchX-x)/span,touchWindow,seekSensitivity));}else fromTouch(absoluteTouch(x,e.getY()));if(moved)seekDetent();return true;
    case MotionEvent.ACTION_UP:
     if(!tracking)return false;if(relative&&moved)fromTouch(SeekDesign.drag(touchBase,(touchX-x)/span,touchWindow,seekSensitivity));else fromTouch(absoluteTouch(x,e.getY()));
     playPos=(float)(playDuration*(double)getProgress()/getMax());playAt=android.os.SystemClock.uptimeMillis();seekTarget=Math.round(playPos);seekHoldUntil=playAt+650;clock.update(playbackId,seekTarget,playDuration,playing,playSpeed,playAt,true);tracking=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);if(callback!=null)callback.onStopTrackingTouch(this);if(!moved)performClick();return true;
