@@ -40,6 +40,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         var endAlpha=1f
         var oldBackground:Drawable?=null
         var isolated=false
+        var stableChrome=false
         val hiddenChrome=mutableListOf<Pair<View,Int>>()
         var incomingList:View?=null
         var outgoingList:View?=null
@@ -147,10 +148,32 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         s.old.alpha=1f
         s.old.bringToFront()
     }
+    // Only keep the dock stationary when both pages actually have a dock
+    // of identical measured size and position. Never touch shared art or
+    // the dedicated library transition.
+    private fun dock(page:FrameLayout,body:View?):View? {
+        val viewport=body?.parent as? View ?: return null
+        val root=viewport.parent as? LinearLayout ?: return null
+        if(root.parent!==page)return null
+        val index=root.indexOfChild(viewport)
+        if(index<0||index+1>=root.childCount)return null
+        return root.getChildAt(index+1).takeIf{it.visibility==View.VISIBLE&&it.width>0&&it.height>0}
+    }
+    private fun stableChrome(s:Scene):Boolean {
+        if(s.vertical||s.library||s.art!=null||s.mode!=0||!host.designFlag("stableScreenDock",true))return false
+        val oldDock=dock(s.old,s.outgoing)?:return false
+        val newDock=dock(s.current,s.incoming)?:return false
+        if(oldDock.width!=newDock.width||oldDock.height!=newDock.height||oldDock.left!=newDock.left||oldDock.top!=newDock.top)return false
+        s.oldBackground=s.old.background;s.old.background=null
+        s.hiddenChrome.add(oldDock to oldDock.visibility);oldDock.visibility=View.INVISIBLE
+        s.stableChrome=true;s.current.alpha=1f;s.old.alpha=1f
+        return true
+    }
     private fun prepare(s:Scene) {
         s.incoming=content(s.current);s.outgoing=content(s.old)
         val focus=s.art?.takeIf{it.destination==2}?.from
         if(s.library && s.incoming!=null && s.outgoing!=null) isolateLibrary(s)
+        else if(stableChrome(s)) { anchor(s.outgoing,null);anchor(s.incoming,null) }
         else if(!s.vertical){anchor(s.outgoing,if(s.back)null else focus);anchor(s.incoming,if(s.back)focus else null)}
         val art=s.art
         val target=s.target
@@ -168,7 +191,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             }
         }
         s.ready=true
-        if(s.isolated || s.back || s.mode==1)s.old.bringToFront() else s.current.bringToFront()
+        if(s.isolated || s.stableChrome || s.back || s.mode==1)s.old.bringToFront() else s.current.bringToFront()
         metrics.begin()
         apply(s,s.progress)
         if(!s.interactive) settle(s,Release(true,0f)) else s.release?.let{settle(s,it)}
@@ -198,6 +221,16 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         fun move(v:View?,x:Float,y:Float,scale:Float) {
             if(v==null)return
             v.translationX=x;v.translationY=y;v.scaleX=scale;v.scaleY=scale
+        }
+        if(s.stableChrome) {
+            val width=container.width.toFloat()
+            val distance=if(s.interactive) width*.72f else 42f*density
+            val outAlpha=1f-smooth(p/.76f)
+            val inAlpha=smooth((p-.08f)/.92f)
+            move(s.outgoing,if(s.back)sign*distance*p else -distance*.38f*p,0f,1f-.035f*p)
+            move(s.incoming,if(s.back)-sign*distance*.16f*(1f-p) else distance*(1f-p),0f,.97f+.03f*p)
+            s.outgoing?.alpha=outAlpha;s.incoming?.alpha=inAlpha
+            return
         }
         if(s.isolated) {
             // Fade through, never blend two sets of text, artwork or controls.
@@ -249,7 +282,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val end=if(r.commit)1f else 0f
         val update=Consumer<Float>{if(active===s)apply(s,it)}
         val done=Runnable{if(active===s)complete(s,r.commit,true)}
-        if(s.interactive) s.motion=NativeMotion.springFloat(s.progress,end,r.velocity,update,done)
+        if(s.interactive) s.motion=NativeMotion.settleGesture(s.progress,end,r.velocity,update,done)
         else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.vertical)s.duration.coerceIn(220,380) else if(s.library)(s.duration*.78f).toInt().coerceIn(200,280) else (s.duration*.75f).toInt().coerceIn(180,300),update,done)
     }
     private fun complete(s:Scene,commit:Boolean,notify:Boolean) {
@@ -261,7 +294,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         s.morph?.let{container.overlay.remove(it)}
         reset(s.incomingList);reset(s.outgoingList)
         reset(s.incoming);reset(s.outgoing);reset(s.old);reset(s.current)
-        if(s.isolated) {
+        if(s.isolated||s.stableChrome) {
             s.old.background=s.oldBackground
             s.hiddenChrome.forEach{(view,visibility)->view.visibility=visibility}
         }
