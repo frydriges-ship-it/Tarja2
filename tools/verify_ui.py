@@ -63,13 +63,14 @@ def seed_music():
     # only the empty-state screen. The short WAVs are generated for this test.
     fixture = [("AlbumA","TarjaSmokeA.wav"),("AlbumA/Nested","TarjaSmokeNested.wav"),("AlbumB","TarjaSmokeB.wav")]
     with tempfile.TemporaryDirectory() as temp:
-        for folder, name in fixture:
+        for index, (folder, name) in enumerate(fixture):
             local = pathlib.Path(temp)/name
             with wave.open(str(local),"wb") as w:
                 w.setnchannels(1)
                 w.setsampwidth(2)
                 w.setframerate(22050)
-                w.writeframes(b"".join(struct.pack("<h",int(3500*math.sin(2*math.pi*220*i/22050))) for i in range(22050*20)))
+                tone = b"".join(struct.pack("<h",int(3500*math.sin(2*math.pi*(220+110*index)*i/22050))) for i in range(22050))
+                w.writeframes(tone*90)
             remote = "/storage/emulated/0/Music/TarjaSmoke/"+folder
             adb("shell","mkdir","-p",remote)
             adb("push",str(local),remote+"/"+name)
@@ -115,6 +116,27 @@ def swipe_fraction(x1, y1, x2, y2, duration, name):
     time.sleep(1.5)
     alive()
     shot(name+"-end")
+
+def wait_media(name, track, state, timeout=25):
+    deadline=time.monotonic()+timeout
+    while True:
+        raw=adb("shell","dumpsys","media_session")
+        (OUT/(name+"-media-session.txt")).write_text(raw,encoding="utf-8")
+        matches=list(re.finditer(r"(?m)^\s*package="+re.escape(PACKAGE)+r"\s*$",raw))
+        # Android versions differ in the package line formatting; use the session tag as a fallback.
+        if not matches:
+            matches=list(re.finditer(r"(?m)^\s*TARJA MUSE\s+"+re.escape(PACKAGE),raw))
+        for match in matches:
+            section=raw[match.start():match.start()+9000]
+            cut=re.search(r"(?m)^\s*package=(?!"+re.escape(PACKAGE)+r"\s*$)",section[match.end()-match.start():])
+            if cut: section=section[:match.end()-match.start()+cut.start()]
+            status=re.search(r"state=PlaybackState\s*\{state=(\d+),\s*position=(-?\d+)",section)
+            if status and int(status.group(1))==state and track in section:
+                return int(status.group(2))
+        if time.monotonic()>deadline:
+            shot(name+"-failed")
+            raise AssertionError("MediaSession did not reach "+track+" state="+str(state))
+        time.sleep(1)
 
 def alive():
     if not adb("shell", "pidof", PACKAGE).strip():
@@ -238,7 +260,24 @@ try:
         raise AssertionError("Shared folder title transition not exercised")
     if "overBudget=" not in frames:
         raise AssertionError("Native motion timing not recorded")
-    print("Classic signed APK install and navigation smoke checks passed")
+    # Exercise actual local media transport in addition to the navigation-only assertions.
+    adb("shell","input","keyevent","4")
+    home=wait_label("09-playback-home","Треки")
+    tap_label(home,"Треки")
+    songs=wait_label("09-playback-library","TarjaSmokeA")
+    tap_label(songs,"TarjaSmokeA")
+    wait_media("10-play","TarjaSmokeA",3)
+    time.sleep(3)
+    adb("shell","input","keyevent","127")
+    position=wait_media("11-pause","TarjaSmokeA",2)
+    if position<100: raise AssertionError("Playback position did not advance before pause")
+    adb("shell","input","keyevent","126")
+    wait_media("12-resume","TarjaSmokeA",3)
+    adb("shell","input","keyevent","87")
+    wait_media("13-next","TarjaSmokeB",3)
+    shot("13-playing-next")
+    alive()
+    print("Classic signed APK install, navigation and MediaSession playback checks passed")
 
 finally:
     try:
