@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, compose-classic, tarja-muse-native]
+    branches: [main, compose-classic, tarja-muse-native, tarja-muse-0394-tm]
 permissions:
   contents: read
 concurrency:
@@ -160,7 +160,7 @@ jobs:
           if-no-files-found: error
 
   classic-ui-smoke:
-    if: github.ref == 'refs/heads/tarja-muse-native'
+    if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0394-tm'
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 30
