@@ -16,5 +16,6 @@ public final class LibraryGeometry {
  public static LibraryGeometry from(int[] v){return new LibraryGeometry(v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7]);}
  public LibraryGeometry preset(int m){return new LibraryGeometry(m,art,text,gap,columns,ratio,labels,radius);}
  public LibraryGeometry free(){return new LibraryGeometry(grid()?10:9,grid()?art:cover()?artSize(true):0,text,gap,grid()?count():columns,ratio,labels,radius);}
+ public LibraryGeometry zoom(float factor){if(!Float.isFinite(factor)||Math.abs(factor-1f)<.12f)return this;LibraryGeometry f=free();if(f.grid())return f.edit(4,Math.round(f.count()/Math.max(.35f,Math.min(3f,factor))));return new LibraryGeometry(9,f.cover()?clamp(Math.round(f.art*factor),24,180):0,Math.round(f.text*factor),f.gap,f.columns,f.ratio,f.labels,f.radius);}
  public LibraryGeometry edit(int key,int value){int[] v=free().values();v[key]=value;return from(v);}
 }

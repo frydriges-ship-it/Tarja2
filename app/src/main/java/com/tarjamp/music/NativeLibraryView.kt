@@ -3,6 +3,7 @@ import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -55,6 +56,47 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             }
         })
         addView(list,LayoutParams(-1,-1))
+    }
+    private var zooming=false
+    private var zoomStart=0f
+    private var zoomFactor=1f
+    private var zoomDraft=geometry
+    private val zoomLabel=host.text("",14,host.fg).apply {
+        gravity=Gravity.CENTER
+        setPadding(host.dp(14f),host.dp(8f),host.dp(14f),host.dp(8f))
+        background=host.shape(host.panel,12)
+        visibility=View.GONE
+    }
+    private fun span(e:MotionEvent)=if(e.pointerCount<2)0f else kotlin.math.hypot((e.getX(1)-e.getX(0)).toDouble(),(e.getY(1)-e.getY(0)).toDouble()).toFloat()
+    override fun dispatchTouchEvent(e:MotionEvent):Boolean{
+        val action=e.actionMasked
+        if(!zooming&&action==MotionEvent.ACTION_POINTER_DOWN&&e.pointerCount==2&&active()&&!host.screenAnimating&&!host.selectingTracks){
+            zoomStart=span(e)
+            if(zoomStart>host.dp(12f)){
+                val cancel=MotionEvent.obtain(e);cancel.action=MotionEvent.ACTION_CANCEL;super.dispatchTouchEvent(cancel);cancel.recycle()
+                list.stopScroll();zooming=true;zoomFactor=1f;zoomDraft=geometry
+                if(zoomLabel.parent==null)addView(zoomLabel,LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=host.dp(12f)})
+                zoomLabel.text=LibraryGeometry.NAMES[geometry.mode];zoomLabel.visibility=View.VISIBLE
+                parent?.requestDisallowInterceptTouchEvent(true)
+                return true
+            }
+        }
+        if(zooming){
+            if(action==MotionEvent.ACTION_MOVE&&e.pointerCount>=2){
+                zoomFactor=(span(e)/zoomStart).coerceIn(.35f,3f)
+                zoomDraft=geometry.zoom(zoomFactor)
+                zoomLabel.text=if(zoomDraft.grid())"${zoomDraft.count()} столбцов" else "${zoomDraft.artSize(true)} dp · ${zoomDraft.text}%"
+            }
+            if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+                zooming=false;zoomLabel.visibility=View.GONE;parent?.requestDisallowInterceptTouchEvent(false)
+                if(action==MotionEvent.ACTION_UP&&zoomDraft!==geometry&&active()&&!host.screenAnimating){
+                    val chosen=zoomDraft
+                    post{if(active()&&!host.destroyed&&!host.screenAnimating){LibraryAppearance.save(host,chosen,false);host.build()}}
+                }
+            }
+            return true
+        }
+        return super.dispatchTouchEvent(e)
     }
     private fun active()=host.libraryList===this
     private fun id(e:MainActivity.LibraryEntry)=if(e.kind=="track")"track:"+e.track.id else e.kind+":"+e.path
@@ -112,8 +154,8 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         var task:Future<*>?=null
         init{
             box.orientation=if(grid)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL;box.gravity=Gravity.CENTER_VERTICAL
-            val gap=host.dp((if(geometry.custom())geometry.gap else host.skin.rowGap).toFloat());box.setPadding(host.dp(2f),gap,host.dp(2f),gap)
-            val lp=RecyclerView.LayoutParams(-1,-2);if(grid){lp.leftMargin=host.dp((if(geometry.custom())geometry.gap else host.skin.gridGap)/2f);lp.rightMargin=lp.leftMargin};box.layoutParams=lp
+            val gap=host.dp((if(geometry.custom())geometry.gap else host.skin.rowGap).toFloat());box.setPadding(host.dp(2f),gap,host.dp(2f),gap);if(!grid&&geometry.custom())box.minimumHeight=host.dp(44f)
+            val lp=RecyclerView.LayoutParams(-1,-2);if(grid){val gapLimit=((host.resources.configuration.screenWidthDp-host.skin.listInset*2)/geometry.count()/3).coerceAtLeast(0);lp.leftMargin=host.dp((if(geometry.custom())geometry.gap.coerceAtMost(gapLimit) else host.skin.gridGap)/2f);lp.rightMargin=lp.leftMargin};box.layoutParams=lp
             val round=GradientDrawable();round.setColor(host.panel);round.cornerRadius=host.dp((if(geometry.custom())geometry.radius else host.listRadius).toFloat()).toFloat()
             art.background=round;art.clipToOutline=true;art.scaleType=ImageView.ScaleType.CENTER_CROP
             if(grid){box.addView(art,LinearLayout.LayoutParams(-1,-2))}
@@ -141,7 +183,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         }
         fun bind(e:MainActivity.LibraryEntry,index:Int){
             task?.cancel(true);entry=e;val track=e.kind=="track";val artist=e.kind=="group"&&filter=="Артисты"
-            name.text=e.name;val textFactor=if(geometry.custom())geometry.text/100f else 1f;val limit=if(grid&&geometry.count()>=5)12f else 100f;name.setTextSize(((if(track||grid)host.listText else host.listText+2)*host.uiDensity/100f*textFactor).coerceAtMost(limit));sub.setTextSize((host.skin.listSub*host.uiDensity/100f*textFactor).coerceAtMost(limit));meta.setTextSize((host.skin.listMeta*host.uiDensity/100f*textFactor).coerceAtMost(limit));
+            box.contentDescription=e.name;name.text=e.name;val textFactor=if(geometry.custom())geometry.text/100f else 1f;val limit=if(grid&&geometry.count()>=5)12f else 100f;name.setTextSize(((if(track||grid)host.listText else host.listText+2)*host.uiDensity/100f*textFactor).coerceAtMost(limit));sub.setTextSize((host.skin.listSub*host.uiDensity/100f*textFactor).coerceAtMost(limit));meta.setTextSize((host.skin.listMeta*host.uiDensity/100f*textFactor).coerceAtMost(limit));
             sub.text=if(track)if(grid)e.track.artist else e.track.artist+" · "+e.track.album else if(grid)e.count.toString()+" треков · "+host.durationTotal(e.duration) else when(e.kind){"folder"->folder;"playlist"->"Плейлист";else->"Музыка"}
             meta.text=if(track)host.format(e.track.duration)else (if(e.track!=null&&e.track.year>0&&(e.kind=="artistAlbum"||filter=="Альбомы"))e.track.year.toString()+" · " else "")+e.count+" треков · "+host.durationTotal(e.duration)
             labels.visibility=if(grid&&geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;sub.visibility=if(geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;meta.visibility=if((!geometry.custom()&&!grid&&host.skin.listMetadata)||(geometry.custom()&&geometry.labels==2))View.VISIBLE else View.GONE;more.visibility=if(!grid&&host.skin.listMenu)View.VISIBLE else View.GONE

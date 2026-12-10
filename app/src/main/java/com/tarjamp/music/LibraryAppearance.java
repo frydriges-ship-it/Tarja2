@@ -6,6 +6,7 @@ final class LibraryAppearance {
   SharedPreferences p=h.libraryPrefs();String scope=h.librarySettingScope(),category=h.filter;
   int[] v={p.getBoolean("grid",false)?2:1,h.skin.rowArt,100,h.skin.rowGap,3,0,h.skin.listMetadata?2:1,h.listRadius};
   for(int i=0;i<v.length;i++){String key=LibraryGeometry.KEYS[i]+":";v[i]=p.getInt(key+scope,p.getInt(key+category,v[i]));}
+  if(v[0]<9){v[1]=h.skin.rowArt;v[2]=100;v[3]=h.skin.rowGap;v[6]=h.skin.listMetadata?2:1;v[7]=h.listRadius;}
   return LibraryGeometry.from(v);
  }
  static void save(MainActivity h,LibraryGeometry spec,boolean category){
