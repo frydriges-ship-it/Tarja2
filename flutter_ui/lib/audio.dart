@@ -37,12 +37,13 @@ class Audio extends ChangeNotifier {
   }
   Future<void> play(List<Track> queue,int index)=>command('play',{'ids':queue.map((t)=>t.id).toList(),'index':index});
   final _art=<String,Future<Uint8List?>>{};
-  Future<Uint8List?> art(String id){
+  Future<Uint8List?> art(String id,{int pixels=768}){
     if(id.isEmpty)return Future.value(null);
-    final old=_art.remove(id);
-    final next=old??channel.invokeMethod<Uint8List>('art',{'id':id}).catchError((Object e)=>null);
-    _art[id]=next;
-    if(_art.length>48)_art.remove(_art.keys.first);
+    final key='$id:$pixels';
+    final old=_art.remove(key);
+    final next=old??channel.invokeMethod<Uint8List>('art',{'id':id,'pixels':pixels}).catchError((Object e)=>null);
+    _art[key]=next;
+    if(_art.length>80)_art.remove(_art.keys.first);
     return next;
   }
   @override void dispose(){_disposed=true;_timer?.cancel();playback.dispose();position.dispose();activeTrack.dispose();favorites.dispose();super.dispose();}

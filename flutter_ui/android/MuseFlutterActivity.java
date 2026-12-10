@@ -19,6 +19,7 @@ public final class MuseFlutterActivity extends FlutterActivity {
     private boolean bound;
     private MethodChannel.Result pendingPermission;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService artWorker=Executors.newFixedThreadPool(2);
     private final Map<String,Track> catalog=new ConcurrentHashMap<>();
     private final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName n,IBinder b){service=((PlayerService.LocalBinder)b).service();}
@@ -46,7 +47,8 @@ public final class MuseFlutterActivity extends FlutterActivity {
                 if(t==null&&service!=null&&service.current()!=null&&Long.toString(service.current().id).equals(id))t=service.current();
                 final Track artTrack=t;
                 if(t==null){result.success(null);break;}
-                worker.execute(()->{byte[] bytes=art(artTrack);runOnUiThread(()->result.success(bytes));});break;
+                Integer requested=call.argument("pixels");final int pixels=Math.max(96,Math.min(1536,requested==null?768:requested));
+                artWorker.execute(()->{byte[] bytes=art(artTrack,pixels);runOnUiThread(()->result.success(bytes));});break;
             }
             case "state": {
                 Map<String,Object> state=new HashMap<>();
@@ -147,7 +149,7 @@ public final class MuseFlutterActivity extends FlutterActivity {
         }catch(Exception e){result.error("AUDIO",e.toString(),null);}
     });}
     private static Map<String,Object> row(Track t){Map<String,Object> m=new HashMap<>();m.put("id",Long.toString(t.id));m.put("title",t.title);m.put("artist",t.artist);m.put("album",t.album);m.put("folder",t.folder);m.put("duration",t.duration);m.put("addedAt",t.addedAt);return m;}
-    private byte[] art(Track t){MediaMetadataRetriever r=new MediaMetadataRetriever();try{r.setDataSource(getApplicationContext(),t.uri);byte[] data=r.getEmbeddedPicture();if(data==null)return null;BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(data,0,data.length,o);o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>1024)o.inSampleSize*=2;o.inJustDecodeBounds=false;Bitmap b=BitmapFactory.decodeByteArray(data,0,data.length,o);if(b==null)return null;ByteArrayOutputStream out=new ByteArrayOutputStream();b.compress(Bitmap.CompressFormat.JPEG,88,out);b.recycle();return out.toByteArray();}catch(Exception e){return null;}finally{try{r.release();}catch(Exception ignored){}}}
+    private byte[] art(Track t,int pixels){MediaMetadataRetriever r=new MediaMetadataRetriever();try{r.setDataSource(getApplicationContext(),t.uri);byte[] data=r.getEmbeddedPicture();if(data==null)return null;BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(data,0,data.length,o);o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>pixels*2)o.inSampleSize*=2;o.inJustDecodeBounds=false;Bitmap b=BitmapFactory.decodeByteArray(data,0,data.length,o);if(b==null)return null;ByteArrayOutputStream out=new ByteArrayOutputStream();if(Math.max(b.getWidth(),b.getHeight())>pixels){float scale=(float)pixels/Math.max(b.getWidth(),b.getHeight());Bitmap scaled=Bitmap.createScaledBitmap(b,Math.max(1,Math.round(b.getWidth()*scale)),Math.max(1,Math.round(b.getHeight()*scale)),true);if(scaled!=b){b.recycle();b=scaled;}}b.compress(Bitmap.CompressFormat.JPEG,92,out);b.recycle();return out.toByteArray();}catch(Exception e){return null;}finally{try{r.release();}catch(Exception ignored){}}}
     @Override public void onRequestPermissionsResult(int code,@NonNull String[] permissions,@NonNull int[] grants){super.onRequestPermissionsResult(code,permissions,grants);if(code==42&&pendingPermission!=null){pendingPermission.success(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED);pendingPermission=null;}}
-    @Override public void onDestroy(){if(bound)unbindService(connection);worker.shutdownNow();super.onDestroy();}
+    @Override public void onDestroy(){if(bound)unbindService(connection);worker.shutdownNow();artWorker.shutdownNow();super.onDestroy();}
 }

@@ -23,3 +23,9 @@ class MusePlayerRoute extends PageRouteBuilder<void> {
     c.animateWith(SpringSimulation(const SpringDescription(mass:1,stiffness:300,damping:34),c.value,1,-velocity/height));
   }
 }
+
+class MuseDetailRoute extends PageRouteBuilder<void>{
+ MuseDetailRoute({required WidgetBuilder builder,required Duration duration}):super(
+ pageBuilder:(c,a,b)=>builder(c),transitionDuration:duration,reverseTransitionDuration:duration,
+ transitionsBuilder:(c,a,b,child)=>SlideTransition(position:Tween<Offset>(begin:const Offset(1,0),end:Offset.zero).animate(CurvedAnimation(parent:a,curve:Curves.easeOutCubic,reverseCurve:Curves.easeInCubic)),child:child));
+}
