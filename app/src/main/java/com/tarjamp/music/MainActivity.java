@@ -276,7 +276,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean hit(View view,float x,float y){if(view==null||!view.isShown())return false;android.graphics.Rect r=new android.graphics.Rect();if(!view.getGlobalVisibleRect(r))return false;return r.contains((int)x,(int)y);}
     boolean blockedGesture(View v,float x,float y){if(!hit(v,x,y))return false;if(v instanceof PlayerPreviewFrame||v instanceof CoverCarousel||v instanceof SeekBar||v instanceof EditText||v instanceof HorizontalScrollView||v instanceof Switch)return true;if(v instanceof ViewGroup){ViewGroup group=(ViewGroup)v;for(int n=group.getChildCount()-1;n>=0;n--)if(blockedGesture(group.getChildAt(n),x,y))return true;}return false;}
     boolean gestureBuilding,gestureMini,gestureCover;int gestureKind;float gestureSign;NavOrigin gestureOrigin;
-    final /** Bound view references for the old, still attached native page. Only the
+    /** Bound view references for the old, still attached native page. Only the
      * known player/library/home routes are retained; other pages use the safe rebuild path. */
     final class RetainedPage {
         final FrameLayout savedStage=stage; final LinearLayout savedRoot=root,savedMini=mini,savedNav=navigation;
