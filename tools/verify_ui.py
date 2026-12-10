@@ -193,11 +193,16 @@ try:
     adb("shell", "input", "keyevent", "4")
     time.sleep(1.3)
     alive()
+    player_after_eq = dump("06a-player-return")
+    if not has_label(player_after_eq, "Сейчас играет"):
+        raise AssertionError("Back from EQ did not return to the player")
     adb("shell", "input", "keyevent", "4")
     time.sleep(1.3)
     alive()
     shot("07-return")
     returned = dump("07-return")
+    if has_label(returned, "Эквалайзер") or has_label(returned, "Сейчас играет"):
+        raise AssertionError("Back from player returned to EQ or stayed in player")
     tap_label(returned, "Настройки")
     alive()
     shot("08-settings-menu")

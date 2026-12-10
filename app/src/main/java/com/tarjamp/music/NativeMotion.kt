@@ -26,6 +26,8 @@ object NativeMotion {
         })
         val h=Handle(a);a.start();return h
     }
+    @JvmStatic fun linearFloat(from:Float,to:Float,duration:Int,update:Consumer<Float>,done:Runnable?):Handle =
+        run(duration,{p->from+(to-from)*p},update,done)
     @JvmStatic fun tweenFloat(from:Float,to:Float,duration:Int,update:Consumer<Float>,done:Runnable?):Handle =
         run(duration,{p->from+(to-from)*easing.getInterpolation(p)},update,done)
     @JvmStatic fun springFloat(from:Float,to:Float,velocity:Float,update:Consumer<Float>,done:Runnable?):Handle{
