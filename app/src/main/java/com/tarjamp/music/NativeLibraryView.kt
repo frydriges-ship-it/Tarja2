@@ -58,7 +58,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     }
     private fun active()=host.libraryList===this
     private fun id(e:MainActivity.LibraryEntry)=if(e.kind=="track")"track:"+e.track.id else e.kind+":"+e.path
-    fun replace(items:List<MainActivity.LibraryEntry>){entries=items.toList();rows.notifyDataSetChanged();pending?.let{scrollToEntry(it[0],it[1])}}
+    fun replace(items:List<MainActivity.LibraryEntry>){val same=entries.size==items.size&&entries.indices.all{i->val a=entries[i];val b=items[i];id(a)==id(b)&&a.name==b.name&&a.track===b.track&&a.count==b.count&&a.duration==b.duration};if(!same){entries=items.toList();rows.notifyDataSetChanged()}else refreshRows();pending?.let{scrollToEntry(it[0],it[1])}}
     fun refreshRows(){for(i in 0 until list.childCount){val h=list.getChildViewHolder(list.getChildAt(i)) as? Row?:continue;h.entry?.let{h.highlight(it)}}}
     fun firstIndex()=layout.findFirstVisibleItemPosition().coerceAtLeast(0)
     fun firstOffset()=layout.findViewByPosition(firstIndex())?.top?:0
@@ -152,7 +152,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             art.scaleType=ImageView.ScaleType.CENTER_CROP
             val hit=if(art.visibility==View.GONE)null else host.customCache.get(key)?:e.track?.let{host.thumbCache.get(it.id)}
             if(hit!=null)art.setImageBitmap(hit)else{art.setImageDrawable(PlayerIcon(if(artist)"artist" else if(e.kind=="folder")"folder" else if(e.kind=="playlist")"queue" else if(e.kind=="group"||e.kind=="artistAlbum")"album" else "music",host.muted,host.dp(28f)));art.scaleType=ImageView.ScaleType.CENTER_INSIDE}
-            if(art.visibility!=View.GONE&&(hit==null||host.customCache.get(key)==null&&host.coverFile(key).exists()))task=host.thumbs.submit{
+            if(art.visibility!=View.GONE&&host.customCache.get(key)==null)task=host.thumbs.submit{
                 val bitmap=host.nativeLibraryArtwork(key,e.track,artist)
                 if(!Thread.currentThread().isInterrupted&&bitmap!=null)host.runOnUiThread{if(entry===e&&!host.destroyed){art.scaleType=ImageView.ScaleType.CENTER_CROP;art.setImageBitmap(bitmap)}}
             }

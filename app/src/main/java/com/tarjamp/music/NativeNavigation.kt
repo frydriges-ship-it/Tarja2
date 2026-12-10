@@ -224,9 +224,9 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         }
         if(s.stableChrome) {
             val width=container.width.toFloat()
-            val distance=if(s.interactive) width*.72f else 42f*density
-            val outAlpha=1f-smooth(p/.76f)
-            val inAlpha=smooth((p-.08f)/.92f)
+            val distance=if(s.interactive) width*.72f else 26f*density
+            val outAlpha=1f-smooth(p/.55f)
+            val inAlpha=smooth((p-.20f)/.80f)
             move(s.outgoing,if(s.back)sign*distance*p else -distance*.38f*p,0f,1f-.035f*p)
             move(s.incoming,if(s.back)-sign*distance*.16f*(1f-p) else distance*(1f-p),0f,.97f+.03f*p)
             s.outgoing?.alpha=outAlpha;s.incoming?.alpha=inAlpha
@@ -264,11 +264,11 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
                 }
             } else if(s.back) {
                 val x=if(s.interactive)container.width*.42f*p else 22f*density*p
-                move(s.outgoing,sign*x,0f,1f-.13f*p)
-                move(s.incoming,-sign*12f*density*(1f-p),0f,1f+.24f*(1f-p))
+                move(s.outgoing,sign*x,0f,1f-.045f*p)
+                move(s.incoming,-sign*12f*density*(1f-p),0f,1f+.045f*(1f-p))
             } else {
-                move(s.outgoing,-12f*density*p,0f,1f+.24f*p)
-                move(s.incoming,24f*density*(1f-p),0f,.87f+.13f*p)
+                move(s.outgoing,-10f*density*p,0f,1f+.035f*p)
+                move(s.incoming,22f*density*(1f-p),0f,.965f+.035f*p)
             }
         }
         val alpha=if(s.vertical || s.mode==1)p else smooth((p-.12f)/.72f)

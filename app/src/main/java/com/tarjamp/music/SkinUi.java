@@ -24,7 +24,8 @@ final class SkinUi{
    return new GradientDrawable(orientation,new int[]{mix(bg,color,intensity),bg});
  }
  Drawable sheet(){GradientDrawable d=surfaceStyle==0?new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{mix(panel,fg,.025f),panel,mix(panel,bg,.22f)}):rounded(panel,surfaceRadius);d.setCornerRadius(dp(surfaceRadius));d.setStroke(dp(1),mix(panel,muted,surfaceStyle==2?.40f:.14f));return d;}
- Drawable button(boolean action){int style=action?actionStyle:1;GradientDrawable d=rounded(style==1?panel:Color.TRANSPARENT,action?24:16);if(style==0)d.setStroke(dp(1),mix(bg,muted,.19f));return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x24000000),d,rounded(Color.WHITE,action?24:16));}
+ Drawable collectionTile(){return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x20000000),rounded(mix(bg,panel,.55f),14),rounded(Color.WHITE,14));}
+ Drawable button(boolean action){int style=action?actionStyle:1;GradientDrawable d=rounded(style==1?panel:style==0?mix(bg,panel,.48f):Color.TRANSPARENT,action?12:12);if(style==0)d.setStroke(dp(1),mix(panel,muted,.17f));return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x24000000),d,rounded(Color.WHITE,12));}
  Drawable row(boolean selected,boolean playing){
    if(selected)return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x20000000),rounded(mix(bg,accent,.18f),10),rounded(Color.WHITE,10));
    if(!playing)return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x20000000),rounded(Color.TRANSPARENT,10),rounded(Color.WHITE,10));
