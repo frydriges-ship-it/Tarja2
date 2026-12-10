@@ -55,6 +55,11 @@ jobs:
           java -cp /tmp/tarja-seek-tests com.tarjamp.music.LibraryGeometryTest
           javac -encoding UTF-8 -d /tmp/tarja-seek-tests app/src/main/java/com/tarjamp/music/MuseMotionCurve.java tools/MuseMotionCurveTest.java
           java -cp /tmp/tarja-seek-tests com.tarjamp.music.MuseMotionCurveTest
+      - name: Test queue index remapping
+        run: |
+          mkdir -p /tmp/tarja-queue-tests
+          javac -encoding UTF-8 -d /tmp/tarja-queue-tests app/src/main/java/com/tarjamp/music/QueueIndex.java tools/QueueIndexTest.java
+          java -cp /tmp/tarja-queue-tests com.tarjamp.music.QueueIndexTest
       - name: Test local search matching
         run: |
           mkdir -p /tmp/tarja-search-tests
