@@ -1,0 +1,2 @@
+# Visualizer development
+Two additional actual-signal visualizations (stereo L/R vectorscope and spectrum ribbons). Precomputed FFT bin ranges, 24/30/45/60 FPS, profile storage for mode/rate/gain/color/static preset parameters, updated current-track label, tap to hide/show chrome. Existing BASS signal interface and partial .milk import unchanged. No full MilkDrop interpreter or measured device performance claim.

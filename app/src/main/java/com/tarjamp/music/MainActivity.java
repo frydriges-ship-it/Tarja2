@@ -184,7 +184,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             selectionBar=null;selectionCount=null;libraryList=null;libraryAdapter=null;libraryInfo=null;libraryViewport=null;libraryRows=null;artistBioBlock=null;artistStats=null;homeScanInfo=null;homeTrackCount=null;selectingTracks=false;selectedTracks.clear();
             renderedScreen=nextScreen;renderedFolder=folderPath;transitionDirection=0;applyContentInsets();applyLibraryStatusBar();
             if(direction>0&&selectedRow!=null){if(libraryReturnRows.size()>=64)libraryReturnRows.remove(libraryReturnRows.keySet().iterator().next());libraryReturnRows.put(nextScreen,selectedRow);}
-            if(animate&&direction>0&&selectedCover!=null&&selectedCover.destination==2&&selectedCover.bitmap!=null){
+            if(animate&&!artistProfileRoute()&&direction>0&&selectedCover!=null&&selectedCover.destination==2&&selectedCover.bitmap!=null){
                 localCoverSeed=selectedCover;localCoverRoute=nextScreen;
                 if(coverReturnBounds.size()>=48)coverReturnBounds.remove(coverReturnBounds.keySet().iterator().next());
                 coverReturnBounds.put(nextScreen,new RectF(selectedCover.from));
