@@ -217,6 +217,12 @@ class LibrarySurfaceTransition(
                 motionLogged=true
                 android.util.Log.i("TarjaMotion","libraryZoom active=true reverse="+(direction<0)+" parentScale="+parent.scaleX+" childScale="+childScale)
             }
+        }else if(mode==3){
+            val side=if(interactive)horizontalSign else if(direction<0)1f else -1f
+            val distance=if(interactive)viewport.width.toFloat() else viewport.width*.055f
+            incoming.alpha=1f;outgoing.alpha=1f-smooth(p)
+            outgoing.translationX=side*distance*p
+            incoming.translationX=-side*distance*.16f*(1f-p)
         }else{
             outgoing.alpha=1f-smooth(p/.46f)
             incoming.alpha=smooth((p-.44f)/.56f)
