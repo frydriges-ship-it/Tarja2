@@ -55,6 +55,11 @@ jobs:
           java -cp /tmp/tarja-seek-tests com.tarjamp.music.LibraryGeometryTest
           javac -encoding UTF-8 -d /tmp/tarja-seek-tests app/src/main/java/com/tarjamp/music/MuseMotionCurve.java tools/MuseMotionCurveTest.java
           java -cp /tmp/tarja-seek-tests com.tarjamp.music.MuseMotionCurveTest
+      - name: Test local search matching
+        run: |
+          mkdir -p /tmp/tarja-search-tests
+          javac -encoding UTF-8 -d /tmp/tarja-search-tests app/src/main/java/com/tarjamp/music/SearchMatch.java tools/SearchMatchTest.java
+          java -cp /tmp/tarja-search-tests com.tarjamp.music.SearchMatchTest
       - name: Fetch official BASS Android SDK
         run: python3 tools/fetch_bass.py
       - name: Restore persistent signing key
