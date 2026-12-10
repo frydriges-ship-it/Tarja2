@@ -116,7 +116,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     }
     private fun active()=host.libraryList===this
     private fun id(e:MainActivity.LibraryEntry)=if(e.kind=="track")"track:"+e.track.id else e.kind+":"+e.path
-    fun replace(items:List<MainActivity.LibraryEntry>){val same=entries.size==items.size&&entries.indices.all{i->val a=entries[i];val b=items[i];id(a)==id(b)&&a.name==b.name&&a.track===b.track&&a.count==b.count&&a.duration==b.duration};if(!same){entries=items.toList();rows.notifyDataSetChanged()}else refreshRows();pending?.let{scrollToEntry(it[0],it[1])}}
+    fun replace(items:List<MainActivity.LibraryEntry>){val same=entries.size==items.size&&entries.indices.all{i->val a=entries[i];val b=items[i];id(a)==id(b)&&a.name==b.name&&a.track===b.track&&a.count==b.count&&a.duration==b.duration};if(!same){val previous=entries;val updated=items.toList();val diff=androidx.recyclerview.widget.DiffUtil.calculateDiff(object:androidx.recyclerview.widget.DiffUtil.Callback(){override fun getOldListSize()=previous.size;override fun getNewListSize()=updated.size;override fun areItemsTheSame(a:Int,b:Int)=id(previous[a])==id(updated[b]);override fun areContentsTheSame(a:Int,b:Int):Boolean{val x=previous[a];val y=updated[b];return x.name==y.name&&x.track===y.track&&x.count==y.count&&x.duration==y.duration}},false);entries=updated;diff.dispatchUpdatesTo(rows)}else refreshRows();pending?.let{scrollToEntry(it[0],it[1])}}
     fun refreshRows(){for(i in 0 until list.childCount){val h=list.getChildViewHolder(list.getChildAt(i)) as? Row?:continue;h.entry?.let{h.highlight(it)}}}
     fun firstIndex()=layout.findFirstVisibleItemPosition().coerceAtLeast(0)
     fun firstOffset()=layout.findViewByPosition(firstIndex())?.top?:0
@@ -191,7 +191,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         }
         fun highlight(e:MainActivity.LibraryEntry){
             val track=e.kind=="track";val current=track&&host.isPlayingTrack(e.track);val selected=track&&host.selectingTracks&&host.selectedTracks.contains(e.track.id)
-            box.background=host.skin.row(selected,current);name.setTextColor(if(current)host.accent else host.fg)
+            box.background=if(selected||current)host.skin.row(selected,current) else host.skin.libraryCard(grid);name.setTextColor(if(current)host.accent else host.fg)
             name.alpha=if(hiddenTitle==id(e))0f else 1f
             art.visibility=if(!geometry.cover())View.GONE else if(hiddenCover==id(e))View.INVISIBLE else View.VISIBLE
             art.alpha=1f
@@ -213,7 +213,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             art.scaleType=ImageView.ScaleType.CENTER_CROP
             val hit=if(art.visibility==View.GONE)null else host.customCache.get(key)?:e.track?.let{host.thumbCache.get(it.id)}
             if(hit!=null)art.setImageBitmap(hit)else{art.setImageDrawable(PlayerIcon(if(artist)"artist" else if(e.kind=="folder")"folder" else if(e.kind=="playlist")"queue" else if(e.kind=="group"||e.kind=="artistAlbum")"album" else "music",host.muted,host.dp(28f)));art.scaleType=ImageView.ScaleType.CENTER_INSIDE}
-            if(art.visibility!=View.GONE&&host.customCache.get(key)==null)task=host.thumbs.submit{
+            if(art.visibility!=View.GONE&&hit==null)task=host.thumbs.submit{
                 val bitmap=host.nativeLibraryArtwork(key,e.track,artist)
                 if(!Thread.currentThread().isInterrupted&&bitmap!=null)host.runOnUiThread{if(entry===e&&!host.destroyed){host.afterScene(art){if(entry===e&&art.isAttachedToWindow){art.scaleType=ImageView.ScaleType.CENTER_CROP;art.setImageBitmap(bitmap)}}}}
             }

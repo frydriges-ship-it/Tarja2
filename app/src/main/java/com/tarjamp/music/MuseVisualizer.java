@@ -12,19 +12,19 @@ import java.util.Arrays;
 /** Actual post-mixer signal visualization. Drawing is demand-driven and stops when the dialog is hidden. */
 final class MuseVisualizer extends View {
     private static final int COUNT=64, FFT=1024, SIZE=FFT*4;
-    private static final String[] MODES={"Спектр","Зеркальный спектр","Кольцо","Осциллограф","Частотный ландшафт"};
+    private static final String[] MODES={"Спектр","Зеркальный спектр","Кольцо","Осциллограф","Частотный ландшафт","Жидкий свет","Тоннель"};
     final MainActivity host;
     final SharedPreferences preferences;
     final ByteBuffer buffer=ByteBuffer.allocateDirect(SIZE).order(ByteOrder.nativeOrder());
     final float[] levels=new float[COUNT],peaks=new float[COUNT],history=new float[COUNT*48];
     final float[] xs=new float[COUNT],ys=new float[COUNT];
     final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Path path=new Path();
+    final Path path=new Path();final MuseShader shader=new MuseShader();MusePreset preset=MusePreset.defaults();long startedAt=android.os.SystemClock.uptimeMillis();
     int mode, fps, sensitivity, colorMode, historyRow=0;
     boolean available=false, running=false;
     MuseVisualizer(MainActivity a){
         super(a);host=a;preferences=a.getSharedPreferences("visualizer",0);
-        mode=clamp(preferences.getInt("mode",0),0,MODES.length-1);
+        mode=clamp(preferences.getInt("mode",0),0,MODES.length-1);preset=MusePreset.parse(preferences.getString("milkStatic",""));
         fps=preferences.getInt("fps",30)==60?60:30;sensitivity=clamp(preferences.getInt("gain",100),30,200);
         colorMode=clamp(preferences.getInt("color",0),0,2);
         setContentDescription("Визуализация аудиосигнала BASS");
@@ -82,7 +82,7 @@ final class MuseVisualizer extends View {
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);float w=getWidth(),h=getHeight();c.drawColor(0xff080a10);read();paint.setStyle(Paint.Style.FILL);paint.setStrokeWidth(1);
         paint.setColor(0xff202532);for(int i=1;i<5;i++)c.drawLine(w*.055f,h*i/5,w*.945f,h*i/5,paint);
-        switch(mode){case 1:bars(c,w,h,true);break;case 2:ring(c,w,h);break;case 3:scope(c,w,h);break;case 4:landscape(c,w,h);break;default:bars(c,w,h,false);}
+        switch(mode){case 5:case 6:shader.draw(c,w,h,(android.os.SystemClock.uptimeMillis()-startedAt)/1000f,levels[5],levels[22],levels[45],preset,mode==6);break;case 1:bars(c,w,h,true);break;case 2:ring(c,w,h);break;case 3:scope(c,w,h);break;case 4:landscape(c,w,h);break;default:bars(c,w,h,false);}
         if(!available){paint.setColor(0xffbec6d5);paint.setTextSize(13*getResources().getDisplayMetrics().scaledDensity);paint.setTextAlign(Paint.Align.CENTER);c.drawText("Запусти воспроизведение через BASS",w/2,h*.95f,paint);paint.setTextAlign(Paint.Align.LEFT);}
         if(running&&isShown()&&getWindowVisibility()==VISIBLE)postInvalidateDelayed(1000/fps);
     }
@@ -97,7 +97,7 @@ final class MuseVisualizer extends View {
         LinearLayout bar=new LinearLayout(a);Button colors=new Button(a);colors.setText("Палитра");colors.setOnClickListener(v->{view.colorMode=(view.colorMode+1)%3;view.preferences.edit().putInt("color",view.colorMode).apply();view.invalidate();});bar.addView(colors,new LinearLayout.LayoutParams(0,a.dp(48),1));
         Button frames=new Button(a);frames.setText(view.fps+" FPS");frames.setOnClickListener(v->{view.fps=view.fps==30?60:30;view.preferences.edit().putInt("fps",view.fps).apply();frames.setText(view.fps+" FPS");view.invalidate();});bar.addView(frames,new LinearLayout.LayoutParams(0,a.dp(48),1));
         Button play=new Button(a);play.setText("Play / Pause");play.setOnClickListener(v->{if(a.service!=null)a.service.toggle();});bar.addView(play,new LinearLayout.LayoutParams(0,a.dp(48),1));root.addView(bar);
-        TextView gain=new TextView(a);gain.setTextColor(Color.WHITE);gain.setText("Чувствительность: "+view.sensitivity+"%");gain.setPadding(a.dp(12),0,0,0);root.addView(gain);SeekBar slider=new SeekBar(a);slider.setMax(170);slider.setProgress(view.sensitivity-30);slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){view.preferences.edit().putInt("gain",view.sensitivity).apply();}public void onProgressChanged(SeekBar s,int n,boolean user){view.sensitivity=n+30;gain.setText("Чувствительность: "+view.sensitivity+"%");}});root.addView(slider);
+        Button importPreset=new Button(a);importPreset.setText("Импорт цветов и геометрии .milk");importPreset.setOnClickListener(x->{a.pendingMilkView=view;android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);intent.setType("*/*");intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);try{a.startActivityForResult(intent,74);}catch(Exception e){a.pendingMilkView=null;Toast.makeText(a,"Файловый менеджер недоступен",0).show();}});root.addView(importPreset);TextView gain=new TextView(a);gain.setTextColor(Color.WHITE);gain.setText("Чувствительность: "+view.sensitivity+"%");gain.setPadding(a.dp(12),0,0,0);root.addView(gain);SeekBar slider=new MuseSettingSlider(a,a.accent,0xff353640,Color.WHITE);slider.setMax(170);slider.setProgress(view.sensitivity-30);slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){view.preferences.edit().putInt("gain",view.sensitivity).apply();}public void onProgressChanged(SeekBar s,int n,boolean user){view.sensitivity=n+30;gain.setText("Чувствительность: "+view.sensitivity+"%");}});root.addView(slider);
         d.setContentView(root);d.setOnDismissListener(x->view.stop());d.show();if(d.getWindow()!=null){d.getWindow().setLayout(-1,-1);d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}view.start();
     }
 }

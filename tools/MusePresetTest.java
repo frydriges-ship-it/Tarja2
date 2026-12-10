@@ -1,0 +1,2 @@
+package com.tarjamp.music;
+public final class MusePresetTest{public static void main(String[] args){MusePreset p=MusePreset.parse("[preset00]\nzoom=1.5\nrot=-.25\nwave_r=2\nwave_b=.4\nper_frame_1=zoom=zoom+1;");if(p.zoom!=1.5f||p.rotation!=-.25f||p.red!=1||p.blue!=.4f)throw new AssertionError("static import");System.out.println("MusePreset: static parameters and bounds OK");}}
