@@ -68,6 +68,8 @@ jobs:
           cp flutter_ui/android/MuseFlutterActivity.java "$RUNNER_TEMP/muse/android/app/src/main/java/com/tarjamp/music/"
           cp flutter_ui/android/AndroidManifest.xml "$RUNNER_TEMP/muse/android/app/src/main/AndroidManifest.xml"
           cp flutter_ui/android/build.gradle.kts "$RUNNER_TEMP/muse/android/app/build.gradle.kts"
+          sed -i '/^android.builtInKotlin=/d' "$RUNNER_TEMP/muse/android/gradle.properties"
+          printf '\nandroid.builtInKotlin=true\n' >> "$RUNNER_TEMP/muse/android/gradle.properties"
           mkdir -p "$RUNNER_TEMP/muse/android/app/src/main/res/drawable-nodpi"
           cp flutter_ui/android/muse_icon.webp "$RUNNER_TEMP/muse/android/app/src/main/res/drawable-nodpi/"
           cd "$RUNNER_TEMP/muse"
