@@ -263,12 +263,10 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         }
         if(s.sharedVertical){
             val d=if(s.interactive)container.height*.34f else 42f*density
-            val outgoingAlpha=1f-smooth(p/.76f)
-            val incomingAlpha=smooth((p-.12f)/.88f)
-            s.old.alpha=1f;s.current.alpha=1f
-            // Fade the new background independently of the content. The old opaque background stays mounted.
-            s.current.background?.alpha=(255*smooth(p)).toInt()
-            s.outgoing?.alpha=outgoingAlpha;s.incoming?.alpha=incomingAlpha
+            // Keep an opaque base even for artwork Drawables that ignore setAlpha.
+            // One page-level compositing alpha, independent body geometry, one cover sprite.
+            s.old.alpha=1f;s.current.alpha=smooth(p)
+            s.outgoing?.alpha=1f;s.incoming?.alpha=1f
             move(s.outgoing,0f,(if(s.back)sign*d else -d*.14f)*p,1f)
             move(s.incoming,0f,(if(s.back)-sign*d*.14f else (if(s.interactive)-sign else 1f)*d)*(1f-p),1f)
             s.morph?.let{it.progress=p;it.invalidateSelf()}
@@ -314,7 +312,6 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         s.preDraw?.let{if(container.viewTreeObserver.isAlive)container.viewTreeObserver.removeOnPreDrawListener(it)}
         s.source?.alpha=s.sourceAlpha;s.end?.alpha=s.endAlpha
         s.morph?.let{container.overlay.remove(it)}
-        if(s.sharedVertical)s.current.background?.alpha=255
         reset(s.incomingList);reset(s.outgoingList)
         reset(s.incoming);reset(s.outgoing);reset(s.old);reset(s.current)
         if(s.isolated||s.stableChrome) {
