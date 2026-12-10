@@ -28,7 +28,7 @@ class LibrarySurfaceTransition(
     private val rowRadius:Float,private val heroRadius:Float,
     private val oldList:NativeLibraryView?,private val newList:NativeLibraryView?,
     private val selectedKey:String?,private val returnKey:String?,
-    private val oldTitle:TextView?,private val newTitle:TextView?,
+    private val oldTitle:TextView?,private val newTitle:TextView?,private val sceneProfile:Int,
     private val completed:Consumer<Boolean>
 ) {
     private var ready=false
@@ -63,6 +63,8 @@ class LibrarySurfaceTransition(
     private val landing=.90f
     private var sourceAnchor:RectF?=null
     private var preparedAt=0L
+    // Scene geometry is chosen once; all layers still follow the same gesture fraction.
+    private val scene=when(sceneProfile){1->floatArrayOf(.16f,.22f,.84f,.44f,.56f);2->floatArrayOf(.08f,.52f,.94f,.78f,.72f);else->floatArrayOf(.30f,.36f,.68f,.58f,.88f)}
     private fun bounds(v:View?):RectF? {
         if(v==null||v.width<2||v.height<2)return null
         val root=IntArray(2);val here=IntArray(2);host.getLocationOnScreen(root);v.getLocationOnScreen(here)
@@ -174,16 +176,16 @@ class LibrarySurfaceTransition(
             // The layer position is linear in finger progress. A left back
             // swipe takes the active folder left, a right swipe takes it right.
             // Tap-open zoom uses the actual clicked row as its pivot.
-            parent.scaleX=1f-.30f*q;parent.scaleY=parent.scaleX
-            parent.translationX=-horizontalSign*w*.36f*q
+            parent.scaleX=1f-scene[0]*q;parent.scaleY=parent.scaleX
+            parent.translationX=-horizontalSign*w*scene[1]*q
             parent.translationY=-viewport.height*.035f*q
             parent.alpha=1f-smooth((forward-.08f)/.72f)
             child.alpha=1f;child.scaleX=1f;child.scaleY=1f
             child.translationX=0f;child.translationY=0f
             val listProgress=if(back)1f-p else ((forward-.08f)/.92f).coerceIn(0f,1f)
-            val childScale=.68f+.32f*listProgress
+            val childScale=if(sceneProfile==0) .68f+.32f*listProgress else scene[2]+(1f-scene[2])*listProgress
             val listAlpha=if(back)1f-smooth(p/.92f) else smooth((forward-.08f)/.78f)
-            val childDx=if(back)horizontalSign*w*.58f*p else 0f
+            val childDx=if(back)horizontalSign*w*scene[3]*p else 0f
             for(piece in childPieces){
                 val v=piece.view
                 v.alpha=piece.alpha*listAlpha
@@ -194,7 +196,7 @@ class LibrarySurfaceTransition(
             // Shared header follows the drag immediately; no stationary
             // first 14% and no second easing while the finger is down.
             val morph=if(back)p else (forward/landing).coerceIn(0f,1f)
-            val lateral=if(back)horizontalSign*w*.88f*p*(1f-p) else 0f
+            val lateral=if(back)horizontalSign*w*scene[4]*p*(1f-p) else 0f
             if(cover!=null){
                 val landed=if(back)p<=0f else forward>=landing
                 childHero?.alpha=if(landed)heroAlpha else 0f

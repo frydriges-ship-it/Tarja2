@@ -1,0 +1,2 @@
+# Native signal and scene extension
+Static APK audit: 252 .milk files, GLSL and Lua resources, PowerList shared/header/zoom transition classes. Own implementation only. BASS_ChannelGetData on the playback mixer, FFT2048 and stereo float samples, five Canvas scenes. Not a MilkDrop parser/renderer. No recording or additional decoder. Optional library geometry profiles; the original is default and retains shared layer ownership, input fraction, and native settle. Theme import boolean type handling fixed. Device performance and audio data availability still require testing.

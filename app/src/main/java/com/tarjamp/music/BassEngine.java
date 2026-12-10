@@ -31,6 +31,16 @@ final class BassEngine{
  void manualVolumes(float overall,float pan,float gain,float f){volumes(overall,pan,gain,1,0,false);setVolume(current,gain*(float)Math.sin(f*Math.PI/2));setVolume(tail,tailGain*(float)Math.cos(f*Math.PI/2));}
  void cancelNext(){Source n=next;next=null;free(n);}
  boolean play(){try{started=bool(api,"BASS_ChannelPlay",mixer,false);return started;}catch(Throwable e){return false;}}
+ // Read only the audible mixer buffer, never a decoding source. No microphone or extra decoder.
+ boolean visualData(java.nio.ByteBuffer buffer,boolean fft){
+   if(closed||!started||mixer==0)return false;
+   try{buffer.clear();int length=fft?flag(api,"BASS_DATA_FFT2048"):(buffer.capacity()|flag(api,"BASS_DATA_FLOAT"));
+       int read=num(api,"BASS_ChannelGetData",mixer,buffer,length);
+       if(read<=0)return false;
+       if(!fft)for(int i=Math.min(buffer.capacity(),read)&~3;i<buffer.capacity();i+=4)buffer.putFloat(i,0f);
+       return true;
+   }catch(Throwable ignored){return false;}
+ }
  boolean playing(){try{return started&&num(api,"BASS_ChannelIsActive",mixer)==flag(api,"BASS_ACTIVE_PLAYING");}catch(Throwable e){return false;}}
  void pause(){started=false;try{call(api,"BASS_ChannelPause",mixer);}catch(Throwable ignored){}}
  int position(){if(current==null)return 0;try{long n=lng(mix,"BASS_Mixer_ChannelGetPosition",current.handle,flag(api,"BASS_POS_BYTE"));if(n<0)return 0;return Math.max(0,Math.min(current.duration,(int)Math.round(((Number)call(api,"BASS_ChannelBytes2Seconds",current.handle,n)).doubleValue()*1000)));}catch(Throwable e){return 0;}}
