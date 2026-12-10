@@ -6,6 +6,8 @@ import sys
 import time
 import tempfile
 import wave
+import math
+import struct
 import xml.etree.ElementTree as ET
 
 OUT = pathlib.Path("ui-smoke")
@@ -19,8 +21,20 @@ def shot(name):
     (OUT / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p", binary=True))
 
 def dump(name):
-    adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
-    data = adb("shell", "cat", "/sdcard/window.xml")
+    error = None
+    for _ in range(4):
+        try:
+            adb("shell", "rm", "-f", "/sdcard/window.xml")
+            adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
+            data = adb("shell", "cat", "/sdcard/window.xml")
+            ET.fromstring(data)
+            break
+        except (subprocess.CalledProcessError, ET.ParseError) as e:
+            error = e
+            time.sleep(1)
+    else:
+        shot(name+"-dump-failed")
+        raise AssertionError("UI hierarchy unavailable: "+name) from error
     (OUT / (name + ".xml")).write_text(data, encoding="utf-8")
     return ET.fromstring(data)
 
@@ -55,7 +69,7 @@ def seed_music():
                 w.setnchannels(1)
                 w.setsampwidth(2)
                 w.setframerate(22050)
-                w.writeframes(b"\x00\x00"*44100)
+                w.writeframes(b"".join(struct.pack("<h",int(3500*math.sin(2*math.pi*220*i/22050))) for i in range(22050*20)))
             remote = "/storage/emulated/0/Music/TarjaSmoke/"+folder
             adb("shell","mkdir","-p",remote)
             adb("push",str(local),remote+"/"+name)
