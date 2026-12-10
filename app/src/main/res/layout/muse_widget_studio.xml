@@ -1,0 +1,6 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:layoutDirection="ltr">
+ <ImageView android:id="@+id/studio_widget_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="TARJA MUSE"/>
+ <ImageView android:id="@+id/studio_widget_prev" android:layout_width="40dp" android:layout_height="40dp" android:layout_gravity="top|left" android:background="#00000000" android:contentDescription="Предыдущий трек"/>
+ <ImageView android:id="@+id/studio_widget_play" android:layout_width="40dp" android:layout_height="40dp" android:layout_gravity="top|left" android:background="#00000000" android:contentDescription="Play / Pause"/>
+ <ImageView android:id="@+id/studio_widget_next" android:layout_width="40dp" android:layout_height="40dp" android:layout_gravity="top|left" android:background="#00000000" android:contentDescription="Следующий трек"/>
+</FrameLayout>

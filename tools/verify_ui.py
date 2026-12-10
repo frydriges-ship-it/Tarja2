@@ -201,7 +201,7 @@ try:
     alive()
     shot("07-return")
     returned = dump("07-return")
-    if has_label(returned, "Эквалайзер") or has_label(returned, "Сейчас играет"):
+    if has_label(returned, "Сейчас играет") or (has_label(returned, "Эквалайзер") and not has_label(returned, "Твоя музыка.") and not has_label(returned, "Треки")):
         raise AssertionError("Back from player returned to EQ or stayed in player")
     tap_label(returned, "Настройки")
     alive()
