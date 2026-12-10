@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 
 class Track {
   final String id, title, artist, album, folder;
-  final int duration;
-  Track(Map<dynamic,dynamic> m): id=m['id'].toString(),title=m['title'] as String,artist=m['artist'] as String,album=m['album'] as String,folder=m['folder'] as String,duration=(m['duration'] as num).toInt();
+  final int duration, addedAt;
+  Track(Map<dynamic,dynamic> m): id=m['id'].toString(),title=m['title'] as String,artist=m['artist'] as String,album=m['album'] as String,folder=m['folder'] as String,duration=(m['duration'] as num).toInt(),addedAt=(m['addedAt'] as num?)?.toInt()??0;
 }
 class Audio extends ChangeNotifier {
   static const channel=MethodChannel('tarja.muse/audio');
@@ -31,6 +31,14 @@ class Audio extends ChangeNotifier {
     try{await channel.invokeMethod(name,args);await poll();}catch(e){error=e.toString();if(!_disposed)notifyListeners();}
   }
   Future<void> play(List<Track> queue,int index)=>command('play',{'ids':queue.map((t)=>t.id).toList(),'index':index});
-  Future<Uint8List?> art(String id)=>channel.invokeMethod<Uint8List>('art',{'id':id});
+  final _art=<String,Future<Uint8List?>>{};
+  Future<Uint8List?> art(String id){
+    if(id.isEmpty)return Future.value(null);
+    final old=_art.remove(id);
+    final next=old??channel.invokeMethod<Uint8List>('art',{'id':id}).catchError((Object e)=>null);
+    _art[id]=next;
+    if(_art.length>48)_art.remove(_art.keys.first);
+    return next;
+  }
   @override void dispose(){_disposed=true;_timer?.cancel();playback.dispose();super.dispose();}
 }

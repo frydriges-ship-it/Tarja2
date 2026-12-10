@@ -50,8 +50,24 @@ public final class MuseFlutterActivity extends FlutterActivity {
             }
             case "state": {
                 Map<String,Object> state=new HashMap<>();
-                if(service!=null){Track t=service.current();if(t!=null)state.putAll(row(t));state.put("playing",service.isPlaying());state.put("position",service.position());state.put("duration",service.duration());state.put("engine",service.engineStatus);}
+                if(service!=null){Track t=service.current();if(t!=null)state.putAll(row(t));state.put("playing",service.isPlaying());state.put("position",service.position());state.put("duration",service.duration());state.put("engine",service.engineStatus);state.put("index",service.index);state.put("count",service.queue.size());state.put("shuffle",service.shuffle);state.put("repeat",service.repeat);}
                 result.success(state);break;
+            }
+            case "getDesign": result.success(new HashMap<>(getSharedPreferences("flutter-design",0).getAll()));break;
+            case "setDesign": {
+                String key=call.argument("key");Integer value=call.argument("value");
+                if(key!=null&&value!=null)getSharedPreferences("flutter-design",0).edit().putInt(key,value).apply();
+                result.success(null);break;
+            }
+            case "queue": {
+                List<Map<String,Object>> rows=new ArrayList<>();
+                if(service!=null)for(Track t:service.queue)rows.add(row(t));
+                result.success(rows);break;
+            }
+            case "queuePlay": {
+                Integer at=call.argument("index");
+                if(service!=null&&at!=null&&at>=0&&at<service.queue.size())service.manualSwitch(at);
+                result.success(null);break;
             }
             case "legacy": startActivity(new Intent(this,MainActivity.class));result.success(null);break;
             case "play": {
@@ -70,7 +86,7 @@ public final class MuseFlutterActivity extends FlutterActivity {
             }
         }catch(Exception e){result.error("AUDIO",e.toString(),null);}
     });}
-    private static Map<String,Object> row(Track t){Map<String,Object> m=new HashMap<>();m.put("id",Long.toString(t.id));m.put("title",t.title);m.put("artist",t.artist);m.put("album",t.album);m.put("folder",t.folder);m.put("duration",t.duration);return m;}
+    private static Map<String,Object> row(Track t){Map<String,Object> m=new HashMap<>();m.put("id",Long.toString(t.id));m.put("title",t.title);m.put("artist",t.artist);m.put("album",t.album);m.put("folder",t.folder);m.put("duration",t.duration);m.put("addedAt",t.addedAt);return m;}
     private byte[] art(Track t){MediaMetadataRetriever r=new MediaMetadataRetriever();try{r.setDataSource(getApplicationContext(),t.uri);byte[] data=r.getEmbeddedPicture();if(data==null)return null;BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(data,0,data.length,o);o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>1024)o.inSampleSize*=2;o.inJustDecodeBounds=false;Bitmap b=BitmapFactory.decodeByteArray(data,0,data.length,o);if(b==null)return null;ByteArrayOutputStream out=new ByteArrayOutputStream();b.compress(Bitmap.CompressFormat.JPEG,88,out);b.recycle();return out.toByteArray();}catch(Exception e){return null;}finally{try{r.release();}catch(Exception ignored){}}}
     @Override public void onRequestPermissionsResult(int code,@NonNull String[] permissions,@NonNull int[] grants){super.onRequestPermissionsResult(code,permissions,grants);if(code==42&&pendingPermission!=null){pendingPermission.success(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED);pendingPermission=null;}}
     @Override public void onDestroy(){if(bound)unbindService(connection);worker.shutdownNow();super.onDestroy();}
