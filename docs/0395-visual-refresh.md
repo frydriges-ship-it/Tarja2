@@ -1,0 +1,2 @@
+# Collection / artist / equalizer refresh
+Collection uses a two-column compact category overview, count labels updated on scans, search and flat secondary links. Artist header drops the container surface, larger image, icon-only secondary controls and integrated tab toolbar; existing stable artist transition architecture retained. BASS EQ gets responsive density-aware graph and ten direct gain faders, with existing precise frequency, width and gain sliders retained. No DSP or playback implementation change. Device QA required.
