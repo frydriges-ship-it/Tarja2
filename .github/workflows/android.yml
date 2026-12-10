@@ -32,8 +32,6 @@ jobs:
           cache-read-only: false
       - name: Bundle open-license multilingual fonts
         run: python3 tools/fetch_fonts.py
-      - name: Bundle upstream vector icon families
-        run: python3 tools/fetch_icons.py
       - name: Test lossless metadata codec
         run: |
           mkdir -p /tmp/tarja-tag-tests

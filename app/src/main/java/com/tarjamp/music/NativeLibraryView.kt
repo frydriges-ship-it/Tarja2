@@ -105,7 +105,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         val name=host.text("",host.listText,host.fg)
         private val sub=host.text("",host.skin.listSub,host.muted)
         private val meta=host.text("",host.skin.listMeta,host.muted)
-        private val more=host.text("",22,host.muted)
+        private val more=ImageView(host)
         private val labels=LinearLayout(host)
         var entry:MainActivity.LibraryEntry?=null
         var task:Future<*>?=null
@@ -121,7 +121,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             if(grid)box.addView(labels,LinearLayout.LayoutParams(-1,-2).apply{topMargin=gap})else box.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
             name.typeface=FontCatalog.medium(host.fontStyle);name.maxLines=if(grid)2 else host.skin.listLines;name.ellipsize=TextUtils.TruncateAt.END
             sub.maxLines=if(grid)1 else host.skin.listLines;sub.ellipsize=TextUtils.TruncateAt.END;meta.maxLines=1;meta.ellipsize=TextUtils.TruncateAt.END
-            labels.addView(name);labels.addView(sub);labels.addView(meta);more.gravity=Gravity.CENTER
+            labels.addView(name);labels.addView(sub);labels.addView(meta);more.scaleType=ImageView.ScaleType.CENTER_INSIDE
             if(!grid)box.addView(more,LinearLayout.LayoutParams(host.dp(34f),host.dp(44f)))
             box.setOnClickListener{val e=entry?:return@setOnClickListener;if(active()){
                 val raw=rect(art);if(raw!=null){val origin=IntArray(2);host.screenHost.getLocationInWindow(origin);raw.offset(origin[0].toFloat(),origin[1].toFloat())}
@@ -136,7 +136,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             name.alpha=if(hiddenTitle==id(e))0f else 1f
             art.visibility=if(!grid&&viewMode==4)View.GONE else if(hiddenCover==id(e))View.INVISIBLE else View.VISIBLE
             art.alpha=1f
-            more.text=if(track)if(selected)"✓" else "⋮" else "›";more.isClickable=track
+            more.setImageDrawable(PlayerIcon(if(track)if(selected)"check" else "more" else "forward",if(selected)host.accent else host.muted,host.dp(20f)));more.contentDescription=if(track)"Действия трека" else "Открыть";more.isClickable=track
         }
         fun bind(e:MainActivity.LibraryEntry,index:Int){
             task?.cancel(true);entry=e;val track=e.kind=="track";val artist=e.kind=="group"&&filter=="Артисты"
@@ -150,7 +150,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             val key=when(e.kind){"folder"->"folder:"+e.path;"artistAlbum"->"album:"+e.name;"group"->(if(filter=="Альбомы")"album:" else "artist:")+e.name;"track"->"album:"+e.track.album;else->"playlist:"+e.name}
             art.scaleType=ImageView.ScaleType.CENTER_CROP
             val hit=host.customCache.get(key)?:e.track?.let{host.thumbCache.get(it.id)}
-            if(hit!=null)art.setImageBitmap(hit)else{art.setImageDrawable(PlayerIcon(if(artist)"artist" else if(e.kind=="folder")"folder" else "music",host.muted,host.dp(28f),host.designInt("iconPack",0)));art.scaleType=ImageView.ScaleType.CENTER_INSIDE}
+            if(hit!=null)art.setImageBitmap(hit)else{art.setImageDrawable(PlayerIcon(if(artist)"artist" else if(e.kind=="folder")"folder" else if(e.kind=="playlist")"queue" else if(e.kind=="group"||e.kind=="artistAlbum")"album" else "music",host.muted,host.dp(28f)));art.scaleType=ImageView.ScaleType.CENTER_INSIDE}
             if(art.visibility!=View.GONE)task=host.thumbs.submit{
                 val bitmap=host.nativeLibraryArtwork(key,e.track,artist)
                 if(!Thread.currentThread().isInterrupted&&bitmap!=null)host.runOnUiThread{if(entry===e&&!host.destroyed){art.scaleType=ImageView.ScaleType.CENTER_CROP;art.setImageBitmap(bitmap)}}
