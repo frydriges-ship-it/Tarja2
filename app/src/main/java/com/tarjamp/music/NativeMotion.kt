@@ -33,16 +33,8 @@ object NativeMotion {
         return run(duration,{p->if(p>=1f)to else {val t=p*duration/1000f;val d=from-to;(to+(d+(speed+20f*d)*t)*exp(-20f*t)).coerceIn(0f,1f)}},update,done)
     }
     @JvmStatic fun settleGesture(from:Float,to:Float,velocity:Float,update:Consumer<Float>,done:Runnable?):Handle{
-        val delta=to-from
-        val distance=abs(delta)
-        val toward=if(delta==0f)0f else velocity*kotlin.math.sign(delta)
-        val duration=if(distance<.005f)1 else (distance/(toward.coerceAtLeast(0f)+2.5f)*1000f).toInt().coerceIn(85,240)
-        val slope=if(distance<.005f)0f else (toward*duration/1000f/distance).coerceIn(0f,3f)
-        return run(duration,{p->
-            val p2=p*p;val p3=p2*p
-            val f=(3f*p2-2f*p3+slope*(p3-2f*p2+p)).coerceIn(0f,1f)
-            from+delta*f
-        },update,done)
+        val duration=MuseMotionCurve.duration(from,to,velocity)
+        return run(duration,{p->MuseMotionCurve.settle(from,to,velocity,duration,p)},update,done)
     }
     @JvmStatic fun cancelView(view:View){views.remove(view)?.cancel()}
     @JvmStatic fun transform(view:View,x:Float,y:Float,alpha:Float,scale:Float,duration:Int,done:Runnable?){

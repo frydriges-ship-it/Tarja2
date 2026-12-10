@@ -224,6 +224,12 @@ class LibrarySurfaceTransition(
         if(mode!=0){cover?.frame(p);title?.frame(p)}
 
     }
+    // Re-grab an already settling interactive scene without recreating either surface.
+    fun resume():Float {
+        if(!interactive||!ready||ended||pending==null)return -1f
+        animation?.cancel();animation=null;pending=null
+        return progress
+    }
     fun drag(p:Float){if(interactive&&pending==null&&!ended)apply(p)}
     fun release(commit:Boolean,velocity:Float){
         if(!interactive||ended||pending!=null)return
@@ -234,6 +240,7 @@ class LibrarySurfaceTransition(
         val end=if(commit)1f else 0f
         val update=Consumer<Float>{apply(it)}
         val done=Runnable{finish(commit,true)}
+        animation?.cancel()
         animation=if(interactive)NativeMotion.settleGesture(progress,end,velocity,update,done)
             else NativeMotion.tweenFloat(progress,end,duration,update,done)
     }

@@ -41,6 +41,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         var oldBackground:Drawable?=null
         var isolated=false
         var stableChrome=false
+        var sharedVertical=false
         val hiddenChrome=mutableListOf<Pair<View,Int>>()
         var incomingList:View?=null
         var outgoingList:View?=null
@@ -184,6 +185,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
                 val drawing=MainActivity.MorphArt(art.bitmap,art.from,end,art.radius,radius)
                 drawing.setBounds(0,0,container.width,container.height)
                 s.morph=drawing
+                s.sharedVertical=s.vertical
                 s.source=art.source;s.sourceAlpha=art.source?.alpha?:1f
                 art.source?.alpha=0f
                 s.end=target;s.endAlpha=target.alpha;target.alpha=0f
@@ -254,10 +256,10 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         }
         if(s.mode==0) {
             if(s.vertical) {
-                val distance=if(s.interactive)container.height*.34f else 76f*density
+                val distance=if(s.interactive)container.height*.34f else 48f*density
                 if(s.back) {
                     move(s.outgoing,0f,sign*distance*p,1f)
-                    move(s.incoming,0f,-sign*18f*density*(1f-p),1f)
+                    move(s.incoming,0f,-sign*12f*density*(1f-p),1f)
                 } else {
                     move(s.outgoing,0f,-20f*density*p,1f)
                     move(s.incoming,0f,(if(s.sign!=0f)-s.sign else 1f)*distance*(1f-p),1f)
@@ -271,7 +273,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
                 move(s.incoming,22f*density*(1f-p),0f,.965f+.035f*p)
             }
         }
-        val alpha=if(s.vertical || s.mode==1)p else smooth((p-.12f)/.72f)
+        val alpha=if(s.sharedVertical) smooth((p-.08f)/.84f) else if(s.vertical || s.mode==1)smooth(p) else smooth((p-.12f)/.72f)
         if(s.back || s.mode==1) {s.old.alpha=1f-alpha;s.current.alpha=1f}
         else {s.old.alpha=1f;s.current.alpha=alpha}
         s.morph?.let{it.progress=p;it.invalidateSelf()}
@@ -312,25 +314,27 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         private var frames = 0
         private var slow = 0
         private var maxNs = 0L
+        private var budgetNs = 16_666_667L
+        private var totalNs = 0L
+        private var worstCount = 0
         private var lost = 0
         private val listener = Window.OnFrameMetricsAvailableListener { _, data, dropped ->
             if (active) {
                 val ns = data.getMetric(FrameMetrics.TOTAL_DURATION)
                 if (ns > 0) {
-                    frames++; maxNs = max(maxNs, ns)
+                    frames++; maxNs = max(maxNs, ns);totalNs+=ns
                     if (ns > budgetNs) slow++
+                    if(ns>budgetNs*2)worstCount++
                 }
                 lost += dropped
             }
         }
-        private val budgetNs: Long
-            get() = (1_000_000_000.0 / h.windowManager.defaultDisplay.refreshRate.coerceAtLeast(30f)).toLong()
         init { h.window.addOnFrameMetricsAvailableListener(listener, Handler(Looper.getMainLooper())) }
-        fun begin() { frames=0;slow=0;maxNs=0;lost=0;active=true }
+        fun begin() { frames=0;slow=0;maxNs=0;lost=0;totalNs=0;worstCount=0;budgetNs=(1_000_000_000.0 / h.windowManager.defaultDisplay.refreshRate.coerceAtLeast(30f)).toLong();active=true }
         fun finish() {
             if (!active) return
             active=false
-            Log.i("TarjaMotion","frames=$frames overBudget=$slow maxMs="+maxNs/1e6+" droppedMetrics=$lost")
+            Log.i("TarjaMotion","frames=$frames overBudget=$slow severe=$worstCount avgMs="+(if(frames==0)0.0 else totalNs/frames/1e6)+" maxMs="+maxNs/1e6+" budgetMs="+budgetNs/1e6+" droppedMetrics=$lost")
         }
         fun close() { finish(); h.window.removeOnFrameMetricsAvailableListener(listener) }
     }

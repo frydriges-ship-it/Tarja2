@@ -17,11 +17,10 @@ import java.util.concurrent.Future
 
 /** Native recycled rows with real view coordinates for the shared title and cover. */
 class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
-    private val geometry=LibraryAppearance.read(host)
+    private var geometry=LibraryAppearance.read(host)
     private val grid=geometry.grid()
     private val filter=host.filter
     private val folder=host.leaf(host.folderPath)
-    private val viewMode=host.libraryView
     private val layout:LinearLayoutManager=if(grid)GridLayoutManager(host,geometry.count()) else LinearLayoutManager(host)
     private var entries:List<MainActivity.LibraryEntry> = emptyList()
     private var restoring=false
@@ -61,6 +60,8 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     private var zoomStart=0f
     private var zoomFactor=1f
     private var zoomDraft=geometry
+    private var zoomMidX=0f
+    private var zoomMidY=0f
     private val zoomLabel=host.text("",14,host.fg).apply {
         gravity=Gravity.CENTER
         setPadding(host.dp(14f),host.dp(8f),host.dp(14f),host.dp(8f))
@@ -75,6 +76,9 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             if(zoomStart>host.dp(12f)){
                 val cancel=MotionEvent.obtain(e);cancel.action=MotionEvent.ACTION_CANCEL;super.dispatchTouchEvent(cancel);cancel.recycle()
                 list.stopScroll();zooming=true;zoomFactor=1f;zoomDraft=geometry
+                NativeMotion.cancelView(list);list.scaleX=1f;list.scaleY=1f
+                zoomMidX=(e.getX(0)+e.getX(1))*.5f;zoomMidY=(e.getY(0)+e.getY(1))*.5f
+                list.pivotX=zoomMidX;list.pivotY=zoomMidY
                 if(zoomLabel.parent==null)addView(zoomLabel,LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=host.dp(12f)})
                 zoomLabel.text=LibraryGeometry.NAMES[geometry.mode];zoomLabel.visibility=View.VISIBLE
                 parent?.requestDisallowInterceptTouchEvent(true)
@@ -85,14 +89,26 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             if(action==MotionEvent.ACTION_MOVE&&e.pointerCount>=2){
                 zoomFactor=(span(e)/zoomStart).coerceIn(.35f,3f)
                 zoomDraft=geometry.zoom(zoomFactor)
+                val scale=MuseMotionCurve.pinch(zoomFactor);list.scaleX=scale;list.scaleY=scale
                 zoomLabel.text=if(zoomDraft.grid())"${zoomDraft.count()} столбцов" else "${zoomDraft.artSize(true)} dp · ${zoomDraft.text}%"
             }
             if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
                 zooming=false;zoomLabel.visibility=View.GONE;parent?.requestDisallowInterceptTouchEvent(false)
                 if(action==MotionEvent.ACTION_UP&&zoomDraft!==geometry&&active()&&!host.screenAnimating){
                     val chosen=zoomDraft
-                    post{if(active()&&!host.destroyed&&!host.screenAnimating){LibraryAppearance.save(host,chosen,false);host.build()}}
-                }
+                    val anchor=firstIndex();val offset=firstOffset()
+                    post{if(active()&&!host.destroyed&&!host.screenAnimating){
+                        LibraryAppearance.save(host,chosen,false)
+                        geometry=chosen;host.libraryView=chosen.mode;host.gridMode=chosen.grid()
+                        list.stopScroll();list.scaleX=1f;list.scaleY=1f
+                        list.recycledViewPool.clear()
+                        if(layout is GridLayoutManager)layout.spanCount=chosen.count()
+                        rows.notifyDataSetChanged()
+                        list.recycledViewPool.clear()
+                        restorePosition(anchor,offset)
+                        host.rememberLibraryPosition()
+                    }else{list.scaleX=1f;list.scaleY=1f}}
+                }else{NativeMotion.transform(list,0f,0f,1f,1f,160,null)}
             }
             return true
         }
@@ -110,7 +126,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     }
     fun restorePosition(index:Int,top:Int){restoring=true;scrollToEntry(index,top)}
     fun restoringPosition()=restoring
-    fun cancelNavigationMotion(){list.stopScroll()}
+    fun cancelNavigationMotion(){list.stopScroll();NativeMotion.cancelView(list);list.scaleX=1f;list.scaleY=1f;zooming=false;zoomLabel.visibility=View.GONE}
     fun hideSharedRow(key:String?,art:Boolean,title:Boolean){hiddenCover=if(art)key else null;hiddenTitle=if(title)key else null;refreshRows()}
     fun sharedCoverHidden(key:String?):Boolean {
         if(key==null||hiddenCover!=key)return false
@@ -183,6 +199,9 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         }
         fun bind(e:MainActivity.LibraryEntry,index:Int){
             task?.cancel(true);entry=e;val track=e.kind=="track";val artist=e.kind=="group"&&filter=="Артисты"
+            val rowGap=host.dp((if(geometry.custom())geometry.gap else host.skin.rowGap).toFloat());box.setPadding(host.dp(2f),rowGap,host.dp(2f),rowGap)
+            if(grid){val lp=box.layoutParams as RecyclerView.LayoutParams;val limit=((host.resources.configuration.screenWidthDp-host.skin.listInset*2)/geometry.count()/3).coerceAtLeast(0);lp.leftMargin=host.dp((if(geometry.custom())geometry.gap.coerceAtMost(limit) else host.skin.gridGap)/2f);lp.rightMargin=lp.leftMargin;box.layoutParams=lp}
+            (art.background as? GradientDrawable)?.cornerRadius=host.dp((if(geometry.custom())geometry.radius else host.listRadius).toFloat()).toFloat()
             box.contentDescription=e.name;name.text=e.name;val textFactor=if(geometry.custom())geometry.text/100f else 1f;val limit=if(grid&&geometry.count()>=5)12f else 100f;name.setTextSize(((if(track||grid)host.listText else host.listText+2)*host.uiDensity/100f*textFactor).coerceAtMost(limit));sub.setTextSize((host.skin.listSub*host.uiDensity/100f*textFactor).coerceAtMost(limit));meta.setTextSize((host.skin.listMeta*host.uiDensity/100f*textFactor).coerceAtMost(limit));
             sub.text=if(track)if(grid)e.track.artist else e.track.artist+" · "+e.track.album else if(grid)e.count.toString()+" треков · "+host.durationTotal(e.duration) else when(e.kind){"folder"->folder;"playlist"->"Плейлист";else->"Музыка"}
             meta.text=if(track)host.format(e.track.duration)else (if(e.track!=null&&e.track.year>0&&(e.kind=="artistAlbum"||filter=="Альбомы"))e.track.year.toString()+" · " else "")+e.count+" треков · "+host.durationTotal(e.duration)
@@ -196,7 +215,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             if(hit!=null)art.setImageBitmap(hit)else{art.setImageDrawable(PlayerIcon(if(artist)"artist" else if(e.kind=="folder")"folder" else if(e.kind=="playlist")"queue" else if(e.kind=="group"||e.kind=="artistAlbum")"album" else "music",host.muted,host.dp(28f)));art.scaleType=ImageView.ScaleType.CENTER_INSIDE}
             if(art.visibility!=View.GONE&&host.customCache.get(key)==null)task=host.thumbs.submit{
                 val bitmap=host.nativeLibraryArtwork(key,e.track,artist)
-                if(!Thread.currentThread().isInterrupted&&bitmap!=null)host.runOnUiThread{if(entry===e&&!host.destroyed){art.scaleType=ImageView.ScaleType.CENTER_CROP;art.setImageBitmap(bitmap)}}
+                if(!Thread.currentThread().isInterrupted&&bitmap!=null)host.runOnUiThread{if(entry===e&&!host.destroyed){host.afterScene(art){if(entry===e&&art.isAttachedToWindow){art.scaleType=ImageView.ScaleType.CENTER_CROP;art.setImageBitmap(bitmap)}}}}
             }
         }
     }
