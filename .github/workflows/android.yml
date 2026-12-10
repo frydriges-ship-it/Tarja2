@@ -3,13 +3,15 @@ on:
   workflow_dispatch:
   push:
     branches: [main, compose-classic, tarja-muse-native]
+    paths:
+      - '.github/apk-release.txt'
 permissions:
   contents: read
-concurrency:
-  group: android-apk-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
   apk:
+    concurrency:
+      group: android-apk-build-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,6 +81,10 @@ jobs:
           name = re.search(r"""\bversionName\s+['"]([^'"]+)['"]""", source).group(1)
           if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*(?:[-A-Za-z0-9.]*)", name):
               raise ValueError("Invalid version name")
+          if os.environ.get("GITHUB_EVENT_NAME") == "push":
+              marker = pathlib.Path(".github/apk-release.txt").read_text().strip()
+              if marker != f"{name} {code}":
+                  raise ValueError(f"Release marker must match version: {name} {code}")
           with open(os.environ["GITHUB_ENV"], "a") as out:
               out.write(f"APK_VERSION_CODE={code}\nAPK_VERSION_NAME={name}\nAPK_PATH=TarjaMP-{name}.apk\n")
           PY
@@ -162,6 +168,9 @@ jobs:
   classic-ui-smoke:
     if: github.ref == 'refs/heads/tarja-muse-native'
     needs: apk
+    concurrency:
+      group: android-apk-ui-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

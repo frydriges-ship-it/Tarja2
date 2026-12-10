@@ -1,0 +1,7 @@
+# APK release policy
+
+On the native branch, ordinary pushes no longer start an APK build. Finish all implementation commits first, bump versionName and versionCode in app/build.gradle, and publish by updating .github/apk-release.txt in the final commit. Its single line is `<versionName> <versionCode>`, for example `0.51.0 66`. Do not modify the marker in intermediate commits. The push-triggered workflow validates that the marker matches app/build.gradle; workflow_dispatch remains available for manual builds where GitHub exposes it.
+
+APK jobs have their own per-ref concurrency group; a newer release supersedes older unfinished APK jobs. UI smoke tests retain their existing emulator checks and download the artifact from their own run. They have a separate per-ref concurrency group, so a new APK may compile while an older UI test runs. A newer UI test supersedes the older UI test when eligible. Published artifacts remain available under the existing GitHub artifact retention policy. The signing, certificate and package checks and unit tests are unchanged.
+
+No release marker is created in this CI-only commit: the already queued/running Studio 0.50.0 release should not be duplicated. Runs started under the previous workflow definition keep that definition; cancel obsolete old runs in GitHub if needed. Other branches retain their existing workflow until this change is merged into them.
