@@ -1,1 +1,10 @@
-<resources><style name="AppTheme" parent="android:style/Theme.Material.NoActionBar"><item name="android:fontFamily">sans</item><item name="android:windowActionModeOverlay">true</item><item name="android:windowLightStatusBar">false</item><item name="android:colorAccent">#A9B7FF</item><item name="android:windowBackground">#101116</item><item name="android:windowLightNavigationBar">false</item></style></resources>
+<resources>
+<style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+<item name="android:fontFamily">sans</item><item name="android:windowActionModeOverlay">true</item>
+<item name="android:windowLightStatusBar">false</item><item name="android:windowLightNavigationBar">false</item>
+<item name="android:colorAccent">#E6E2DC</item><item name="android:colorControlNormal">#A4A4AA</item><item name="android:colorControlActivated">#E6E2DC</item><item name="android:windowBackground">#101113</item>
+<item name="android:alertDialogTheme">@style/MuseAlert</item>
+</style>
+<style name="MuseAlert" parent="android:style/Theme.Material.Dialog.Alert">
+<item name="android:colorAccent">#E6E2DC</item><item name="android:colorControlNormal">#A4A4AA</item><item name="android:colorControlActivated">#E6E2DC</item><item name="android:colorBackground">#202124</item><item name="android:textColorPrimary">#F5F4F2</item><item name="android:textColorSecondary">#A4A4AA</item><item name="android:windowBackground">@drawable/muse_dialog_surface</item>
+</style></resources>
