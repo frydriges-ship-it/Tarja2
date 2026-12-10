@@ -44,6 +44,11 @@ jobs:
           mkdir -p /tmp/tarja-clock-tests
           javac -encoding UTF-8 -d /tmp/tarja-clock-tests app/src/main/java/com/tarjamp/music/PlaybackClock.java tools/PlaybackClockTest.java
           java -cp /tmp/tarja-clock-tests com.tarjamp.music.PlaybackClockTest
+      - name: Test seek shape and motion model
+        run: |
+          mkdir -p /tmp/tarja-seek-tests
+          javac -encoding UTF-8 -d /tmp/tarja-seek-tests app/src/main/java/com/tarjamp/music/SeekDesign.java tools/SeekDesignTest.java
+          java -cp /tmp/tarja-seek-tests com.tarjamp.music.SeekDesignTest
       - name: Fetch official BASS Android SDK
         run: python3 tools/fetch_bass.py
       - name: Restore persistent signing key
