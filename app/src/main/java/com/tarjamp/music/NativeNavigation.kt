@@ -178,10 +178,10 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         else if(!s.vertical){anchor(s.outgoing,if(s.back)null else focus);anchor(s.incoming,if(s.back)focus else null)}
         val art=s.art
         val target=s.target
-        if(s.mode==0 && art!=null && art.destination!=2 && art.bitmap!=null && target!=null && target.width>1 && target.height>1) {
+        if(s.mode==0 && art!=null && art.destination!=2 && art.bitmap!=null && target!=null && target.visibility==View.VISIBLE && target.width>1 && target.height>1) {
             val end=host.screenRect(target)
             if(end.width()>1 && end.height()>1) {
-                val radius=host.dp((if(art.destination==3)host.dockRadius/2 else host.radius).toFloat()).toFloat()
+                val radius=host.sharedRadius(target)
                 val drawing=MainActivity.MorphArt(art.bitmap,art.from,end,art.radius,radius)
                 drawing.setBounds(0,0,container.width,container.height)
                 s.morph=drawing
@@ -193,10 +193,17 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             }
         }
         s.ready=true
-        if(s.isolated || s.stableChrome || s.back || s.mode==1)s.old.bringToFront() else s.current.bringToFront()
+        if(s.sharedVertical)s.current.bringToFront()
+        else if(s.isolated || s.stableChrome || s.back || s.mode==1)s.old.bringToFront() else s.current.bringToFront()
         metrics.begin()
         apply(s,s.progress)
         if(!s.interactive) settle(s,Release(true,0f)) else s.release?.let{settle(s,it)}
+    }
+    fun resume():Float {
+        val s=active?:return -1f
+        if(!s.interactive||!s.ready||s.release==null)return -1f
+        s.motion?.cancel();s.motion=null;s.release=null
+        return s.progress
     }
     fun drag(fraction:Float) {
         val s=active?:return
@@ -254,6 +261,19 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             }
             return
         }
+        if(s.sharedVertical){
+            val d=if(s.interactive)container.height*.34f else 42f*density
+            val outgoingAlpha=1f-smooth(p/.76f)
+            val incomingAlpha=smooth((p-.12f)/.88f)
+            s.old.alpha=1f;s.current.alpha=1f
+            // Fade the new background independently of the content. The old opaque background stays mounted.
+            s.current.background?.alpha=(255*smooth(p)).toInt()
+            s.outgoing?.alpha=outgoingAlpha;s.incoming?.alpha=incomingAlpha
+            move(s.outgoing,0f,(if(s.back)sign*d else -d*.14f)*p,1f)
+            move(s.incoming,0f,(if(s.back)-sign*d*.14f else (if(s.interactive)-sign else 1f)*d)*(1f-p),1f)
+            s.morph?.let{it.progress=p;it.invalidateSelf()}
+            return
+        }
         if(s.mode==0) {
             if(s.vertical) {
                 val distance=if(s.interactive)container.height*.34f else 48f*density
@@ -294,6 +314,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         s.preDraw?.let{if(container.viewTreeObserver.isAlive)container.viewTreeObserver.removeOnPreDrawListener(it)}
         s.source?.alpha=s.sourceAlpha;s.end?.alpha=s.endAlpha
         s.morph?.let{container.overlay.remove(it)}
+        if(s.sharedVertical)s.current.background?.alpha=255
         reset(s.incomingList);reset(s.outgoingList)
         reset(s.incoming);reset(s.outgoing);reset(s.old);reset(s.current)
         if(s.isolated||s.stableChrome) {
