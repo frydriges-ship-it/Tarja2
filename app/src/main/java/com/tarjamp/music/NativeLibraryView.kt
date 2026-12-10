@@ -20,6 +20,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     private var geometry=LibraryAppearance.read(host)
     private val grid=geometry.grid()
     private val filter=host.filter
+    private val sessions=filter=="Плейлисты"&&host.selectedGroup==null&&!grid
     private val folder=host.leaf(host.folderPath)
     private val layout:LinearLayoutManager=if(grid)GridLayoutManager(host,geometry.count()) else LinearLayoutManager(host)
     private var entries:List<MainActivity.LibraryEntry> = emptyList()
@@ -169,19 +170,19 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         var entry:MainActivity.LibraryEntry?=null
         var task:Future<*>?=null
         init{
-            box.orientation=if(grid)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL;box.gravity=Gravity.CENTER_VERTICAL
+            box.orientation=if(grid||sessions)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL;box.gravity=Gravity.CENTER_VERTICAL
             val gap=host.dp((if(geometry.custom())geometry.gap else host.skin.rowGap).toFloat());box.setPadding(host.dp(2f),gap,host.dp(2f),gap);if(!grid&&geometry.custom())box.minimumHeight=host.dp(44f)
             val lp=RecyclerView.LayoutParams(-1,-2);if(grid){val gapLimit=((host.resources.configuration.screenWidthDp-host.skin.listInset*2)/geometry.count()/3).coerceAtLeast(0);lp.leftMargin=host.dp((if(geometry.custom())geometry.gap.coerceAtMost(gapLimit) else host.skin.gridGap)/2f);lp.rightMargin=lp.leftMargin};box.layoutParams=lp
             val round=GradientDrawable();round.setColor(host.panel);round.cornerRadius=host.dp((if(geometry.custom())geometry.radius else host.listRadius).toFloat()).toFloat()
             art.background=round;art.clipToOutline=true;art.scaleType=ImageView.ScaleType.CENTER_CROP
-            if(grid){box.addView(art,LinearLayout.LayoutParams(-1,-2))}
+            if(sessions){box.addView(art,LinearLayout.LayoutParams(-1,host.dp(140f)))}else if(grid){box.addView(art,LinearLayout.LayoutParams(-1,-2))}
             else box.addView(art,LinearLayout.LayoutParams(host.dp(host.skin.rowArt.toFloat()),host.dp(host.skin.rowArt.toFloat())).apply{rightMargin=host.dp(12f)})
             labels.orientation=LinearLayout.VERTICAL
-            if(grid)box.addView(labels,LinearLayout.LayoutParams(-1,-2).apply{topMargin=gap})else box.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+            if(grid||sessions)box.addView(labels,LinearLayout.LayoutParams(-1,-2).apply{topMargin=gap})else box.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
             name.typeface=FontCatalog.medium(host.fontStyle);name.maxLines=if(grid)2 else host.skin.listLines;name.ellipsize=TextUtils.TruncateAt.END
             sub.maxLines=if(grid)1 else host.skin.listLines;sub.ellipsize=TextUtils.TruncateAt.END;meta.maxLines=1;meta.ellipsize=TextUtils.TruncateAt.END
             labels.addView(name);labels.addView(sub);labels.addView(meta);more.scaleType=ImageView.ScaleType.CENTER_INSIDE
-            if(!grid)box.addView(more,LinearLayout.LayoutParams(host.dp(34f),host.dp(44f)))
+            if(!grid&&!sessions)box.addView(more,LinearLayout.LayoutParams(host.dp(34f),host.dp(44f)))
             box.setOnClickListener{val e=entry?:return@setOnClickListener;if(active()){
                 val raw=rect(art);if(raw!=null){val origin=IntArray(2);host.screenHost.getLocationInWindow(origin);raw.offset(origin[0].toFloat(),origin[1].toFloat())}
                 host.openNativeLibraryEntry(e,(art.drawable as? BitmapDrawable)?.bitmap,raw)
@@ -203,13 +204,13 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             if(grid){val lp=box.layoutParams as RecyclerView.LayoutParams;val limit=((host.resources.configuration.screenWidthDp-host.skin.listInset*2)/geometry.count()/3).coerceAtLeast(0);lp.leftMargin=host.dp((if(geometry.custom())geometry.gap.coerceAtMost(limit) else host.skin.gridGap)/2f);lp.rightMargin=lp.leftMargin;box.layoutParams=lp}
             (art.background as? GradientDrawable)?.cornerRadius=host.dp((if(geometry.custom())geometry.radius else host.listRadius).toFloat()).toFloat()
             box.contentDescription=e.name;name.text=e.name;val textFactor=if(geometry.custom())geometry.text/100f else 1f;val limit=if(grid&&geometry.count()>=5)12f else 100f;name.setTextSize(((if(track||grid)host.listText else host.listText+2)*host.uiDensity/100f*textFactor).coerceAtMost(limit));sub.setTextSize((host.skin.listSub*host.uiDensity/100f*textFactor).coerceAtMost(limit));meta.setTextSize((host.skin.listMeta*host.uiDensity/100f*textFactor).coerceAtMost(limit));
-            sub.text=if(track)if(grid)e.track.artist else e.track.artist+" · "+e.track.album else if(grid)e.count.toString()+" треков · "+host.durationTotal(e.duration) else when(e.kind){"folder"->folder;"playlist"->"Плейлист";else->"Музыка"}
-            meta.text=if(track)host.format(e.track.duration)else (if(e.track!=null&&e.track.year>0&&(e.kind=="artistAlbum"||filter=="Альбомы"))e.track.year.toString()+" · " else "")+e.count+" треков · "+host.durationTotal(e.duration)
-            labels.visibility=if(grid&&geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;sub.visibility=if(geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;meta.visibility=if((!geometry.custom()&&!grid&&host.skin.listMetadata)||(geometry.custom()&&geometry.labels==2))View.VISIBLE else View.GONE;more.visibility=if(!grid&&host.skin.listMenu)View.VISIBLE else View.GONE
+            sub.text=if(track)if(grid)e.track.artist else e.track.artist+" · "+e.track.album else if(grid)e.count.toString()+" треков · "+host.durationTotal(e.duration) else when(e.kind){"folder"->folder;"playlist"->"Плейлист";else->if(filter=="Альбомы")e.track?.artist?:"Альбом" else "Музыка"}
+            meta.text=if(track)(if(e.track.formatName().isEmpty())"" else e.track.formatName()+" · ")+host.format(e.track.duration)else (if(e.track!=null&&e.track.year>0&&(e.kind=="artistAlbum"||filter=="Альбомы"))e.track.year.toString()+" · " else "")+e.count+" треков · "+host.durationTotal(e.duration)
+            labels.visibility=if(grid&&geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;sub.visibility=if(geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;meta.visibility=if((!geometry.custom()&&!grid&&host.skin.listMetadata)||(geometry.custom()&&geometry.labels==2))View.VISIBLE else View.GONE;more.visibility=if(!grid&&!sessions&&host.skin.listMenu)View.VISIBLE else View.GONE
             art.visibility=if(!geometry.cover())View.GONE else View.VISIBLE
-            if(!grid&&geometry.cover()){val side=geometry.artSize(track).coerceAtMost((host.resources.configuration.screenWidthDp-120).coerceAtLeast(40));art.layoutParams=LinearLayout.LayoutParams(host.dp(side.toFloat()),host.dp(side.toFloat())).apply{rightMargin=host.dp(12f)}}
+            if(!grid&&!sessions&&geometry.cover()){val side=geometry.artSize(track).coerceAtMost((host.resources.configuration.screenWidthDp-120).coerceAtLeast(40));art.layoutParams=LinearLayout.LayoutParams(host.dp(side.toFloat()),host.dp(side.toFloat())).apply{rightMargin=host.dp(12f)}}
             highlight(e)
-            val key=when(e.kind){"folder"->"folder:"+e.path;"artistAlbum"->"album:"+e.name;"group"->(if(filter=="Альбомы")"album:" else "artist:")+e.name;"track"->"album:"+e.track.album;else->"playlist:"+e.name}
+            val key=host.entryKey(e)
             art.scaleType=ImageView.ScaleType.CENTER_CROP
             val hit=if(art.visibility==View.GONE)null else host.customCache.get(key)?:e.track?.let{host.thumbCache.get(it.id)}
             if(hit!=null)art.setImageBitmap(hit)else{art.setImageDrawable(PlayerIcon(if(artist)"artist" else if(e.kind=="folder")"folder" else if(e.kind=="playlist")"queue" else if(e.kind=="group"||e.kind=="artistAlbum")"album" else "music",host.muted,host.dp(28f)));art.scaleType=ImageView.ScaleType.CENTER_INSIDE}

@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 /** System metadata artwork is independent of the Activity and bounded for Binder. */
 final class SessionArtwork {
- static File custom(Context c,Track t){return new File(c.getFilesDir(),"art-"+UUID.nameUUIDFromBytes(("album:"+t.album).getBytes(StandardCharsets.UTF_8))+".jpg");}
+ static File custom(Context c,Track t){return new File(c.getFilesDir(),"art-"+UUID.nameUUIDFromBytes(AlbumArtKey.key(t).getBytes(StandardCharsets.UTF_8))+".jpg");}
  static Bitmap load(Context c,Track t){
   File f=custom(c,t);Bitmap b=null;
   try{if(f.isFile()){BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeFile(f.getPath(),o);o.inJustDecodeBounds=false;o.inSampleSize=sample(o);b=BitmapFactory.decodeFile(f.getPath(),o);}}catch(Exception ignored){}

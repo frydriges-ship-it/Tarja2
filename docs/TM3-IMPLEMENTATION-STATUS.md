@@ -13,3 +13,5 @@ Muse Lyrics Sync: ручная установка таймкодов, отмен
 - 0.40.0: первая сборка не прошла javac из-за разрешения вызова draw() внутри View. Вызов уточнён как WidgetStudio.draw(). Повторная сборка требуется; стабильность ещё не подтверждена.
 
 0.40.1 (development only): player layout and safe insets, independent upcoming card, adjustable artwork saturation, improved empty-art fallback and hero controls, transport glyph styling/width adaptation, Nebula multicolor response with live BASS FFT when available. CI and device evaluation required. No claim of full design completion.
+
+Development: album identity qualified by artist, conservative old artwork migration, native album sleeve/immersive headers, playlist banners and M3U import/export, LRC export and reading styles. These are implementation changes, pending compilation and UI verification; full acceptance remains open.
