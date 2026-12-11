@@ -70,6 +70,11 @@ jobs:
           mkdir -p /tmp/tarja-search-tests
           javac -encoding UTF-8 -d /tmp/tarja-search-tests app/src/main/java/com/tarjamp/music/SearchMatch.java tools/SearchMatchTest.java
           java -cp /tmp/tarja-search-tests com.tarjamp.music.SearchMatchTest
+      - name: Test wave decade, genre and folder selection
+        run: |
+          mkdir -p /tmp/tarja-wave-tests
+          javac -encoding UTF-8 -d /tmp/tarja-wave-tests app/src/main/java/com/tarjamp/music/WaveSelection.java tools/WaveSelectionTest.java
+          java -cp /tmp/tarja-wave-tests com.tarjamp.music.WaveSelectionTest
       - name: Fetch official BASS Android SDK
         run: python3 tools/fetch_bass.py
       - name: Restore persistent signing key
