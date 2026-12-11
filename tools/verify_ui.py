@@ -161,6 +161,17 @@ def wait_media(name, track, state, timeout=25, require_art=False):
             raise AssertionError("MediaSession did not reach "+track+" state="+str(state))
         time.sleep(1)
 
+def wait_audio_log(message, timeout=15):
+    deadline=time.monotonic()+timeout
+    while True:
+        log=adb("logcat","-d","-s","TarjaAudio:I","*:S")
+        (OUT/"audio-decoder-metrics.txt").write_text(log,encoding="utf-8")
+        if message in log:
+            return
+        if time.monotonic()>=deadline:
+            raise AssertionError("Missing BASS decoder checkpoint: "+message)
+        time.sleep(1)
+
 def alive():
     if not adb("shell", "pidof", PACKAGE).strip():
         raise AssertionError("Player process stopped")
@@ -297,8 +308,15 @@ try:
     if position<100: raise AssertionError("Playback position did not advance before pause")
     adb("shell","input","keyevent","126")
     wait_media("12-resume","TarjaSmokeA",3)
+    native_audio="BASS open delivered" in adb("logcat","-d","-s","TarjaAudio:I","*:S")
+    if native_audio:
+        wait_audio_log("next source prepared off UI thread")
+    else:
+        print("Native BASS decoder not confirmed on this emulator; MediaSession fallback tested only")
     adb("shell","input","keyevent","87")
     wait_media("13-next","TarjaSmokeB",3,require_art=True)
+    if native_audio:
+        wait_audio_log("manual crossfade reused prepared source")
     shot("13-playing-next")
     alive()
     print("Classic signed APK install, navigation and MediaSession playback checks passed")
