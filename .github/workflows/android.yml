@@ -213,6 +213,10 @@ jobs:
             sleep 5
           done
           exit 1
+      - name: Prepare tagged audio fixtures
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          ffmpeg -version
       - name: Install and exercise classic UI
         uses: reactivecircus/android-emulator-runner@v2
         with:

@@ -46,7 +46,7 @@ def dump(name):
 
 def label_matches(node, label):
     for value in (node.get("text",""), node.get("content-desc","")):
-        if any(part.strip() in (label, label+".wav") for part in re.split(r"\n|, ",value)):
+        if any(part.strip() in (label, label+".wav", label+".mp3") for part in re.split(r"\n|, ",value)):
             return True
     return False
 
@@ -67,16 +67,30 @@ def wait_label(name, label, timeout=35):
 def seed_music():
     # Real MediaStore files: exercise a populated nested folder tree, not
     # only the empty-state screen. The short WAVs are generated for this test.
-    fixture = [("AlbumA","TarjaSmokeA.wav"),("AlbumA/Nested","TarjaSmokeNested.wav"),("AlbumB","TarjaSmokeB.wav")]
+    fixture = [("AlbumA","TarjaSmokeA.mp3"),("AlbumA/Nested","TarjaSmokeNested.wav"),("AlbumB","TarjaSmokeB.mp3")]
     with tempfile.TemporaryDirectory() as temp:
         for index, (folder, name) in enumerate(fixture):
             local = pathlib.Path(temp)/name
-            with wave.open(str(local),"wb") as w:
+            source=local.with_suffix(".source.wav") if local.suffix==".mp3" else local
+            with wave.open(str(source),"wb") as w:
                 w.setnchannels(1)
                 w.setsampwidth(2)
                 w.setframerate(22050)
                 tone = b"".join(struct.pack("<h",int(3500*math.sin(2*math.pi*(220+110*index)*i/22050))) for i in range(22050))
                 w.writeframes(tone*90)
+            if local.suffix==".mp3":
+                art=pathlib.Path(temp)/(local.stem+".ppm")
+                pixels=bytearray()
+                for y in range(320):
+                    for x in range(320):
+                        radius=math.hypot(x-160,y-160)
+                        ring=24 if int(radius/17)%2==0 else 0
+                        if index==0:
+                            pixels.extend((min(255,125+x//3+ring), 30+y//8, 36+y//6))
+                        else:
+                            pixels.extend((18+x//9, min(255,100+y//3+ring), 85+x//4))
+                art.write_bytes(b"P6\n320 320\n255\n"+pixels)
+                subprocess.run(["ffmpeg","-v","error","-y","-i",str(source),"-i",str(art),"-map","0:a:0","-map","1:v:0","-c:a","libmp3lame","-b:a","128k","-c:v","mjpeg","-q:v","3","-id3v2_version","3","-metadata","title="+local.stem,"-metadata","artist=Tarja Test Artist "+str(index),"-metadata","album=Shared Album","-disposition:v:0","attached_pic",str(local)],check=True,timeout=60)
             remote = "/storage/emulated/0/Music/TarjaSmoke/"+folder
             adb("shell","mkdir","-p",remote)
             adb("push",str(local),remote+"/"+name)
@@ -124,7 +138,7 @@ def swipe_fraction(x1, y1, x2, y2, duration, name):
     alive()
     shot(name+"-end")
 
-def wait_media(name, track, state, timeout=25):
+def wait_media(name, track, state, timeout=25, require_art=False):
     deadline=time.monotonic()+timeout
     while True:
         raw=adb("shell","dumpsys","media_session")
@@ -139,7 +153,9 @@ def wait_media(name, track, state, timeout=25):
             if cut: section=section[:match.end()-match.start()+cut.start()]
             status=re.search(r"state=PlaybackState\s*\{state=(?:[A-Z_]+\()?([0-9]+)\)?,\s*position=(-?\d+)",section)
             if status and int(status.group(1))==state and track in section:
-                return int(status.group(2))
+                metadata=re.search(r"metadata: size=(\d+)",section)
+                if not require_art or metadata and int(metadata.group(1))>=8:
+                    return int(status.group(2))
         if time.monotonic()>deadline:
             shot(name+"-failed")
             raise AssertionError("MediaSession did not reach "+track+" state="+str(state))
@@ -273,7 +289,8 @@ try:
     tap_label(home,"Треки")
     songs=wait_label("09-playback-library","TarjaSmokeA")
     tap_label(songs,"TarjaSmokeA")
-    wait_media("10-play","TarjaSmokeA",3)
+    wait_media("10-play","TarjaSmokeA",3,require_art=True)
+    shot("10-playing-art-a")
     time.sleep(3)
     adb("shell","input","keyevent","127")
     position=wait_media("11-pause","TarjaSmokeA",2)
@@ -281,7 +298,7 @@ try:
     adb("shell","input","keyevent","126")
     wait_media("12-resume","TarjaSmokeA",3)
     adb("shell","input","keyevent","87")
-    wait_media("13-next","TarjaSmokeB",3)
+    wait_media("13-next","TarjaSmokeB",3,require_art=True)
     shot("13-playing-next")
     alive()
     print("Classic signed APK install, navigation and MediaSession playback checks passed")

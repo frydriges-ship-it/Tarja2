@@ -6,7 +6,7 @@ import java.util.*;
 /** One floating-point BASSmix output with two independent decoding sources. SDK is supplied by the official build download. */
 final class BassEngine{
  final Context context;final int rate;Class<?> api,mix;int mixer;Source current,next,tail;float tailGain=1;boolean started,closed;
- final Map<String,Method> methods=new HashMap<>();
+ final Map<String,Method> methods=new HashMap<>();final Map<String,Integer> flags=new HashMap<>();
  final int[] eqHandles=new int[10];final Object[] eqParams=new Object[10];AudioTuning.Processor processor;Object dspCallback;int dspHandle;String tuningStatus="Не подключено";
  static final class Source{int handle;ParcelFileDescriptor file;int duration,frequency;boolean attached;}
  BassEngine(Context c,int rate)throws Exception{context=c;this.rate=rate;api=Class.forName("com.un4seen.bass.BASS");mix=Class.forName("com.un4seen.bass.BASSmix");if(!bool(api,"BASS_Init",-1,rate,0))throw new IllegalStateException("BASS_Init");try{call(api,"BASS_PluginLoad","libbassflac.so",0);}catch(Throwable ignored){}try{mixer=num(mix,"BASS_Mixer_StreamCreate",rate,2,flag(api,"BASS_SAMPLE_FLOAT")|flag(mix,"BASS_MIXER_NONSTOP"));if(mixer==0)throw new IllegalStateException("BASSmix");}catch(Throwable e){try{call(api,"BASS_Free");}catch(Throwable ignored){}throw new IllegalStateException(e);}}
@@ -15,7 +15,7 @@ final class BassEngine{
  void removeTuning(){try{if(dspHandle!=0)call(api,"BASS_ChannelRemoveDSP",mixer,dspHandle);}catch(Throwable ignored){}dspHandle=0;for(int i=0;i<eqHandles.length;i++){try{if(eqHandles[i]!=0)call(api,"BASS_ChannelRemoveFX",mixer,eqHandles[i]);}catch(Throwable ignored){}eqHandles[i]=0;eqParams[i]=null;}dspCallback=null;processor=null;}
  static Class<?> box(Class<?> c){if(c==int.class)return Integer.class;if(c==long.class)return Long.class;if(c==float.class)return Float.class;if(c==double.class)return Double.class;if(c==boolean.class)return Boolean.class;return c;}
  Object call(Class<?> type,String name,Object... args){try{StringBuilder key=new StringBuilder(type.getName()).append(name);for(Object a:args)key.append(':').append(a==null?"null":a.getClass().getName());String k=key.toString();Method found=methods.get(k);if(found==null){for(Method m:type.getMethods()){if(!m.getName().equals(name)||m.getParameterCount()!=args.length||!Modifier.isStatic(m.getModifiers()))continue;Class<?>[] ps=m.getParameterTypes();boolean ok=true;for(int i=0;i<ps.length;i++)if(args[i]!=null&&!box(ps[i]).isInstance(args[i])){ok=false;break;}if(ok){found=m;break;}}if(found==null)throw new NoSuchMethodException(name);methods.put(k,found);}return found.invoke(null,args);}catch(Throwable e){throw new IllegalStateException(name,e);}}
- int flag(Class<?> c,String name){try{return c.getField(name).getInt(null);}catch(Exception e){throw new IllegalStateException(name,e);}}
+ int flag(Class<?> c,String name){String key=c.getName()+":"+name;Integer cached=flags.get(key);if(cached!=null)return cached;try{int value=c.getField(name).getInt(null);flags.put(key,value);return value;}catch(Exception e){throw new IllegalStateException(name,e);}}
  int num(Class<?> c,String name,Object... a){return ((Number)call(c,name,a)).intValue();}
  long lng(Class<?> c,String name,Object... a){return ((Number)call(c,name,a)).longValue();}
  boolean bool(Class<?> c,String name,Object... a){return Boolean.TRUE.equals(call(c,name,a));}
