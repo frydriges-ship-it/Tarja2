@@ -201,7 +201,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
     }
     fun resume():Float {
         val s=active?:return -1f
-        if(!s.interactive||!s.ready||s.release==null)return -1f
+        if(!s.interactive||s.release==null)return -1f
         s.motion?.cancel();s.motion=null;s.release=null
         return s.progress
     }
@@ -212,7 +212,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
     fun release(commit:Boolean,velocity:Float) {
         val s=active?:return
         if(!s.interactive || s.release!=null)return
-        val r=Release(commit,velocity.coerceIn(-4f,4f))
+        val r=Release(commit,if(velocity.isFinite())velocity.coerceIn(-4f,4f) else 0f)
         Log.i("TarjaMotion","gestureRelease fraction="+s.progress+" commit="+commit+" velocity="+r.velocity)
         s.release=r
         if(s.ready)settle(s,r)
@@ -222,7 +222,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         return p*p*(3f-2f*p)
     }
     private fun apply(s:Scene,value:Float) {
-        val p=value.coerceIn(0f,1f)
+        val p=if(value.isFinite())value.coerceIn(0f,1f) else s.progress
         s.progress=p
         if(!s.ready)return
         val sign=if(s.sign!=0f) s.sign else 1f
@@ -234,8 +234,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         if(s.stableChrome) {
             val width=container.width.toFloat()
             val distance=if(s.interactive) width*.72f else 26f*density
-            val outAlpha=1f-smooth(p/.55f)
-            val inAlpha=smooth((p-.20f)/.80f)
+            val outAlpha=1f-smooth(p)
+            val inAlpha=1f
             move(s.outgoing,if(s.back)sign*distance*p else -distance*.38f*p,0f,1f-.035f*p)
             move(s.incoming,if(s.back)-sign*distance*.16f*(1f-p) else distance*(1f-p),0f,.97f+.03f*p)
             s.outgoing?.alpha=outAlpha;s.incoming?.alpha=inAlpha
@@ -303,7 +303,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val update=Consumer<Float>{if(active===s)apply(s,it)}
         val done=Runnable{if(active===s)complete(s,r.commit,true)}
         if(s.interactive) s.motion=NativeMotion.settleGesture(s.progress,end,r.velocity,update,done)
-        else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.vertical)s.duration.coerceIn(220,380) else if(s.library)(s.duration*.78f).toInt().coerceIn(200,280) else (s.duration*.75f).toInt().coerceIn(180,300),update,done)
+        else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.vertical)s.duration.coerceIn(120,600) else if(s.library)(s.duration*.78f).toInt().coerceIn(100,480) else (s.duration*.75f).toInt().coerceIn(90,450),update,done)
     }
     private fun complete(s:Scene,commit:Boolean,notify:Boolean) {
         if(active!==s)return
