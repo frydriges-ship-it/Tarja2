@@ -319,6 +319,23 @@ try:
         wait_audio_log("manual crossfade reused prepared source")
     shot("13-playing-next")
     alive()
+    # A cold launch with an already persisted catalog must not re-open the MediaStore cursor.
+    adb("shell","am","force-stop",PACKAGE)
+    adb("logcat","-c")
+    print(adb("shell","am","start","-W","-n",PACKAGE+"/.MainActivity"))
+    deadline=time.monotonic()+25
+    while True:
+        catalog=adb("logcat","-d","-s","TarjaCatalog:I","*:S")
+        if "Restored cached catalog without scanning:" in catalog: break
+        if time.monotonic()>=deadline: raise AssertionError("Cold start failed to restore saved catalog")
+        time.sleep(1)
+    time.sleep(5)
+    catalog=adb("logcat","-d","-s","TarjaCatalog:I","*:S")
+    (OUT/"catalog-restart.txt").write_text(catalog,encoding="utf-8")
+    if "Audio cursor " in catalog or "Direct Music count=" in catalog:
+        raise AssertionError("Unchanged catalog was scanned on cold launch")
+    alive()
+    shot("14-cached-restart")
     print("Classic signed APK install, navigation and MediaSession playback checks passed")
 
 finally:
