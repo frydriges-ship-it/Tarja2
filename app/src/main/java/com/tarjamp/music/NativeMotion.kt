@@ -37,8 +37,10 @@ object NativeMotion {
         return run(duration,{p->if(p>=1f)to else {val t=p*duration/1000f;val d=from-to;(to+(d+(speed+20f*d)*t)*exp(-20f*t)).coerceIn(0f,1f)}},update,done)
     }
     @JvmStatic fun settleGesture(from:Float,to:Float,velocity:Float,update:Consumer<Float>,done:Runnable?):Handle{
-        val duration=MuseMotionCurve.tunedDuration(from,to,velocity,gestureDuration)
-        return run(duration,{p->MuseMotionCurve.tunedSettle(from,to,velocity,duration,p,gestureSpring)},update,done)
+        val spring=gestureSpring
+        val speed=velocity.takeIf { it.isFinite() }?.coerceIn(-12f,12f) ?: 0f
+        val duration=MuseMotionCurve.tunedDuration(from,to,speed,gestureDuration)
+        return run(duration,{p->MuseMotionCurve.tunedSettle(from,to,speed,duration,p,spring)},update,done)
     }
     @JvmStatic fun cancelView(view:View){views.remove(view)?.cancel()}
     @JvmStatic fun transform(view:View,x:Float,y:Float,alpha:Float,scale:Float,duration:Int,done:Runnable?){
