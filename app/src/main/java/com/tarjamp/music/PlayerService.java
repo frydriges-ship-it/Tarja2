@@ -8,7 +8,7 @@ import android.os.*;
 import java.util.*;
 
 public class PlayerService extends Service {
-    static final String TOGGLE="com.tarjamp.TOGGLE", NEXT="com.tarjamp.NEXT", PREV="com.tarjamp.PREV", STOP="com.tarjamp.STOP";
+    static final String TOGGLE="com.tarjamp.TOGGLE", NEXT="com.tarjamp.NEXT", PREV="com.tarjamp.PREV", STOP="com.tarjamp.STOP", FAVORITE="com.tarjamp.FAVORITE";
     static final int NOTICE=8;
     final LocalBinder binder=new LocalBinder();
     final ArrayList<Track> queue=new ArrayList<>();
@@ -37,7 +37,7 @@ public class PlayerService extends Service {
     }
     final BroadcastReceiver noisy=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){pause();}};
     @Override public int onStartCommand(Intent intent,int flags,int id){
-        if(intent!=null){String a=intent.getAction();if(TOGGLE.equals(a))toggle();else if(NEXT.equals(a))next();else if(PREV.equals(a))previous();else if(STOP.equals(a))stopPlayback();}
+        if(intent!=null){String a=intent.getAction();if(TOGGLE.equals(a))toggle();else if(NEXT.equals(a))next();else if(PREV.equals(a))previous();else if(STOP.equals(a))stopPlayback();else if(FAVORITE.equals(a)){Track t=current();if(t!=null){android.content.SharedPreferences prefs=getSharedPreferences("design",0);Set<String> ids=new HashSet<>(prefs.getStringSet("favorites",Collections.emptySet()));String key=Long.toString(t.id);if(!ids.add(key))ids.remove(key);prefs.edit().putStringSet("favorites",ids).apply();publishWidget();if(listener!=null)listener.run();}}}
         return START_NOT_STICKY;
     }
     Track current(){return index>=0&&index<queue.size()?queue.get(index):null;}
@@ -140,7 +140,7 @@ public class PlayerService extends Service {
         }else{getSystemService(NotificationManager.class).cancel(NOTICE);session.setMetadata(null);}
         publishWidget();if(listener!=null)listener.run();
     }
-    void publishWidget(){Track t=current();int following=upcomingIndex();Track next=repeat?t:following>=0&&following<queue.size()?queue.get(following):null;MuseWidget.publish(this,t,sessionArt,isPlaying(),audioDescription,next,position(),duration());}
+    void publishWidget(){Track t=current();int following=upcomingIndex();Track next=repeat?t:following>=0&&following<queue.size()?queue.get(following):null;MuseWidget.publish(this,t,sessionArt,isPlaying(),audioDescription,next,position(),duration(),t!=null&&getSharedPreferences("design",0).getStringSet("favorites",Collections.emptySet()).contains(Long.toString(t.id)));}
     PendingIntent action(String a,int r){return PendingIntent.getService(this,r,new Intent(this,PlayerService.class).setAction(a),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
     Notification notification(Track t){return new Notification.Builder(this,"playback").setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(t.title).setContentText(t.artist).setLargeIcon(sessionArt).setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("notificationPage",getSharedPreferences("design",0).getInt("notificationTarget",0)==1?"queue":"player"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)).setVisibility(Notification.VISIBILITY_PUBLIC).setOnlyAlertOnce(true).setColorized(getSharedPreferences("design",0).getBoolean("notificationColor",false)).setColor(getSharedPreferences("design",0).getInt("accent",0xFFA9B7FF)).addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous,"Назад",action(PREV,1)).build()).addAction(new Notification.Action.Builder(isPlaying()?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,isPlaying()?"Пауза":"Играть",action(TOGGLE,2)).build()).addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next,"Вперёд",action(NEXT,3)).build()).setDeleteIntent(action(STOP,4)).setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2)).build();}
     @Override public void onDestroy(){closing=true;sessionArtGeneration++;if(sessionArtTask!=null)sessionArtTask.cancel(true);sessionArtWorker.shutdownNow();savePosition();handler.removeCallbacksAndMessages(null);tagReader.shutdownNow();listener=null;unregisterReceiver(noisy);releasePlayer();audio.abandonAudioFocusRequest(focus);session.release();super.onDestroy();}
