@@ -6,8 +6,8 @@ import java.util.*;
 /** One floating-point BASSmix output with two independent decoding sources. SDK is supplied by the official build download. */
 final class BassEngine{
  static final java.util.concurrent.Semaphore DEVICE_LEASE=new java.util.concurrent.Semaphore(1,true);
- final Context context;final int rate;Class<?> api,mix;int mixer;boolean leased;Source current,next,tail;float tailGain=1;boolean started,closed;
- final Map<String,Method> methods=new HashMap<>();final Map<String,Integer> flags=new HashMap<>();
+ final Context context;final int rate;Class<?> api,mix;int mixer;boolean leased;Source current,next,tail;float tailGain=1;boolean started;volatile boolean closed;final Object decodeLock=new Object();int decoding;final Set<Source> staged=new HashSet<>();
+ final Map<String,Method> methods=new java.util.concurrent.ConcurrentHashMap<>();final Map<String,Integer> flags=new java.util.concurrent.ConcurrentHashMap<>();
  final int[] eqHandles=new int[10];final Object[] eqParams=new Object[10];AudioTuning.Processor processor;Object dspCallback;int dspHandle;String tuningStatus="Не подключено";
  static final class Source{int handle;ParcelFileDescriptor file;int duration,frequency;boolean attached;}
  BassEngine(Context c,int rate)throws Exception{context=c;this.rate=rate;api=Class.forName("com.un4seen.bass.BASS");mix=Class.forName("com.un4seen.bass.BASSmix");if(!bool(api,"BASS_Init",-1,rate,0))throw new IllegalStateException("BASS_Init");try{call(api,"BASS_PluginLoad","libbassflac.so",0);}catch(Throwable ignored){}try{mixer=num(mix,"BASS_Mixer_StreamCreate",rate,2,flag(api,"BASS_SAMPLE_FLOAT")|flag(mix,"BASS_MIXER_NONSTOP"));if(mixer==0)throw new IllegalStateException("BASSmix");}catch(Throwable e){try{call(api,"BASS_Free");}catch(Throwable ignored){}throw new IllegalStateException(e);}}
@@ -25,7 +25,11 @@ final class BassEngine{
  boolean attach(Source s){if(s==null)return false;if(s.attached)return true;s.attached=bool(mix,"BASS_Mixer_StreamAddChannel",mixer,s.handle,0);return s.attached;}
  void free(Source s){if(s==null)return;try{if(s.attached)call(mix,"BASS_Mixer_ChannelRemove",s.handle);}catch(Throwable ignored){}try{if(s.handle!=0)call(api,"BASS_StreamFree",s.handle);}catch(Throwable ignored){}try{if(s.file!=null)s.file.close();}catch(Exception ignored){}}
  boolean open(Track t,int pos){current=decode(t);if(current==null||!attach(current))return false;if(pos>0)seek(pos);return true;}
- boolean prepare(Track t){cancelNext();next=decode(t);return next!=null;}
+ /** Decode an unattached source on the preparation worker; BASS_Free is deferred until that worker releases its lease. */
+ Source decodeDetached(Track t){synchronized(decodeLock){if(closed)return null;decoding++;}Source result=null;try{result=decode(t);synchronized(decodeLock){if(closed){free(result);result=null;}else if(result!=null)staged.add(result);}return result;}finally{boolean finish;synchronized(decodeLock){decoding--;finish=closed&&decoding==0;}if(finish)finishClose();}}
+ boolean acceptPrepared(Source s){if(s==null)return false;synchronized(decodeLock){if(closed||!staged.remove(s))return false;cancelNext();next=s;return true;}}
+ void discardDetached(Source s){if(s==null)return;synchronized(decodeLock){if(!closed&&staged.remove(s))free(s);}}
+ boolean switchWithPreparedTail(){Source incoming=next;if(incoming==null||incoming.attached)return false;setVolume(incoming,0);if(!attach(incoming))return false;next=null;clearTail();tail=current;current=incoming;return true;}
  boolean beginFade(){if(next==null)return false;setVolume(next,0);return attach(next);}
  boolean adopt(){if(next==null)return false;if(!attach(next))return false;Source old=current;current=next;next=null;free(old);return true;}
  boolean switchWithTail(Track t){Source incoming=decode(t);if(incoming==null)return false;setVolume(incoming,0);if(!attach(incoming)){free(incoming);return false;}clearTail();tail=current;current=incoming;return true;}
@@ -52,5 +56,6 @@ final class BassEngine{
  void setVolume(Source s,float v){if(s!=null)try{call(api,"BASS_ChannelSetAttribute",s.handle,flag(api,"BASS_ATTRIB_VOL"),Math.max(0,Math.min(2,v)));}catch(Throwable ignored){}}
  void volumes(float overall,float pan,float gain,float nextGain,float f,boolean fading){try{call(api,"BASS_ChannelSetAttribute",mixer,flag(api,"BASS_ATTRIB_VOL"),Math.max(0,Math.min(1,overall)));call(api,"BASS_ChannelSetAttribute",mixer,flag(api,"BASS_ATTRIB_PAN"),pan);}catch(Throwable ignored){}float a=fading?(float)Math.cos(f*Math.PI/2):1,b=fading?(float)Math.sin(f*Math.PI/2):0;setVolume(current,gain*a);setVolume(next,nextGain*b);}
  void speed(float speed){if(current!=null&&current.frequency>0)try{call(api,"BASS_ChannelSetAttribute",current.handle,flag(api,"BASS_ATTRIB_FREQ"),current.frequency*speed);}catch(Throwable ignored){}}
- void close(){if(closed)return;closed=true;try{pause();removeTuning();clearTail();cancelNext();free(current);current=null;try{if(mixer!=0)call(api,"BASS_StreamFree",mixer);}catch(Throwable ignored){}try{call(api,"BASS_Free");}catch(Throwable ignored){}}finally{if(leased){leased=false;DEVICE_LEASE.release();}}}
+ void close(){boolean finish;synchronized(decodeLock){if(closed)return;closed=true;pause();finish=decoding==0;}if(finish)finishClose();}
+ private void finishClose(){try{synchronized(decodeLock){for(Source s:staged)free(s);staged.clear();}removeTuning();clearTail();cancelNext();free(current);current=null;try{if(mixer!=0)call(api,"BASS_StreamFree",mixer);}catch(Throwable ignored){}try{call(api,"BASS_Free");}catch(Throwable ignored){}}finally{if(leased){leased=false;DEVICE_LEASE.release();}}}
 }
