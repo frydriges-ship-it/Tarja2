@@ -137,7 +137,7 @@ def wait_media(name, track, state, timeout=25):
             section=raw[match.start():match.start()+9000]
             cut=re.search(r"(?m)^\s*package=(?!"+re.escape(PACKAGE)+r"\s*$)",section[match.end()-match.start():])
             if cut: section=section[:match.end()-match.start()+cut.start()]
-            status=re.search(r"state=PlaybackState\s*\{state=(\d+),\s*position=(-?\d+)",section)
+            status=re.search(r"state=PlaybackState\s*\{state=(?:[A-Z_]+\()?([0-9]+)\)?,\s*position=(-?\d+)",section)
             if status and int(status.group(1))==state and track in section:
                 return int(status.group(2))
         if time.monotonic()>deadline:

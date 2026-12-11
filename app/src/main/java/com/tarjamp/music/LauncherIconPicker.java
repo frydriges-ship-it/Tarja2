@@ -60,6 +60,6 @@ final class LauncherIconPicker {
     }
     void open(){
         ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.addView(body);
-        new AlertDialog.Builder(a).setTitle("Иконка TARJA MUSE").setView(scroll).setNegativeButton("Отмена",null).setNeutralButton("По умолчанию",(d,w)->{try{apply(a,0);Toast.makeText(a,"Иконка изменена",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(a,"Не удалось изменить иконку: "+e.getMessage(),Toast.LENGTH_LONG).show();}}).setPositiveButton("Применить",(d,w)->{try{apply(a,selected[0]*8+selected[1]);Toast.makeText(a,"Иконка изменена",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(a,"Не удалось изменить иконку: "+e.getMessage(),Toast.LENGTH_LONG).show();}}).show();
+        new MuseDialogs.Builder(a).setTitle("Иконка TARJA MUSE").setView(scroll).setNegativeButton("Отмена",null).setNeutralButton("По умолчанию",(d,w)->{try{apply(a,0);Toast.makeText(a,"Иконка изменена",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(a,"Не удалось изменить иконку: "+e.getMessage(),Toast.LENGTH_LONG).show();}}).setPositiveButton("Применить",(d,w)->{try{apply(a,selected[0]*8+selected[1]);Toast.makeText(a,"Иконка изменена",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(a,"Не удалось изменить иконку: "+e.getMessage(),Toast.LENGTH_LONG).show();}}).show();
     }
 }

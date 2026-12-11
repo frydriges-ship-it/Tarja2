@@ -45,6 +45,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             return super.dispatchNestedPreScroll(dx,dy,consumed,offsetInWindow,type)
         }
     }
+    private val alphabet=AlphabetRail()
     init{
         list.layoutManager=layout;list.adapter=rows;list.itemAnimator=null
         list.setHasFixedSize(true);list.clipToPadding=false
@@ -66,8 +67,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         }).attachToRecyclerView(list)
         addView(alphabet,LayoutParams(host.dp(24f),-1,Gravity.RIGHT));alphabet.visibility=View.GONE
     }
-    private val alphabet=AlphabetRail()
-    private inner class AlphabetRail:View(host){val paint=Paint(3);var last=-1;var letters=emptyList<String>();var indexes=emptyList<Int>();fun rebuild(){val found=linkedMapOf<String,Int>();if(host.sortMode==0&&!host.reverseSort&&!grid&&entries.size>=35&&entries.all{it.kind=="track"})entries.forEachIndexed{i,e->val key=e.name.trim().firstOrNull()?.uppercaseChar()?.toString()?:"#";if(!found.containsKey(key))found[key]=i};letters=found.keys.toList();indexes=found.values.toList();visibility=if(letters.size>=4)VISIBLE else GONE;invalidate()}
+    private inner class AlphabetRail:View(host){val paint=Paint(3);var last=-1;var letters=emptyList<String>();var indexes=emptyList<Int>();fun rebuild(){val found=linkedMapOf<String,Int>();if(host.sortMode==0&&!host.reverseSort&&!grid&&entries.size>=35&&entries.all{it.kind=="track"})entries.forEachIndexed{i,e->val key=e.name.trim().firstOrNull()?.uppercaseChar()?.toString()?:"#";if(!found.containsKey(key))found[key]=i};letters=found.keys.toList();indexes=found.values.toList();visibility=if(letters.size>=4)VISIBLE else GONE;list.setPadding(host.dp(host.skin.listInset.toFloat()),0,host.dp((host.skin.listInset+if(visibility==VISIBLE)24 else 0).toFloat()),host.dp(8f));invalidate()}
         override fun onDraw(canvas:Canvas){if(letters.isEmpty())return;paint.color=host.muted;paint.textSize=host.dp(10f).toFloat();paint.textAlign=Paint.Align.CENTER;val step=height.toFloat()/letters.size;letters.forEachIndexed{i,s->canvas.drawText(s,width/2f,step*(i+.5f)+paint.textSize*.33f,paint)}}
         override fun onTouchEvent(e:MotionEvent):Boolean{if(letters.isEmpty())return false;if(e.actionMasked==MotionEvent.ACTION_DOWN||e.actionMasked==MotionEvent.ACTION_MOVE){parent?.requestDisallowInterceptTouchEvent(true);val i=(e.y/height*letters.size).toInt().coerceIn(0,letters.lastIndex);if(last!=i){last=i;layout.scrollToPositionWithOffset(indexes[i],0);host.haptic(this,"drag")};return true};if(e.actionMasked==MotionEvent.ACTION_UP||e.actionMasked==MotionEvent.ACTION_CANCEL){last=-1;parent?.requestDisallowInterceptTouchEvent(false);return true};return true}}
     fun trackSwipeAt(x:Float,y:Float):Boolean{if(grid||host.selectingTracks)return false;val xy=IntArray(2);list.getLocationOnScreen(xy);if(x-xy[0]>list.width-host.dp(28f)&&alphabet.visibility==VISIBLE)return false;val view=list.findChildViewUnder(x-xy[0],y-xy[1])?:return false;return (list.getChildViewHolder(view) as? Row)?.entry?.kind=="track"}
