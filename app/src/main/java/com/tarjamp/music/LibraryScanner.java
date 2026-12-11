@@ -48,6 +48,8 @@ final class LibraryScanner {
         }else{r.tracks.addAll(index.values());if(r.tracks.isEmpty()&&r.message.isEmpty()&&!root.isEmpty())r.message="Выбранная папка не найдена в индексе. Выбери её заново для прямого сканирования.";}
         r.tracks.sort(Comparator.comparing(t->t.title,String.CASE_INSENSITIVE_ORDER));return r;
     }
+    /** Cheap provider revision, not a file traversal. Include every mounted volume and database version. */
+    static String revision(Context c){if(Build.VERSION.SDK_INT<30)return "";try{ArrayList<String> volumes=new ArrayList<>(MediaStore.getExternalVolumeNames(c));Collections.sort(volumes);StringBuilder stamp=new StringBuilder();for(String volume:volumes)stamp.append(volume).append(':').append(MediaStore.getVersion(c,volume)).append(':').append(MediaStore.getGeneration(c,volume)).append(';');return stamp.toString();}catch(Exception e){return "";}}
     static void readIndex(Context c,String root,Map<String,Track> out){
         Set<String> volumes=Build.VERSION.SDK_INT>=29?MediaStore.getExternalVolumeNames(c):Collections.singleton("external");
         if(volumes.isEmpty())volumes=Collections.singleton("external");
