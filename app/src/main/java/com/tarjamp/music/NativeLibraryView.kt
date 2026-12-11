@@ -13,6 +13,9 @@ import android.text.TextUtils
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ItemTouchHelper
+import android.graphics.Canvas
+import android.graphics.Paint
 import java.util.concurrent.Future
 
 /** Native recycled rows with real view coordinates for the shared title and cover. */
@@ -56,7 +59,19 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             }
         })
         addView(list,LayoutParams(-1,-1))
+        if(!grid)ItemTouchHelper(object:ItemTouchHelper.SimpleCallback(0,ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT){
+            override fun getMovementFlags(rv:RecyclerView,holder:RecyclerView.ViewHolder):Int{val e=(holder as? Row)?.entry;return makeMovementFlags(0,if(active()&&!host.selectingTracks&&!host.screenAnimating&&e?.kind=="track")ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT else 0)}
+            override fun onMove(rv:RecyclerView,source:RecyclerView.ViewHolder,target:RecyclerView.ViewHolder)=false
+            override fun onSwiped(holder:RecyclerView.ViewHolder,direction:Int){val i=holder.bindingAdapterPosition;val e=(holder as? Row)?.entry;if(i>=0&&i<entries.size)rows.notifyItemChanged(i);if(e!=null&&active()&&e.kind=="track")host.swipeTrack(e.track,direction==ItemTouchHelper.RIGHT)}
+        }).attachToRecyclerView(list)
+        addView(alphabet,LayoutParams(host.dp(24f),-1,Gravity.RIGHT));alphabet.visibility=View.GONE
     }
+    private val alphabet=AlphabetRail()
+    private inner class AlphabetRail:View(host){val paint=Paint(3);var last=-1;var letters=emptyList<String>();var indexes=emptyList<Int>();fun rebuild(){val found=linkedMapOf<String,Int>();if(host.sortMode==0&&!host.reverseSort&&!grid&&entries.size>=35&&entries.all{it.kind=="track"})entries.forEachIndexed{i,e->val key=e.name.trim().firstOrNull()?.uppercaseChar()?.toString()?:"#";if(!found.containsKey(key))found[key]=i};letters=found.keys.toList();indexes=found.values.toList();visibility=if(letters.size>=4)VISIBLE else GONE;invalidate()}
+        override fun onDraw(canvas:Canvas){if(letters.isEmpty())return;paint.color=host.muted;paint.textSize=host.dp(10f).toFloat();paint.textAlign=Paint.Align.CENTER;val step=height.toFloat()/letters.size;letters.forEachIndexed{i,s->canvas.drawText(s,width/2f,step*(i+.5f)+paint.textSize*.33f,paint)}}
+        override fun onTouchEvent(e:MotionEvent):Boolean{if(letters.isEmpty())return false;if(e.actionMasked==MotionEvent.ACTION_DOWN||e.actionMasked==MotionEvent.ACTION_MOVE){parent?.requestDisallowInterceptTouchEvent(true);val i=(e.y/height*letters.size).toInt().coerceIn(0,letters.lastIndex);if(last!=i){last=i;layout.scrollToPositionWithOffset(indexes[i],0);host.haptic(this,"drag")};return true};if(e.actionMasked==MotionEvent.ACTION_UP||e.actionMasked==MotionEvent.ACTION_CANCEL){last=-1;parent?.requestDisallowInterceptTouchEvent(false);return true};return true}}
+    fun trackSwipeAt(x:Float,y:Float):Boolean{if(grid||host.selectingTracks)return false;val xy=IntArray(2);list.getLocationOnScreen(xy);if(x-xy[0]>list.width-host.dp(28f)&&alphabet.visibility==VISIBLE)return false;val view=list.findChildViewUnder(x-xy[0],y-xy[1])?:return false;return (list.getChildViewHolder(view) as? Row)?.entry?.kind=="track"}
+    fun updatePlaybackRows(){for(i in 0 until list.childCount){val row=list.getChildViewHolder(list.getChildAt(i)) as? Row?:continue;row.updatePulse()}}
     private var zooming=false
     private var zoomStart=0f
     private var zoomFactor=1f
@@ -117,7 +132,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     }
     private fun active()=host.libraryList===this
     private fun id(e:MainActivity.LibraryEntry)=if(e.kind=="track")"track:"+e.track.id else e.kind+":"+e.path
-    fun replace(items:List<MainActivity.LibraryEntry>){val same=entries.size==items.size&&entries.indices.all{i->val a=entries[i];val b=items[i];id(a)==id(b)&&a.name==b.name&&a.track===b.track&&a.count==b.count&&a.duration==b.duration};if(!same){val previous=entries;val updated=items.toList();val diff=androidx.recyclerview.widget.DiffUtil.calculateDiff(object:androidx.recyclerview.widget.DiffUtil.Callback(){override fun getOldListSize()=previous.size;override fun getNewListSize()=updated.size;override fun areItemsTheSame(a:Int,b:Int)=id(previous[a])==id(updated[b]);override fun areContentsTheSame(a:Int,b:Int):Boolean{val x=previous[a];val y=updated[b];return x.name==y.name&&x.track===y.track&&x.count==y.count&&x.duration==y.duration}},false);entries=updated;diff.dispatchUpdatesTo(rows)}else refreshRows();pending?.let{scrollToEntry(it[0],it[1])}}
+    fun replace(items:List<MainActivity.LibraryEntry>){val same=entries.size==items.size&&entries.indices.all{i->val a=entries[i];val b=items[i];id(a)==id(b)&&a.name==b.name&&a.track===b.track&&a.count==b.count&&a.duration==b.duration};if(!same){val previous=entries;val updated=items.toList();val diff=androidx.recyclerview.widget.DiffUtil.calculateDiff(object:androidx.recyclerview.widget.DiffUtil.Callback(){override fun getOldListSize()=previous.size;override fun getNewListSize()=updated.size;override fun areItemsTheSame(a:Int,b:Int)=id(previous[a])==id(updated[b]);override fun areContentsTheSame(a:Int,b:Int):Boolean{val x=previous[a];val y=updated[b];return x.name==y.name&&x.track===y.track&&x.count==y.count&&x.duration==y.duration}},false);entries=updated;diff.dispatchUpdatesTo(rows);alphabet.rebuild()}else refreshRows();pending?.let{scrollToEntry(it[0],it[1])}}
     fun refreshRows(){for(i in 0 until list.childCount){val h=list.getChildViewHolder(list.getChildAt(i)) as? Row?:continue;h.entry?.let{h.highlight(it)}}}
     fun firstIndex()=layout.findFirstVisibleItemPosition().coerceAtLeast(0)
     fun firstOffset()=layout.findViewByPosition(firstIndex())?.top?:0
@@ -167,6 +182,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         private val meta=host.text("",host.skin.listMeta,host.muted)
         private val more=ImageView(host)
         private val labels=LinearLayout(host)
+        private val pulse=TrackPulseView(host)
         var entry:MainActivity.LibraryEntry?=null
         var task:Future<*>?=null
         init{
@@ -181,7 +197,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             if(grid||sessions)box.addView(labels,LinearLayout.LayoutParams(-1,-2).apply{topMargin=gap})else box.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
             name.typeface=FontCatalog.medium(host.fontStyle);name.maxLines=if(grid)2 else host.skin.listLines;name.ellipsize=TextUtils.TruncateAt.END
             sub.maxLines=if(grid)1 else host.skin.listLines;sub.ellipsize=TextUtils.TruncateAt.END;meta.maxLines=1;meta.ellipsize=TextUtils.TruncateAt.END
-            labels.addView(name);labels.addView(sub);labels.addView(meta);more.scaleType=ImageView.ScaleType.CENTER_INSIDE
+            labels.addView(name);labels.addView(sub);labels.addView(meta);labels.addView(pulse,LinearLayout.LayoutParams(-1,host.dp(16f)));pulse.visibility=View.GONE;more.scaleType=ImageView.ScaleType.CENTER_INSIDE
             if(!grid&&!sessions)box.addView(more,LinearLayout.LayoutParams(host.dp(34f),host.dp(44f)))
             box.setOnClickListener{val e=entry?:return@setOnClickListener;if(active()){
                 val raw=rect(art);if(raw!=null){val origin=IntArray(2);host.screenHost.getLocationInWindow(origin);raw.offset(origin[0].toFloat(),origin[1].toFloat())}
@@ -190,12 +206,14 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             box.setOnLongClickListener{val e=entry;if(e!=null&&active()){host.longLibraryEntry(e);true}else false}
             more.setOnClickListener{val e=entry;if(active()&&e!=null&&e.kind=="track"){if(host.selectingTracks)host.toggleSelected(e.track)else host.trackMenu(e.track)}}
         }
+        fun updatePulse(){val e=entry?:return;val current=e.kind=="track"&&host.isPlayingTrack(e.track);val playing=current&&host.service?.isPlaying()==true;val label=if(current)(if(playing)"▶  " else "Ⅱ  ")+e.name else e.name;if(name.text.toString()!=label&&hiddenTitle!=id(e))name.text=label;pulse.bind(if(current&&!grid)e.track else null)}
         fun highlight(e:MainActivity.LibraryEntry){
             val track=e.kind=="track";val current=track&&host.isPlayingTrack(e.track);val selected=track&&host.selectingTracks&&host.selectedTracks.contains(e.track.id)
             box.background=if(selected||current)host.skin.row(selected,current) else host.skin.libraryCard(grid);name.setTextColor(if(current)host.accent else host.fg)
             name.alpha=if(hiddenTitle==id(e))0f else 1f
             art.visibility=if(!geometry.cover())View.GONE else if(hiddenCover==id(e))View.INVISIBLE else View.VISIBLE
             art.alpha=1f
+            updatePulse()
             more.setImageDrawable(PlayerIcon(if(track)if(selected)"check" else "more" else "forward",if(selected)host.accent else host.muted,host.dp(20f)));more.contentDescription=if(track)"Действия трека" else "Открыть";more.isClickable=track
         }
         fun bind(e:MainActivity.LibraryEntry,index:Int){
