@@ -15,12 +15,18 @@ OUT.mkdir(exist_ok=True)
 PACKAGE = "com.tarjamp.music"
 
 def adb(*args, binary=False):
-    return subprocess.check_output(["adb", *args], stderr=subprocess.STDOUT, text=not binary)
+    try:
+        return subprocess.check_output(["adb", *args], stderr=subprocess.STDOUT, text=not binary, timeout=90 if args and args[0] in ("install", "push") else 30)
+    except subprocess.TimeoutExpired as exc:
+        print("ADB timeout: "+repr(args), flush=True)
+        raise
 
 def shot(name):
+    print("Screenshot: "+name, flush=True)
     (OUT / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p", binary=True))
 
 def dump(name):
+    print("Hierarchy: "+name, flush=True)
     error = None
     for _ in range(4):
         try:
@@ -29,7 +35,7 @@ def dump(name):
             data = adb("shell", "cat", "/sdcard/window.xml")
             ET.fromstring(data)
             break
-        except (subprocess.CalledProcessError, ET.ParseError) as e:
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ET.ParseError) as e:
             error = e
             time.sleep(1)
     else:
@@ -96,6 +102,7 @@ def dock_bounds(root):
     return controls
 
 def tap_label(root, label):
+    print("Tap: "+label, flush=True)
     for node in root.iter("node"):
         if label_matches(node,label):
             bounds = [int(x) for x in re.findall(r"\d+", node.attrib["bounds"])]
@@ -289,5 +296,5 @@ finally:
                 if "FATAL EXCEPTION" in line and any("Process: "+PACKAGE in v for v in lines[i:i+5]):
                     print("\n".join(lines[i:i+45]))
             raise AssertionError("Fatal exception in application")
-    except subprocess.CalledProcessError:
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
         pass
