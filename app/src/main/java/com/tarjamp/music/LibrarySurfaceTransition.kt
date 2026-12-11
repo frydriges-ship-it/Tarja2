@@ -162,7 +162,7 @@ class LibrarySurfaceTransition(
     }
     private fun smooth(v:Float):Float {val p=v.coerceIn(0f,1f);return p*p*(3f-2f*p)}
     private fun apply(value:Float){
-        progress=value.coerceIn(0f,1f)
+        progress=if(value.isFinite())value.coerceIn(0f,1f) else progress
         if(!ready||ended)return
         val p=progress
         frames++
@@ -224,23 +224,26 @@ class LibrarySurfaceTransition(
             outgoing.translationX=side*distance*p
             incoming.translationX=-side*distance*.16f*(1f-p)
         }else{
-            outgoing.alpha=1f-smooth(p/.46f)
-            incoming.alpha=smooth((p-.44f)/.56f)
+            // Keep an opaque destination behind the outgoing surface; the old fade-through
+            // briefly hid both lists and exposed the bare viewport.
+            incoming.alpha=1f
+            outgoing.alpha=1f-smooth(p)
         }
         if(mode!=0){cover?.frame(p);title?.frame(p)}
 
     }
     // Re-grab an already settling interactive scene without recreating either surface.
     fun resume():Float {
-        if(!interactive||!ready||ended||pending==null)return -1f
+        if(!interactive||ended||pending==null)return -1f
         animation?.cancel();animation=null;pending=null
         return progress
     }
     fun drag(p:Float){if(interactive&&pending==null&&!ended)apply(p)}
     fun release(commit:Boolean,velocity:Float){
         if(!interactive||ended||pending!=null)return
-        pending=commit to velocity
-        if(ready)settle(commit,velocity)
+        val speed=if(velocity.isFinite())velocity.coerceIn(-4f,4f) else 0f
+        pending=commit to speed
+        if(ready)settle(commit,speed)
     }
     private fun settle(commit:Boolean,velocity:Float){
         val end=if(commit)1f else 0f
