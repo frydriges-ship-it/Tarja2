@@ -25,7 +25,7 @@ final class DiscoveryFeed {
  }
  long signature(){long s=host.tracks.size()*31L+host.favorites.hashCode();if(!host.tracks.isEmpty())s=s*31+host.tracks.get(host.tracks.size()-1).id;return s;}
  void playbackChanged(Track t){if(online!=null)online.localPlayback(t);long id=t==null?-1:t.id;if(activeTrack==Long.MIN_VALUE){activeTrack=id;return;}if(activeTrack==id)return;activeTrack=id;refreshIfChanged();}
- void refreshIfChanged(){if(content==null)return;long next=signature();if(next==stamp)return;stamp=next;if(online!=null&&online.attached&&online.displayed.isEmpty()&&!online.busy)online.refresh(false);int y=scroll.getScrollY();content.removeAllViews();render();scroll.post(()->scroll.scrollTo(0,y));}
+ void refreshIfChanged(){if(content==null)return;long next=signature();if(next==stamp)return;stamp=next;if(online!=null&&online.attached)online.refresh(false);int y=scroll.getScrollY();content.removeAllViews();render();scroll.post(()->scroll.scrollTo(0,y));}
  void section(String heading,String sub){TextView t=words(heading,24,host.fg);t.setTypeface(FontCatalog.medium(host.fontStyle));add(content,t);if(!sub.isEmpty())add(content,words(sub,12,host.muted));gap(content,12);}
  LinearLayout rail(){HorizontalScrollView h=new HorizontalScrollView(host);h.setHorizontalScrollBarEnabled(false);h.setClipToPadding(false);h.setFillViewport(false);LinearLayout row=host.horizontal();row.setGravity(Gravity.TOP);h.addView(row,new FrameLayout.LayoutParams(-2,-2));add(content,h);return row;}
  GradientDrawable gradient(int a,int b,int radius){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a,b});d.setCornerRadius(dp(radius));return d;}
@@ -76,8 +76,8 @@ final class DiscoveryFeed {
    for(Track t:personal){String k=AlbumArtKey.group(t.artist,t.album);exposure.remove(k);exposure.add(k);}
    while(exposure.size()>Math.min(8000,Math.max(300,all.size())))exposure.remove(0);
    prefs.edit().putString("localAlbumExposure",new org.json.JSONArray(exposure).toString()).remove("localExposure").apply();
-   feature(featured,"Для тебя",scores.isEmpty()?"Находки из твоей коллекции":"Подборка по истории и музыкальным предпочтениям");
-   if(personal.size()>1){section("Ещё для тебя","Разные исполнители · ротация рекомендаций");albumRail(personal.subList(1,personal.size()));gap(content,22);}
+   feature(featured,"Из твоей медиатеки",scores.isEmpty()?"Находки из твоей коллекции":"Локальная подборка по истории прослушивания");
+   if(personal.size()>1){section("Послушай из коллекции","Разные исполнители · локальная музыка");albumRail(personal.subList(1,personal.size()));gap(content,22);}
    if(host.designFlag("tsunamiMoods",true)){section("Под настроение","ЦУНАМИ");LinearLayout r=rail();String[] moods={"Энергичная","Спокойная","Позитивная","Меланхоличная"};for(int i=0;i<moods.length;i++){final String mood=moods[i];banner(r,"ЦУНАМИ по настроению",mood,i,()->wave("Вся коллекция",mood,"",0,"","",0));}gap(content,26);}
    ArrayList<Track> added=new ArrayList<>();for(Track t:all)if(t.addedAt>0)added.add(t);added.sort((a,b)->Long.compare(b.addedAt,a.addedAt));HashSet<String> personalAlbums=new HashSet<>();for(Track x:personal)personalAlbums.add(AlbumArtKey.group(x.artist,x.album));added.removeIf(t->personalAlbums.contains(AlbumArtKey.group(t.artist,t.album)));if(!added.isEmpty()){section("Недавно добавлено","Новые записи в твоей коллекции");albumRail(added);gap(content,26);}
    ArrayList<Track> related=new ArrayList<>();if(!featured.genre.trim().isEmpty()){for(Track t:shuffled)if(!t.artist.equals(featured.artist)&&t.genre.equalsIgnoreCase(featured.genre))related.add(t);}related.removeIf(t->personalAlbums.contains(AlbumArtKey.group(t.artist,t.album)));if(!related.isEmpty()){section("В стиле "+featured.artist,"По совпадению жанра в тегах");albumRail(related);gap(content,26);}
