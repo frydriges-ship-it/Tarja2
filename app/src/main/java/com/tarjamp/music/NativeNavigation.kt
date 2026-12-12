@@ -228,7 +228,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val old:View=if(s.stableChrome)s.outgoing?:s.old else s.old
         val current:View=if(s.stableChrome)s.incoming?:s.current else s.current
         old.scaleX=1f;old.scaleY=1f;current.scaleX=1f;current.scaleY=1f
-        if(s.stableChrome){s.old.alpha=1f;s.current.alpha=1f;s.old.bringToFront()}
+        if(s.stableChrome){s.old.alpha=1f;s.current.alpha=1f}
         if(s.interactive){
             old.alpha=1f;current.alpha=1f
             val distance=if(s.vertical)old.height.toFloat() else container.width.toFloat()
@@ -240,9 +240,9 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         }else{
             // A short, continuous content handoff, rather than a second full window sliding over the first.
             // Non-overlapping opacity envelopes avoid duplicate text and artwork.
-            val exit=(q/.66f).coerceIn(0f,1f)
-            val enter=((q-.22f)/.78f).coerceIn(0f,1f)
-            val distance=if(s.mode==1)0f else host.dp(if(s.vertical)18f else 12f).toFloat()
+            val exit=(q/.52f).coerceIn(0f,1f)
+            val enter=((q-.42f)/.58f).coerceIn(0f,1f)
+            val distance=if(s.mode==1)0f else host.dp(if(s.vertical)20f else 10f).toFloat()
             val direction=if(s.back)-1f else 1f
             old.alpha=1f-smooth(exit);current.alpha=smooth(enter)
             old.translationX=if(s.vertical)0f else -direction*distance*exit

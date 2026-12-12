@@ -8,6 +8,8 @@ import java.io.*;
 /** Public iTunes metadata and promotional preview links. No audio is stored. */
 final class TsunaCatalog {
  static SharedPreferences prefs(Context c){return c.getSharedPreferences("tsuna-discovery",0);}
+ static boolean enabled(Context c){return prefs(c).getBoolean("networkEnabled",true);}
+ static void setEnabled(Context c,boolean enabled){prefs(c).edit().putBoolean("networkEnabled",enabled).apply();TsunaReleaseJob.schedule(c);}
  static String country(){String c=Locale.getDefault().getCountry().toLowerCase(Locale.ROOT);return c.matches("[a-z]{2}")?c:"us";}
  static String normalize(String s){return WaveSelection.words(s);}
  static String key(String artist,String name){return normalize(artist)+"|"+normalize(name);}
@@ -19,6 +21,8 @@ final class TsunaCatalog {
  }
  static JSONArray read(Context c,String key){try{return new JSONArray(prefs(c).getString(key,"[]"));}catch(Exception e){return new JSONArray();}}
  static synchronized void remember(Context c,JSONObject item){JSONArray prior=read(c,"saved"),next=new JSONArray();String id=item.optString("trackId");next.put(item);for(int i=0;i<prior.length()&&next.length()<250;i++){JSONObject x=prior.optJSONObject(i);if(x!=null&&!id.equals(x.optString("trackId")))next.put(x);}prefs(c).edit().putString("saved",next.toString()).apply();}
+ static synchronized void forget(Context c,JSONObject item){JSONArray prior=read(c,"saved"),next=new JSONArray();String id=item.optString("trackId");for(int i=0;i<prior.length();i++){JSONObject x=prior.optJSONObject(i);if(x!=null&&!id.equals(x.optString("trackId")))next.put(x);}prefs(c).edit().putString("saved",next.toString()).apply();}
+ static boolean saved(Context c,JSONObject item){JSONArray a=read(c,"saved");for(int i=0;i<a.length();i++){JSONObject x=a.optJSONObject(i);if(x!=null&&item.optString("trackId").equals(x.optString("trackId")))return true;}return false;}
  static Set<String> followed(Context c){return new HashSet<>(prefs(c).getStringSet("artists",Collections.emptySet()));}
  static boolean isFollowing(Context c,String name){for(String a:followed(c))if(normalize(a).equals(normalize(name)))return true;return false;}
  static boolean toggle(Context c,String name){Set<String> artists=followed(c);String existing=null;for(String a:artists)if(normalize(a).equals(normalize(name))){existing=a;break;}boolean follow=existing==null;if(follow)artists.add(name);else artists.remove(existing);prefs(c).edit().putStringSet("artists",artists).apply();TsunaReleaseJob.schedule(c);return follow;}
