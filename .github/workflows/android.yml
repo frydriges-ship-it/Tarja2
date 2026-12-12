@@ -81,6 +81,27 @@ jobs:
           mkdir -p /tmp/tarja-orb-tests
           javac -encoding UTF-8 -d /tmp/tarja-orb-tests app/src/main/java/com/tarjamp/music/OrbBeat.java tools/OrbBeatTest.java
           java -cp /tmp/tarja-orb-tests com.tarjamp.music.OrbBeatTest
+      - name: Guard glass performance and release scheduling permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          manifest=ET.parse("app/src/main/AndroidManifest.xml").getroot()
+          ns="{http://schemas.android.com/apk/res/android}"
+          permissions={x.get(ns+"name") for x in manifest.findall("uses-permission")}
+          assert {"android.permission.ACCESS_NETWORK_STATE","android.permission.INTERNET","android.permission.RECEIVE_BOOT_COMPLETED"} <= permissions
+          service=next(x for x in manifest.find("application").findall("service") if x.get(ns+"name")==".TsunaReleaseJob")
+          assert service.get(ns+"permission")=="android.permission.BIND_JOB_SERVICE"
+          root=Path("app/src/main/java/com/tarjamp/music")
+          for name in ("GlassScene.java","GlassLens.java","DockFrost.java"):
+              source=(root/name).read_text()
+              assert "postInvalidateDelayed(" not in source, name+": periodic redraw"
+              assert "RuntimeShader" not in source, name+": per-control shader"
+              for token in ("source.draw(", "root.draw(", "layer.draw(", "drawBefore("):
+                  assert token not in source, name+": captures live UI"
+          assert "FrostWorker.EXEC.execute" in (root/"GlassScene.java").read_text()
+          print("Network scheduling permission and cached glass rendering checks passed")
+          PY
       - name: Fetch official BASS Android SDK
         run: python3 tools/fetch_bass.py
       - name: Restore persistent signing key

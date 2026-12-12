@@ -1,33 +1,33 @@
 package com.tarjamp.music;
 import android.graphics.*;
-import android.graphics.drawable.Drawable;
-import android.os.SystemClock;
-import android.view.*;
-import java.util.*;
+import android.view.View;
+import java.util.WeakHashMap;
 import java.lang.ref.WeakReference;
-/** One optical scene per screen. Excludes controls, text and overlays so the glass
- * cannot reflect itself. The main thread captures only the artwork/background;
- * the worker performs blur once for every lens sharing the scene. */
+/** Cached optical textures from artwork only. No UI screenshots, animated view draws,
+ * recurring invalidation, or bitmap processing on the rendering thread. */
 final class GlassScene {
  static final WeakHashMap<View,GlassScene> scenes=new WeakHashMap<>();
  static GlassScene get(View root){GlassScene s=scenes.get(root);if(s==null){s=new GlassScene(root);scenes.put(root,s);}return s;}
- final WeakReference<View> root;Bitmap ready;float scale=.20f;int width,height,revision=-1;long last;boolean pending;Bitmap artwork;int serial;
+ final WeakReference<View> root;Bitmap ready,dock;Bitmap requestedArt;int width,height,revision=-1,serial;boolean pending,initialized;
+ float scaleX=1,scaleY=1;
  GlassScene(View v){root=new WeakReference<>(v);}
- void request(MainActivity h){View v=root.get();if(v==null||!v.isAttachedToWindow()||v.getWidth()<2||v.getHeight()<2||pending||h.screenAnimating)return;
-   long now=SystemClock.uptimeMillis();Bitmap art=h.glassArtwork();int rev=h.glassMaterialRevision;boolean dynamic=v==h.stage&&h.page.equals("mix");
-   if(ready!=null&&width==v.getWidth()&&height==v.getHeight()&&revision==rev&&artwork==art&&(!dynamic||now-last<650))return;
-   if(now-last<230)return;last=now;pending=true;v.post(()->capture(h,rev,art));
- }
- void drawLayer(Canvas c,View root,View layer){if(layer==null||!layer.isAttachedToWindow()||layer.getVisibility()!=View.VISIBLE||layer.getWidth()<2)return;int[] a=new int[2],b=new int[2];root.getLocationInWindow(a);layer.getLocationInWindow(b);int save=c.save();c.translate(b[0]-a[0],b[1]-a[1]);layer.draw(c);c.restoreToCount(save);}
- void capture(MainActivity h,int rev,Bitmap art){View v=root.get();if(v==null||!v.isAttachedToWindow()||h.destroyed||h.screenAnimating){pending=false;return;}
-   int w=v.getWidth(),heightPx=v.getHeight();float f=Math.min(.25f,Math.min(360f/Math.max(1,w),680f/Math.max(1,heightPx)));f=Math.max(.08f,f);
-   try{Bitmap raw=Bitmap.createBitmap(Math.max(2,Math.round(w*f)),Math.max(2,Math.round(heightPx*f)),Bitmap.Config.ARGB_8888);raw.eraseColor(h.bg);Canvas c=new Canvas(raw);c.scale(f,f);boolean before=GlassLens.capturing;GlassLens.capturing=true;try{
-      Drawable background=v.getBackground();if(background!=null)background.draw(c);
-      if("glass-preview-source".equals(v.getTag())&&v instanceof ViewGroup){ViewGroup group=(ViewGroup)v;if(group.getChildCount()>0)drawLayer(c,v,group.getChildAt(0));}
-      else if(v==h.stage){if(h.page.equals("mix"))drawLayer(c,v,h.mixBackdrop);else if(h.page.equals("player"))drawLayer(c,v,h.cover);else if(h.page.equals("library"))drawLayer(c,v,h.bannerImage);}
-    }finally{GlassLens.capturing=before;}
-    final float factor=f;int radius=Math.min(18,Math.round(h.dp(h.designInt("glassBlur",24))*f*.5f));
-    if(!FrostWorker.submit(raw,radius,bitmap->{pending=false;View owner=root.get();if(bitmap==null||owner==null||!owner.isAttachedToWindow()||h.destroyed)return;ready=bitmap;scale=factor;width=w;height=heightPx;revision=rev;artwork=art;serial++;h.invalidateGlassViews();}))pending=false;
-   }catch(RuntimeException|OutOfMemoryError ex){pending=false;}
+ void request(MainActivity h){View v=root.get();if(v==null||!v.isAttachedToWindow()||v.getWidth()<2||v.getHeight()<2||h.screenAnimating)return;
+   Bitmap art=h.glassArtwork();int rev=h.glassMaterialRevision,w=v.getWidth(),heightPx=v.getHeight();
+   if(initialized&&requestedArt==art&&revision==rev&&width==w&&height==heightPx)return;
+   if(pending)return;
+   pending=true;initialized=true;requestedArt=art;revision=rev;width=w;height=heightPx;ready=dock=null;serial++;
+   final int background=h.bg,shade=h.page.equals("mix")?30:Math.max(28,Math.min(85,h.dim));
+   final int tw=Math.max(2,Math.min(200,w/5)),th=Math.max(2,Math.min(360,heightPx/5));
+   final int blur=Math.min(14,Math.round(h.dp(h.designInt("glassBlur",24))*tw/(float)w*.55f));
+   final int dockBlur=Math.min(18,Math.round(h.dp(h.designInt("dockFrostBlur",28))*tw/(float)w*.55f));
+   try{FrostWorker.EXEC.execute(()->{Bitmap lens=null,bar=null;
+     try{if(art!=null&&!art.isRecycled()&&art.getConfig()!=Bitmap.Config.HARDWARE){
+       Bitmap raw=Bitmap.createBitmap(tw,th,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(raw);c.drawColor(background);Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+       float s=Math.max(tw/(float)art.getWidth(),th/(float)art.getHeight()),aw=art.getWidth()*s,ah=art.getHeight()*s;
+       c.drawBitmap(art,null,new RectF((tw-aw)/2,(th-ah)/2,(tw+aw)/2,(th+ah)/2),paint);c.drawColor((Math.round(shade*2.55f)<<24)|(background&0xffffff));
+       lens=raw.copy(Bitmap.Config.ARGB_8888,true);bar=raw;GlassLens.soften(lens,blur);GlassLens.soften(lens,blur);GlassLens.soften(bar,dockBlur);GlassLens.soften(bar,dockBlur);
+     }}catch(RuntimeException|OutOfMemoryError ex){lens=null;bar=null;}
+     final Bitmap a=lens,b=bar;FrostWorker.MAIN.post(()->{pending=false;View owner=root.get();if(owner==null||!owner.isAttachedToWindow()||h.destroyed)return;ready=a;dock=b;scaleX=w/(float)tw;scaleY=heightPx/(float)th;serial++;h.invalidateGlassViews();owner.invalidate();});
+   });}catch(java.util.concurrent.RejectedExecutionException e){pending=false;initialized=false;}
  }
 }
