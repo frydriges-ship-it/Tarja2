@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 public final class TsunaReleaseJob extends JobService {
  static final int ID=84321;
  static final ExecutorService FIRST=Executors.newSingleThreadExecutor();
- static final Set<String> ACTIVE=ConcurrentHashMap.newKeySet();
+ static final Set<String> ACTIVE=ConcurrentHashMap.newKeySet(),QUEUED=ConcurrentHashMap.newKeySet();
  static void schedule(Context context){
    JobScheduler scheduler=(JobScheduler)context.getSystemService(Context.JOB_SCHEDULER_SERVICE);if(scheduler==null)return;
    try{if(!TsunaCatalog.enabled(context)||TsunaCatalog.followed(context).isEmpty()){scheduler.cancel(ID);return;}
@@ -20,7 +20,7 @@ public final class TsunaReleaseJob extends JobService {
      if(scheduler.schedule(info)!=JobScheduler.RESULT_SUCCESS)android.util.Log.w("TsunaReleases","Periodic job rejected");
    }catch(RuntimeException e){android.util.Log.e("TsunaReleases","Unable to schedule release checks",e);}
  }
- static void refreshArtist(Context c,String artist){Context app=c.getApplicationContext();if(!TsunaCatalog.enabled(app)||!TsunaCatalog.isFollowing(app,artist))return;String key=TsunaCatalog.normalize(artist);if(ACTIVE.contains(key))return;TsunaCatalog.prefs(app).edit().putString("releaseStatus:"+key,"В очереди на проверку").apply();FIRST.execute(()->checkArtist(app,artist));}
+ static void refreshArtist(Context c,String artist){Context app=c.getApplicationContext();if(!TsunaCatalog.enabled(app)||!TsunaCatalog.isFollowing(app,artist))return;String key=TsunaCatalog.normalize(artist);if(ACTIVE.contains(key)||!QUEUED.add(key))return;TsunaCatalog.prefs(app).edit().putString("releaseStatus:"+key,"В очереди на проверку").apply();FIRST.execute(()->{try{if(TsunaCatalog.enabled(app)&&TsunaCatalog.isFollowing(app,artist))checkArtist(app,artist);else TsunaCatalog.prefs(app).edit().putString("releaseStatus:"+key,"Проверка отложена · сеть или подписка отключена").apply();}finally{QUEUED.remove(key);}});}
  volatile Thread worker;
  @Override public boolean onStartJob(JobParameters params){worker=new Thread(()->{try{check(this);}finally{if(!Thread.currentThread().isInterrupted())jobFinished(params,false);}},"Tsuna-Releases");worker.start();return true;}
  @Override public boolean onStopJob(JobParameters params){Thread t=worker;if(t!=null)t.interrupt();return true;}
