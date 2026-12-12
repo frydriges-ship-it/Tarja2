@@ -78,8 +78,8 @@ final class OnlineDiscovery {
    for(int i=0;i<history.size();i++)recency.put(history.get(i),i);
    long seed=rotate?System.nanoTime():prefs.getLong("feedSeed",0);if(seed==0)seed=System.nanoTime();
    Collections.shuffle(pool,new Random(seed));pool.sort(Comparator.comparingInt(x->recency.getOrDefault(trackKey(x),-1)));
-   ArrayList<JSONObject> out=new ArrayList<>();Map<String,Integer> count=new HashMap<>();
-   for(JSONObject x:pool){String a=TsunaCatalog.normalize(artist(x));if(count.getOrDefault(a,0)>=2)continue;out.add(x);count.put(a,count.getOrDefault(a,0)+1);if(out.size()>=12)break;}
+   ArrayList<JSONObject> out=new ArrayList<>();Map<String,Integer> count=new HashMap<>();Set<String> chosen=new HashSet<>();Set<String> known=new HashSet<>();for(Track t:host.tracks)known.add(TsunaCatalog.songArtist(t.artist));
+   for(int pass=0;pass<3&&out.size()<12;pass++){int target=pass==0?6:12;for(JSONObject x:pool){String a=TsunaCatalog.songArtist(artist(x)),key=trackKey(x);if(chosen.contains(key)||pass==0&&known.contains(a)||count.getOrDefault(a,0)>=(pass==2?2:1))continue;out.add(x);chosen.add(key);count.merge(a,1,Integer::sum);if(out.size()>=target)break;}}
    displayed=out;for(JSONObject x:out){String key=trackKey(x);history.remove(key);history.add(key);}
    while(history.size()>1200)history.remove(0);
    prefs.edit().putLong("feedSeed",seed).putString("remoteExposureOrder",new JSONArray(history).toString()).remove("remoteExposure").apply();renderRecommendations();
