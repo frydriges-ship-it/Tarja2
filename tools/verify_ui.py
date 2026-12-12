@@ -345,10 +345,15 @@ try:
         if "Категории ЦУНАМИ. Горизонтальный" in node.get("content-desc",""):
             raise AssertionError("Carousel must not appear on the wave")
     shot("13c-tsunami-full-width")
+    bounds_for(tsunami,"Открыть медиатеку ниже")
     after=tsunami
     tap_label(after,"Пауза")
     wait_media("13d-tsunami-pause","TarjaSmokeB",2)
     alive()
+    lower=wait_label("13d-library-link","Открыть медиатеку ниже")
+    tap_label(lower,"Открыть медиатеку ниже")
+    lower=wait_label("13d-library-lower","Папки")
+    shot("13d-library-lower")
     rec_nav=wait_label("13e-recommendations-nav","Рекомендации")
     tap_label(rec_nav,"Рекомендации")
     rec=wait_label("13f-discovery","Что послушать")

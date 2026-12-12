@@ -174,7 +174,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         s.incoming=content(s.current);s.outgoing=content(s.old)
         val focus=s.art?.takeIf{it.destination==2}?.from
         if(s.library && s.incoming!=null && s.outgoing!=null) isolateLibrary(s)
-        else if(stableChrome(s)) { anchor(s.outgoing,null);anchor(s.incoming,null) }
+        else if(s.interactive && stableChrome(s)) { anchor(s.outgoing,null);anchor(s.incoming,null) }
         else if(!s.vertical){anchor(s.outgoing,if(s.back)null else focus);anchor(s.incoming,if(s.back)focus else null)}
         val art=s.art
         val target=s.target
@@ -230,6 +230,16 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         fun move(v:View?,x:Float,y:Float,scale:Float) {
             if(v==null)return
             v.translationX=x;v.translationY=y;v.scaleX=scale;v.scaleY=scale
+        }
+        if(!s.interactive && !s.isolated && s.morph==null && s.mode==0) {
+            // Opaque push: the entering stage covers the departing one without double text or artwork.
+            val q=smooth(p)
+            s.old.alpha=1f;s.current.alpha=1f
+            s.outgoing?.alpha=1f;s.incoming?.alpha=1f
+            val travel=if(s.vertical)container.height.toFloat() else container.width.toFloat()
+            if(s.back){s.old.bringToFront();move(s.old,if(s.vertical)0f else travel*q,if(s.vertical)travel*q else 0f,1f);move(s.current,if(s.vertical)0f else -travel*.12f*(1f-q),if(s.vertical)-travel*.12f*(1f-q) else 0f,1f)}
+            else{s.current.bringToFront();move(s.current,if(s.vertical)0f else travel*(1f-q),if(s.vertical)travel*(1f-q) else 0f,1f);move(s.old,if(s.vertical)0f else -travel*.12f*q,if(s.vertical)-travel*.12f*q else 0f,1f)}
+            return
         }
         if(s.stableChrome) {
             val width=container.width.toFloat()
@@ -303,7 +313,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val update=Consumer<Float>{if(active===s)apply(s,it)}
         val done=Runnable{if(active===s)complete(s,r.commit,true)}
         if(s.interactive) s.motion=NativeMotion.settleGesture(s.progress,end,r.velocity,update,done)
-        else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.vertical)s.duration.coerceIn(120,600) else if(s.library)(s.duration*.78f).toInt().coerceIn(100,480) else (s.duration*.75f).toInt().coerceIn(90,450),update,done)
+        else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.vertical)s.duration.coerceIn(120,600) else if(s.library)(s.duration*.78f).toInt().coerceIn(100,480) else s.duration.coerceIn(240,550),update,done)
     }
     private fun complete(s:Scene,commit:Boolean,notify:Boolean) {
         if(active!==s)return
