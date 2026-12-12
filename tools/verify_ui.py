@@ -146,7 +146,7 @@ def wait_media(name, track, state, timeout=25, require_art=False):
         matches=list(re.finditer(r"(?m)^\s*package="+re.escape(PACKAGE)+r"\s*$",raw))
         # Android versions differ in the package line formatting; use the session tag as a fallback.
         if not matches:
-            matches=list(re.finditer(r"(?m)^\s*TARJA MUSE\s+"+re.escape(PACKAGE),raw))
+            matches=list(re.finditer(r"(?m)^\s*Tsuna\s+"+re.escape(PACKAGE),raw))
         for match in matches:
             section=raw[match.start():match.start()+9000]
             cut=re.search(r"(?m)^\s*package=(?!"+re.escape(PACKAGE)+r"\s*$)",section[match.end()-match.start():])

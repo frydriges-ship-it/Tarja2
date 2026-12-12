@@ -21,5 +21,6 @@ android {
 
 dependencies {
     implementation 'androidx.activity:activity:1.10.0'
+    implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
     implementation 'androidx.recyclerview:recyclerview:1.4.0'
 }

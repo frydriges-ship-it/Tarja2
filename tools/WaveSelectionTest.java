@@ -25,13 +25,20 @@ public final class WaveSelectionTest {
   Map<String,Object> excluded=Map.of(WaveSelection.key(rock),true);
   WaveSelection.Result r=WaveSelection.compute(Arrays.asList(rock,pop,metal,unknown,edge),Collections.emptySet(),Collections.emptyMap(),Collections.emptyMap(),Collections.emptyMap(),excluded,"Вся коллекция","","",0,false,1990,"Рок",WaveSelection.RUS,rules);
   check(r.tracks.size()==1&&r.tracks.get(0)==pop,"combined filters use actual track selection");
-  System.out.println("Wave decade, genre and folder selection checks passed");
+  ArrayList<Track> samples=new ArrayList<>(Arrays.asList(rock,pop,metal,unknown,edge));
+  Map<String,Object> history=new HashMap<>();history.put("count:"+metal.id,50);history.put("ms:"+metal.id,1200000L);
+  ArrayList<Track> ranked=TsunaIntelligence.rank(samples,samples,Set.of(""+metal.id),history,Collections.emptyMap(),91);
+  check(ranked.size()==samples.size()&&new HashSet<>(ranked).size()==samples.size(),"all candidates appear exactly once");
+  check(ranked.get(0)==metal,"strong listening preference influences rank");
+  check(TsunaIntelligence.preferredArtists(samples,Set.of(""+metal.id),history,1).get(0).equals(metal.artist),"preferred artist based on actual history");
+  check(TsunaIntelligence.rank(samples,samples,Set.of(""+metal.id),history,Collections.emptyMap(),91).equals(ranked),"repeatable rank with fixed seed");
+  System.out.println("Wave selection and adaptive recommendation checks passed");
  }
 }
 // Minimal stand-ins for the Android-dependent input classes; production model is compiled unchanged.
 final class Track {
- final long id,duration=120000;final int year;final String genre,folder,artist="Test artist",uri;
- Track(long id,int year,String genre,String folder){this.id=id;this.year=year;this.genre=genre;this.folder=folder;uri="fixture:"+id;}
+ final long id,duration=120000;final int year;final String genre,folder,artist,uri;
+ Track(long id,int year,String genre,String folder){this.id=id;this.year=year;this.genre=genre;this.folder=folder;artist=folder.endsWith("Rock")?"Rock artist":folder.endsWith("Metal")?"Metal artist":"Artist "+id;uri="fixture:"+id;}
 }
 final class LibraryScanner {
  static boolean inside(String folder,String root){return root.isEmpty()||folder.equals(root)||folder.startsWith(root+"/");}

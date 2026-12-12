@@ -2,6 +2,9 @@ package com.tarjamp.music
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
+import androidx.dynamicanimation.animation.FloatValueHolder
 import android.view.View
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
@@ -12,7 +15,7 @@ import kotlin.math.exp
 
 /** Single native animation clock, tied to the Android frame scheduler. */
 object NativeMotion {
-    class Handle internal constructor(private val animator:ValueAnimator){fun cancel(){animator.cancel()}}
+    class Handle internal constructor(private val stop:()->Unit){fun cancel(){stop()}}
     private val easing=PathInterpolator(.2f,0f,.12f,1f)
     private var gestureDuration=300;private var gestureSpring=65
     @JvmStatic fun configureGesture(duration:Int,spring:Int){gestureDuration=duration.coerceIn(120,600);gestureSpring=spring.coerceIn(0,100)}
@@ -26,7 +29,7 @@ object NativeMotion {
             override fun onAnimationCancel(animation:Animator){cancelled=true}
             override fun onAnimationEnd(animation:Animator){if(!cancelled)done?.run()}
         })
-        val h=Handle(a);a.start();return h
+        val h=Handle{a.cancel()};a.start();return h
     }
     @JvmStatic fun linearFloat(from:Float,to:Float,duration:Int,update:Consumer<Float>,done:Runnable?):Handle =
         run(duration,{p->from+(to-from)*p},update,done)
@@ -40,7 +43,15 @@ object NativeMotion {
         val spring=gestureSpring
         val speed=velocity.takeIf { it.isFinite() }?.coerceIn(-12f,12f) ?: 0f
         val duration=MuseMotionCurve.tunedDuration(from,to,speed,gestureDuration)
-        return run(duration,{p->MuseMotionCurve.tunedSettle(from,to,speed,duration,p,spring)},update,done)
+        val holder=FloatValueHolder(from.coerceIn(0f,1f))
+        val animation=SpringAnimation(holder)
+        val stiffness=(110000f/(duration*duration/100f)).coerceIn(140f,950f)
+        animation.setSpring(SpringForce(to).setDampingRatio(0.94f+spring*.0012f).setStiffness(stiffness))
+        animation.setMinValue(0f).setMaxValue(1f).setMinimumVisibleChange(.001f)
+        animation.setStartVelocity(speed)
+        animation.addUpdateListener{_,value,_->update.accept(value.coerceIn(0f,1f))}
+        animation.addEndListener{_,cancelled,_,_->if(!cancelled){update.accept(to);done?.run()}}
+        val handle=Handle{animation.cancel()};animation.start();return handle
     }
     @JvmStatic fun cancelView(view:View){views.remove(view)?.cancel()}
     @JvmStatic fun transform(view:View,x:Float,y:Float,alpha:Float,scale:Float,duration:Int,done:Runnable?){

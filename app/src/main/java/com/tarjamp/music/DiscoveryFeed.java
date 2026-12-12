@@ -23,7 +23,7 @@ final class DiscoveryFeed {
    scroll=new ScrollView(host);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);content=host.vertical();content.setPadding(dp(2),dp(10),dp(2),dp(20)+host.dockOverlapPx());scroll.addView(content);parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));refreshIfChanged();
  }
  long signature(){long s=host.tracks.size()*31L+host.favorites.hashCode();if(!host.tracks.isEmpty())s=s*31+host.tracks.get(host.tracks.size()-1).id;return s;}
- void playbackChanged(Track t){long id=t==null?-1:t.id;if(activeTrack==Long.MIN_VALUE){activeTrack=id;return;}if(activeTrack==id)return;activeTrack=id;stamp=Long.MIN_VALUE;refreshIfChanged();}
+ void playbackChanged(Track t){long id=t==null?-1:t.id;if(activeTrack==Long.MIN_VALUE){activeTrack=id;return;}if(activeTrack==id)return;activeTrack=id;refreshIfChanged();}
  void refreshIfChanged(){if(content==null)return;long next=signature();if(next==stamp)return;stamp=next;int y=scroll.getScrollY();content.removeAllViews();render();scroll.post(()->scroll.scrollTo(0,y));}
  void section(String heading,String sub){TextView t=words(heading,24,host.fg);t.setTypeface(FontCatalog.medium(host.fontStyle));add(content,t);if(!sub.isEmpty())add(content,words(sub,12,host.muted));gap(content,12);}
  LinearLayout rail(){HorizontalScrollView h=new HorizontalScrollView(host);h.setHorizontalScrollBarEnabled(false);h.setClipToPadding(false);h.setFillViewport(false);LinearLayout row=host.horizontal();row.setGravity(Gravity.TOP);h.addView(row,new FrameLayout.LayoutParams(-2,-2));add(content,h);return row;}

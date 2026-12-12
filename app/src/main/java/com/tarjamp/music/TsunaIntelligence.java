@@ -7,19 +7,21 @@ final class TsunaIntelligence {
  static String genre(Track t){return WaveSelection.words(t.genre);}
  static final class Profile{
    final Map<String,Double> artists=new HashMap<>(),genres=new HashMap<>();
-   final Map<Long,Double> tracks=new HashMap<>();double total;
-   Profile(List<Track> all,Set<String> liked,Map<String,?> history){
+   final Map<Long,Double> tracks=new HashMap<>();double total,tempoTotal,tempoWeight,energyTotal,energyWeight;
+   Profile(List<Track> all,Set<String> liked,Map<String,?> history){this(all,liked,history,Collections.emptyMap());}
+   Profile(List<Track> all,Set<String> liked,Map<String,?> history,Map<String,?> features){
      for(Track t:all){double weight=Math.log1p(n(history,"count:"+t.id))+.4*Math.log1p(n(history,"ms:"+t.id)/60000.0)+(liked.contains(""+t.id)?3:0);
-       if(weight<=0)continue;tracks.put(t.id,weight);artists.merge(artist(t),weight,Double::sum);String g=genre(t);if(!g.isEmpty())genres.merge(g,weight,Double::sum);total+=weight;}
+       if(weight<=0)continue;tracks.put(t.id,weight);artists.merge(artist(t),weight,Double::sum);String g=genre(t);if(!g.isEmpty())genres.merge(g,weight,Double::sum);total+=weight;String key=WaveSelection.key(t);long bpm=n(features,key);Object e=features.get("energy:"+key);if(bpm>=55&&bpm<=210){tempoTotal+=bpm*weight;tempoWeight+=weight;}if(e instanceof Number&&((Number)e).intValue()>=0){energyTotal+=((Number)e).intValue()*weight;energyWeight+=weight;}}
    }
+   double soundAffinity(Track t,Map<String,?> features){String key=WaveSelection.key(t);double similarity=0;long bpm=n(features,key);if(tempoWeight>0&&bpm>=55&&bpm<=210){double target=tempoTotal/tempoWeight;double distance=Math.min(Math.abs(bpm-target),Math.min(Math.abs(bpm*2-target),Math.abs(bpm-target*2)));similarity+=.7*Math.exp(-distance/24);}Object value=features.get("energy:"+key);if(energyWeight>0&&value instanceof Number&&((Number)value).intValue()>=0)similarity+=.8*Math.exp(-Math.abs(((Number)value).doubleValue()-energyTotal/energyWeight)/26);return similarity;}
    double affinity(Track t){return 1.35*Math.log1p(artists.getOrDefault(artist(t),0.0))+.5*Math.log1p(genres.getOrDefault(genre(t),0.0))+.9*Math.log1p(tracks.getOrDefault(t.id,0.0));}
  }
  static ArrayList<Track> rank(List<Track> candidates,List<Track> all,Set<String> liked,Map<String,?> history,Map<String,?> features,long seed){
-   Profile profile=new Profile(all,liked,history);Random random=new Random(seed);long now=System.currentTimeMillis();Map<Long,Double> score=new HashMap<>();
+   Profile profile=new Profile(all,liked,history,features);Random random=new Random(seed);long now=System.currentTimeMillis();Map<Long,Double> score=new HashMap<>();
    for(Track t:candidates){long last=n(history,"last:"+t.id);double days=last==0?90:Math.max(0,(now-last)/86400000.0);
      double freshness=Math.min(2.4,Math.log1p(days)*.62),repeatPenalty=last==0?0:3.0*Math.exp(-days/1.5);
      double exposure=profile.affinity(t);double novelty=profile.tracks.containsKey(t.id)?0:.75;
-     score.put(t.id,exposure+freshness+novelty-repeatPenalty+random.nextDouble()*1.25);}
+     score.put(t.id,exposure+profile.soundAffinity(t,features)+freshness+novelty-repeatPenalty+random.nextDouble()*1.25);}
    Map<String,ArrayDeque<Track>> buckets=new HashMap<>();ArrayList<Track> sorted=new ArrayList<>(candidates);sorted.sort((a,b)->Double.compare(score.get(b.id),score.get(a.id)));
    for(Track t:sorted)buckets.computeIfAbsent(artist(t),k->new ArrayDeque<>()).add(t);
    Comparator<String> comparator=(a,b)->{int cmp=Double.compare(score.get(buckets.get(b).peek().id),score.get(buckets.get(a).peek().id));return cmp==0?a.compareTo(b):cmp;};
