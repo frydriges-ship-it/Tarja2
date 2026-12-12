@@ -3,7 +3,7 @@ import java.util.*;
 /** Local adaptive ranking. No network, decoding, or neural inference on the playback path. */
 final class TsunaIntelligence {
  static long n(Map<String,?> p,String k){Object v=p.get(k);return v instanceof Number?((Number)v).longValue():0;}
- static String artist(Track t){return WaveSelection.words(t.artist);}
+ static String artist(Track t){return WaveSelection.artistKey(t.artist);}
  static String genre(Track t){return WaveSelection.words(t.genre);}
  static final class Profile{
    final Map<String,Double> artists=new HashMap<>(),genres=new HashMap<>();
@@ -43,7 +43,7 @@ final class TsunaIntelligence {
    return out;
  }
  static ArrayList<String> preferredArtists(List<Track> all,Set<String> liked,Map<String,?> history,int limit){
-   Profile profile=new Profile(all,liked,history);Map<String,String> names=new LinkedHashMap<>();for(Track t:all)if(!artist(t).isEmpty())names.putIfAbsent(artist(t),t.artist);
+   Profile profile=new Profile(all,liked,history);Map<String,String> names=new LinkedHashMap<>();for(Track t:all)if(!artist(t).isEmpty())names.merge(artist(t),t.artist,(a,b)->!WaveSelection.cyrillicArtist(a)&&WaveSelection.cyrillicArtist(b)?b:a);
    ArrayList<String> keys=new ArrayList<>(names.keySet());keys.sort((a,b)->Double.compare(profile.artists.getOrDefault(b,0.0),profile.artists.getOrDefault(a,0.0)));
    ArrayList<String> out=new ArrayList<>();for(String key:keys){out.add(names.get(key));if(out.size()>=limit)break;}return out;
  }
