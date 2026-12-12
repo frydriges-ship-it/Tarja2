@@ -17,12 +17,12 @@ public final class TsunaReleaseJob extends JobService {
  volatile Thread worker;
  @Override public boolean onStartJob(JobParameters params){worker=new Thread(()->{try{check(this);}finally{if(!Thread.currentThread().isInterrupted())jobFinished(params,false);}},"Tsuna-Releases");worker.start();return true;}
  @Override public boolean onStopJob(JobParameters params){Thread t=worker;if(t!=null)t.interrupt();return true;}
- static void check(Context c){
+ static synchronized void check(Context c){
    ArrayList<String> artists=new ArrayList<>(TsunaCatalog.followed(c));Collections.sort(artists);if(artists.isEmpty())return;
    SharedPreferences p=TsunaCatalog.prefs(c);long now=System.currentTimeMillis();int start=Math.floorMod(p.getInt("releaseCursor",0),artists.size());ArrayList<JSONObject> latest=new ArrayList<>(),news=new ArrayList<>();
    int checked=0;for(int i=0;i<Math.min(10,artists.size());i++){if(Thread.currentThread().isInterrupted())break;String artist=artists.get((start+i)%artists.size());String key="seen:"+TsunaCatalog.normalize(artist);
      try{JSONArray data=TsunaCatalog.search(artist,true);if(data==null)continue;Set<String> seen=new HashSet<>(p.getStringSet(key,Collections.emptySet()));boolean baseline=p.contains(key);Set<String> current=new HashSet<>(seen);
-       for(int n=0;n<data.length();n++){JSONObject item=data.optJSONObject(n);if(item==null||!TsunaCatalog.normalize(artist).equals(TsunaCatalog.normalize(item.optString("artistName"))))continue;String id=item.optString("collectionId");long date=TsunaCatalog.releaseTime(item);if(id.isEmpty()||date<=0)continue;boolean newRelease=baseline&&!seen.contains(id)&&date<=now&&date>=now-30L*86400000;if(date>=now-180L*86400000)latest.add(item);if(newRelease)news.add(item);current.add(id);}
+       for(int n=0;n<data.length();n++){JSONObject item=data.optJSONObject(n);if(item==null||!TsunaCatalog.normalize(artist).equals(TsunaCatalog.normalize(item.optString("artistName"))))continue;String id=item.optString("collectionId");long date=TsunaCatalog.releaseTime(item);if(id.isEmpty()||date<=0)continue;boolean newRelease=baseline&&!seen.contains(id)&&date<=now&&date>=now-30L*86400000;if(date>=now-180L*86400000)latest.add(item);if(newRelease)news.add(item);if(date<=now)current.add(id);}
        p.edit().putStringSet(key,current).apply();checked++;Thread.sleep(1200);
      }catch(InterruptedException e){Thread.currentThread().interrupt();break;}catch(Exception ignored){}
    }

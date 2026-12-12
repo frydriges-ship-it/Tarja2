@@ -73,8 +73,9 @@ jobs:
       - name: Test wave decade, genre and folder selection
         run: |
           mkdir -p /tmp/tarja-wave-tests
-          javac -encoding UTF-8 -d /tmp/tarja-wave-tests app/src/main/java/com/tarjamp/music/WaveSelection.java app/src/main/java/com/tarjamp/music/TsunaIntelligence.java tools/WaveSelectionTest.java
+          javac -encoding UTF-8 -d /tmp/tarja-wave-tests app/src/main/java/com/tarjamp/music/WaveSelection.java app/src/main/java/com/tarjamp/music/TsunaIntelligence.java app/src/main/java/com/tarjamp/music/AcousticProfile.java tools/WaveSelectionTest.java tools/AcousticProfileTest.java
           java -cp /tmp/tarja-wave-tests com.tarjamp.music.WaveSelectionTest
+          java -cp /tmp/tarja-wave-tests com.tarjamp.music.AcousticProfileTest
       - name: Test Tsunami beat envelope and bounded pulse rate
         run: |
           mkdir -p /tmp/tarja-orb-tests

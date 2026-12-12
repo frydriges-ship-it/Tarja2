@@ -59,10 +59,20 @@ def wait_label(name, label, timeout=35):
         root = dump(name)
         if has_label(root, label):
             return root
+        if dismiss_immersive(root):
+            continue
         if time.monotonic() >= deadline:
             shot(name+"-missing")
             raise AssertionError("Missing expected label: "+label)
         time.sleep(1)
+
+def dismiss_immersive(root):
+    for node in root.iter("node"):
+        if node.get("package")=="android" and node.get("resource-id")=="android:id/ok" and any(n.get("resource-id")=="android:id/immersive_cling_title" for n in root.iter("node")):
+            print("Acknowledging Android first-run fullscreen tutorial", flush=True)
+            tap_label(root, node.get("text") or "Got it")
+            return True
+    return False
 
 def seed_music():
     # Real MediaStore files: exercise a populated nested folder tree, not
@@ -196,6 +206,8 @@ try:
         nodes = list(start.iter("node"))
         if any(n.get("package")==PACKAGE and (n.get("text")=="ЦУНАМИ" or n.get("content-desc")=="ЦУНАМИ") for n in nodes):
             break
+        if dismiss_immersive(start):
+            continue
         launcher_anr = any(n.get("package")=="android" and n.get("text")=="Pixel Launcher isn't responding" for n in nodes)
         if launcher_anr:
             shot("01-launcher-anr-"+str(attempt))
