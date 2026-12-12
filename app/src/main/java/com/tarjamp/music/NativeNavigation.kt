@@ -1,6 +1,7 @@
 package com.tarjamp.music
 
 import android.graphics.RectF
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
@@ -41,6 +42,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         var oldBackground:Drawable?=null
         var isolated=false
         var stableChrome=false
+        var clippedViewport:View?=null
+        var previousClip:Rect?=null
         var sharedVertical=false
         val hiddenChrome=mutableListOf<Pair<View,Int>>()
         var incomingList:View?=null
@@ -160,20 +163,31 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         if(index<0||index+1>=root.childCount)return null
         return root.getChildAt(index+1).takeIf{it.visibility==View.VISIBLE&&it.width>0&&it.height>0}
     }
+    // Retain a common stationary shell even when the mini player changes height.
     private fun stableChrome(s:Scene):Boolean {
-        if(s.vertical||s.library||s.art!=null||s.mode!=0||!host.designFlag("stableScreenDock",true))return false
-        val oldDock=dock(s.old,s.outgoing)?:return false
-        val newDock=dock(s.current,s.incoming)?:return false
-        if(oldDock.width!=newDock.width||oldDock.height!=newDock.height||oldDock.left!=newDock.left||oldDock.top!=newDock.top)return false
+        val oldBody=s.outgoing?:return false
+        val newBody=s.incoming?:return false
+        val oldViewport=oldBody.parent as? View?:return false
+        val newViewport=newBody.parent as? View?:return false
+        val oldRoot=oldViewport.parent as? ViewGroup?:return false
+        if(oldRoot.parent!==s.old)return false
         s.oldBackground=s.old.background;s.old.background=null
-        s.hiddenChrome.add(oldDock to oldDock.visibility);oldDock.visibility=View.INVISIBLE
+        fun hide(v:View){s.hiddenChrome.add(v to v.visibility);v.visibility=View.INVISIBLE}
+        for(i in 0 until s.old.childCount){val v=s.old.getChildAt(i);if(v!==oldRoot)hide(v)}
+        for(i in 0 until oldRoot.childCount){val v=oldRoot.getChildAt(i);if(v!==oldViewport)hide(v)}
+        // The retiring content is clipped to the new viewport: never obscure its controls.
+        val a=IntArray(2);val b=IntArray(2);oldViewport.getLocationInWindow(a);newViewport.getLocationInWindow(b)
+        s.clippedViewport=oldViewport;s.previousClip=oldViewport.clipBounds
+        val clip=Rect(0,(b[1]-a[1]).coerceAtLeast(0),oldViewport.width,(b[1]+newViewport.height-a[1]).coerceIn(0,oldViewport.height))
+        if(clip.bottom<clip.top)clip.bottom=clip.top
+        oldViewport.clipBounds=clip
         s.stableChrome=true;s.current.alpha=1f;s.old.alpha=1f
         return true
     }
     private fun prepare(s:Scene) {
         s.incoming=content(s.current);s.outgoing=content(s.old)
         // Keep equal-sized docks stationary. No morph sprites or page shrinking.
-        if(!s.vertical && s.mode==0)stableChrome(s)
+        stableChrome(s)
         s.ready=true
         if(s.sharedVertical)s.current.bringToFront()
         else if(s.isolated || s.stableChrome || s.back || s.mode==1)s.old.bringToFront() else s.current.bringToFront()
@@ -212,15 +226,29 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val old:View=if(s.stableChrome)s.outgoing?:s.old else s.old
         val current:View=if(s.stableChrome)s.incoming?:s.current else s.current
         old.scaleX=1f;old.scaleY=1f;current.scaleX=1f;current.scaleY=1f
-        if(s.mode==1){current.alpha=1f;old.alpha=1f-q;s.old.bringToFront();return}
-        old.alpha=1f;current.alpha=1f
-        val distance=if(s.vertical)container.height.toFloat() else container.width.toFloat()
-        val travel=if(s.interactive) (if(s.back)sign else -sign) else 1f
-        val out=if(s.back)travel*distance*q else -travel*distance*q
-        val inc=if(s.back)-travel*distance*(1f-q) else travel*distance*(1f-q)
-        old.translationX=if(s.vertical)0f else out;old.translationY=if(s.vertical)out else 0f
-        current.translationX=if(s.vertical)0f else inc;current.translationY=if(s.vertical)inc else 0f
-        if(s.stableChrome||s.back)s.old.bringToFront() else s.current.bringToFront()
+        if(s.stableChrome){s.old.alpha=1f;s.current.alpha=1f;s.old.bringToFront()}
+        if(s.interactive){
+            old.alpha=1f;current.alpha=1f
+            val distance=if(s.vertical)old.height.toFloat() else container.width.toFloat()
+            val travel=if(s.back)sign else -sign
+            val out=if(s.back)travel*distance*q else -travel*distance*q
+            val inc=if(s.back)-travel*distance*(1f-q) else travel*distance*(1f-q)
+            old.translationX=if(s.vertical)0f else out;old.translationY=if(s.vertical)out else 0f
+            current.translationX=if(s.vertical)0f else inc;current.translationY=if(s.vertical)inc else 0f
+        }else{
+            // A short, continuous content handoff, rather than a second full window sliding over the first.
+            // Non-overlapping opacity envelopes avoid duplicate text and artwork.
+            val exit=(q/.50f).coerceIn(0f,1f)
+            val enter=((q-.50f)/.50f).coerceIn(0f,1f)
+            val distance=if(s.mode==1)0f else host.dp(if(s.vertical)26f else 18f).toFloat()
+            val direction=if(s.back)-1f else 1f
+            old.alpha=1f-smooth(exit);current.alpha=smooth(enter)
+            old.translationX=if(s.vertical)0f else -direction*distance*exit
+            current.translationX=if(s.vertical)0f else direction*distance*(1f-enter)
+            old.translationY=if(s.vertical)-direction*distance*exit else 0f
+            current.translationY=if(s.vertical)direction*distance*(1f-enter) else 0f
+        }
+        if(!s.stableChrome)s.old.bringToFront()
     }
     private fun settle(s:Scene,r:Release) {
         if(active!==s)return
@@ -240,6 +268,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         s.morph?.let{container.overlay.remove(it)}
         reset(s.incomingList);reset(s.outgoingList)
         reset(s.incoming);reset(s.outgoing);reset(s.old);reset(s.current)
+        s.clippedViewport?.clipBounds=s.previousClip
         if(s.isolated||s.stableChrome) {
             s.old.background=s.oldBackground
             s.hiddenChrome.forEach{(view,visibility)->view.visibility=visibility}

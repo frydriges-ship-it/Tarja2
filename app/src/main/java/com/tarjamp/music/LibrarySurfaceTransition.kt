@@ -106,7 +106,8 @@ class LibrarySurfaceTransition(
         outgoing.translationY=0f;incoming.translationY=0f
         incoming.alpha=1f
         if(mode==1){outgoing.alpha=1f-q;outgoing.bringToFront()}
-        else {outgoing.alpha=1f;outgoing.translationX=if(back)horizontalSign*w*q else -w*q;incoming.translationX=if(back)-horizontalSign*w*(1f-q) else w*(1f-q);if(back)outgoing.bringToFront() else incoming.bringToFront()}
+        else if(interactive){outgoing.alpha=1f;outgoing.translationX=if(back)horizontalSign*w*q else -w*q;incoming.translationX=if(back)-horizontalSign*w*(1f-q) else w*(1f-q);if(back)outgoing.bringToFront() else incoming.bringToFront()}
+        else {val exit=(q/.5f).coerceIn(0f,1f);val enter=((q-.5f)/.5f).coerceIn(0f,1f);val d=18f*host.resources.displayMetrics.density*(if(back)-1f else 1f);outgoing.alpha=1f-smooth(exit);incoming.alpha=smooth(enter);outgoing.translationX=-d*exit;incoming.translationX=d*(1f-enter);outgoing.bringToFront()}
         if(!motionLogged&&p in 0.12f..0.88f){motionLogged=true;android.util.Log.i("TarjaMotion","librarySlide active=true reverse="+back+" scale="+incoming.scaleX)}
     }
     // Re-grab an already settling interactive scene without recreating either surface.
