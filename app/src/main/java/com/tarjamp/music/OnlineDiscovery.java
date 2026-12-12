@@ -37,20 +37,20 @@ final class OnlineDiscovery {
  }
  List<JSONObject> array(String key){JSONArray a=TsunaCatalog.read(host,key);ArrayList<JSONObject> result=new ArrayList<>();for(int i=0;i<a.length();i++){JSONObject x=a.optJSONObject(i);if(x!=null)result.add(x);}return result;}
  String artist(JSONObject x){return x.optString("artistName");}
- String trackKey(JSONObject x){return TsunaCatalog.key(artist(x),x.optString("trackName"));}
+ String trackKey(JSONObject x){return TsunaCatalog.songKey(artist(x),x.optString("trackName"));}
  String albumKey(JSONObject x){return TsunaCatalog.key(artist(x),x.optString("collectionName"));}
  String date(JSONObject x){String s=x.optString("releaseDate");return s.substring(0,Math.min(10,s.length()));}
  String year(JSONObject x){String s=date(x);return s.length()>=4?s.substring(0,4):"";}
- Set<String> localKeys(){HashSet<String> out=new HashSet<>();for(Track t:host.tracks)out.add(TsunaCatalog.key(t.artist,t.title));return out;}
+ Set<String> localKeys(){HashSet<String> out=new HashSet<>();for(Track t:host.tracks)out.add(TsunaCatalog.songKey(t.artist,t.title));return out;}
  Set<String> localAlbums(){HashSet<String> out=new HashSet<>();for(Track t:host.tracks)out.add(TsunaCatalog.key(t.artist,t.album));return out;}
  void renderReleases(){
-   releases.removeAllViews();heading(releases,"Новые релизы","Подписки",()->TsunaDiscovery.showReleases(host));
+   releases.removeAllViews();heading(releases,"Новые релизы","Избранные артисты",()->TsunaDiscovery.showReleases(host));
    LinkedHashMap<String,JSONObject> unique=new LinkedHashMap<>();Set<String> owned=localAlbums();
    for(JSONObject x:array("releases"))if(TsunaCatalog.isFollowing(host,artist(x)))unique.put(albumKey(x),x);
    for(JSONObject x:array("feedReleases"))if(!owned.contains(albumKey(x))&&TsunaCatalog.releaseTime(x)>=System.currentTimeMillis()-365L*86400000)unique.putIfAbsent(albumKey(x),x);
    ArrayList<JSONObject> items=new ArrayList<>(unique.values());long now=System.currentTimeMillis();items.removeIf(x->TsunaCatalog.releaseTime(x)<=0);items.sort((a,b)->{long da=TsunaCatalog.releaseTime(a),db=TsunaCatalog.releaseTime(b);boolean fa=da>now,fb=db>now;if(fa!=fb)return fa?-1:1;return fa?Long.compare(da,db):Long.compare(db,da);});
-   if(items.isEmpty()){add(releases,text(TsunaCatalog.enabled(host)?"Здесь появятся последние релизы знакомых артистов и подписок.":"Сеть отключена · сохранённые релизы",13,host.muted,3));return;}
-   add(releases,text("По подпискам и музыкальным предпочтениям",12,host.muted,2));gap(releases,10);
+   if(items.isEmpty()){add(releases,text(TsunaCatalog.enabled(host)?"Здесь появятся последние релизы знакомых и избранных артистов.":"Сеть отключена · сохранённые релизы",13,host.muted,3));return;}
+   add(releases,text("По избранным артистам и музыкальным предпочтениям",12,host.muted,2));gap(releases,10);
    HorizontalScrollView sc=new HorizontalScrollView(host);sc.setHorizontalScrollBarEnabled(false);sc.setClipToPadding(false);LinearLayout row=host.horizontal();sc.addView(row,new FrameLayout.LayoutParams(-2,-2));
    int size=Math.max(112,Math.min(164,(host.getResources().getConfiguration().screenWidthDp-56)/2));
    Map<String,Integer> artists=new HashMap<>();int shown=0;for(JSONObject x:items){String a=TsunaCatalog.normalize(artist(x));int count=artists.getOrDefault(a,0);if(count>=3)continue;artists.put(a,count+1);
@@ -85,7 +85,8 @@ final class OnlineDiscovery {
    prefs.edit().putLong("feedSeed",seed).putString("remoteExposureOrder",new JSONArray(history).toString()).remove("remoteExposure").apply();renderRecommendations();
  }
  void renderRecommendations(){
-   recommendations.removeAllViews();heading(recommendations,"Вам понравится","Сохранённые",()->TsunaDiscovery.saved(host));add(recommendations,text("За пределами медиатеки · подбор по артистам и жанрам",12,host.muted,2));gap(recommendations,10);
+   Set<String> owned=localKeys();displayed.removeIf(x->owned.contains(trackKey(x)));
+   recommendations.removeAllViews();heading(recommendations,"Вам может понравиться","Сохранённые",()->TsunaDiscovery.saved(host));add(recommendations,text("Только музыка вне твоей медиатеки",12,host.muted,2));gap(recommendations,10);
    if(displayed.isEmpty()){add(recommendations,text(TsunaCatalog.enabled(host)?"Новые композиции появятся после проверки каталога.":"Нет сохранённых рекомендаций",13,host.muted,2));return;}
    for(JSONObject x:displayed){String a=artist(x),name=x.optString("trackName"),url=x.optString("previewUrl");LinearLayout item=host.vertical();LinearLayout row=host.horizontal();row.setGravity(Gravity.CENTER_VERTICAL);ImageView cover=image(x,10);row.addView(cover,new LinearLayout.LayoutParams(dp(54),dp(54)));gap(row,11);LinearLayout labels=host.vertical();TextView title=text(name,16,host.fg,2);title.setTypeface(FontCatalog.medium(host.fontStyle));add(labels,title);add(labels,text(a,13,host.muted,1));String genre=x.optString("primaryGenreName");add(labels,text(year(x)+(genre.isEmpty()?"":" · "+genre),11,host.muted,1));host.weighted(row,labels);
      if(TsunaCatalog.enabled(host)&&url.startsWith("https://")){TextView play=host.glyph(activeUrl.equals(url)?"pause":"play",host.accent,23,()->play(url,a+" — "+name));play.setContentDescription("Демо iTunes · "+name);row.addView(play,new LinearLayout.LayoutParams(dp(40),dp(46)));}
@@ -95,14 +96,14 @@ final class OnlineDiscovery {
    }
  }
  void trackActions(JSONObject x){String a=artist(x),n=x.optString("trackName");host.actionSheet(n,a,new String[]{"Копировать артист — название","Копировать название","Копировать исполнителя","Не рекомендовать","Открыть в iTunes"},new String[]{"edit","edit","edit","close","info"},i->{if(i==0)TsunaDiscovery.copy(host,a+" — "+n);else if(i==1)TsunaDiscovery.copy(host,n);else if(i==2)TsunaDiscovery.copy(host,a);else if(i==3){Set<String> hidden=new HashSet<>(prefs.getStringSet("remoteHidden",Collections.emptySet()));hidden.add(trackKey(x));prefs.edit().putStringSet("remoteHidden",hidden).apply();displayed.removeIf(v->trackKey(v).equals(trackKey(x)));renderRecommendations();}else open(x.optString("trackViewUrl"));});}
- void refresh(boolean force){if(!attached||host.destroyed)return;renderReleases();if(busy)return;if(!TsunaCatalog.enabled(host)){if(force||displayed.isEmpty())selectRemote(force);status.setText("Сеть отключена · показываем кеш");return;}long now=System.currentTimeMillis();long last=prefs.getLong("feedLastFetch",0);if(last>0&&now-last<(force?60000:6*60*60*1000L)&&!array("feedTracks").isEmpty()){if(force||displayed.isEmpty())selectRemote(force);status.setText("Подборка из кеша · обновление по кнопке ↻");return;}if(displayed.isEmpty())selectRemote(false);
+ void refresh(boolean force){if(!attached||host.destroyed)return;renderReleases();if(!displayed.isEmpty()){Set<String> owned=localKeys();if(displayed.removeIf(x->owned.contains(trackKey(x))))selectRemote(false);}if(busy)return;if(!TsunaCatalog.enabled(host)){if(force||displayed.isEmpty())selectRemote(force);status.setText("Сеть отключена · показываем кеш");return;}long now=System.currentTimeMillis();long last=prefs.getLong("feedLastFetch",0);if(last>0&&now-last<(force?60000:6*60*60*1000L)&&!array("feedTracks").isEmpty()){if(force||displayed.isEmpty())selectRemote(force);status.setText("Подборка из кеша · обновление по кнопке ↻");return;}if(displayed.isEmpty())selectRemote(false);
    ArrayList<Track> all=new ArrayList<>(host.tracks);if(all.isEmpty()){if(force)selectRemote(true);status.setText("Добавь музыку, чтобы подобрать рекомендации автоматически");return;}
    Map<String,?> history=host.historyPrefs().getAll();Set<String> liked=new HashSet<>(host.favorites);ArrayList<String> preferred=TsunaIntelligence.preferredArtists(all,liked,history,80);if(preferred.isEmpty())return;
    int cursor=Math.floorMod(prefs.getInt("feedArtistCursor",0),preferred.size());ArrayList<String> seeds=new ArrayList<>();for(int i=0;i<Math.min(3,preferred.size());i++)seeds.add(preferred.get((cursor+i)%preferred.size()));
    Map<String,Double> genres=new HashMap<>();for(Track t:all){String genre=t.genre==null?"":t.genre.trim();if(genre.isEmpty()||genre.length()>40)continue;double weight=.1+Math.log1p(TsunaIntelligence.n(history,"count:"+t.id))+(liked.contains(""+t.id)?2:0);genres.merge(genre,weight,Double::sum);}
    ArrayList<String> gs=new ArrayList<>(genres.keySet());gs.sort((a,b)->Double.compare(genres.get(b),genres.get(a)));String genre=gs.isEmpty()?"":gs.get(Math.floorMod(prefs.getInt("feedGenreCursor",0),Math.min(8,gs.size())));
    Set<String> local=localKeys();List<JSONObject> prior=array("feedTracks"),priorAlbums=array("feedReleases");final int token=++generation;busy=true;status.setText("Обновляем рекомендации и релизы…");Context ctx=host.getApplicationContext();int nextCursor=(cursor+seeds.size())%preferred.size();
-   NETWORK.execute(()->{LinkedHashMap<String,JSONObject> songs=new LinkedHashMap<>(),albums=new LinkedHashMap<>();for(JSONObject x:prior)songs.put(trackKey(x),x);for(JSONObject x:priorAlbums)albums.put(albumKey(x),x);int success=0;boolean failed=false;try{
+   NETWORK.execute(()->{LinkedHashMap<String,JSONObject> songs=new LinkedHashMap<>(),albums=new LinkedHashMap<>();for(JSONObject x:prior)if(!local.contains(trackKey(x)))songs.put(trackKey(x),x);for(JSONObject x:priorAlbums)albums.put(albumKey(x),x);int success=0;boolean failed=false;try{
       for(String a:seeds){if(!TsunaCatalog.enabled(ctx)||host.destroyed)break;try{JSONArray data=TsunaCatalog.search(a,false);if(data!=null){success++;collectTracks(songs,data,local,a,"");}}catch(Exception e){failed=true;}Thread.sleep(1200);}
       if(!genre.isEmpty()&&TsunaCatalog.enabled(ctx)){try{JSONArray data=TsunaCatalog.search(genre,false,TsunaCatalog.country(),false);if(data!=null){success++;collectTracks(songs,data,local,"",genre);}}catch(Exception e){failed=true;}Thread.sleep(1200);}
       for(String a:seeds.subList(0,Math.min(2,seeds.size()))){if(!TsunaCatalog.enabled(ctx))break;try{ArrayList<JSONObject> result=TsunaReleaseJob.matches(TsunaCatalog.search(a,true),a);result.sort((x,y)->Long.compare(TsunaCatalog.releaseTime(y),TsunaCatalog.releaseTime(x)));int n=0;for(JSONObject x:result){albums.put(albumKey(x),x);if(++n>=6)break;}success++;}catch(Exception e){failed=true;}Thread.sleep(1200);}
