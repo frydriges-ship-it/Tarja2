@@ -57,9 +57,17 @@ final class DiscoveryFeed {
    candidates=TsunaIntelligence.rank(candidates,all,host.favorites,history.getAll(),host.mixPrefs().getAll(),rotation+activeTrack);
    ArrayList<Track> eligible=new ArrayList<>();Map<String,?> excluded=host.getSharedPreferences("mix-excluded",0).getAll();for(Track t:candidates)if(t.id!=current&&!Boolean.TRUE.equals(excluded.get(host.mixKey(t))))eligible.add(t);
    if(eligible.isEmpty())eligible.addAll(candidates);
-   android.content.SharedPreferences prefs=host.getSharedPreferences("tsuna-discovery",0);Set<String> seen=new HashSet<>(prefs.getStringSet("localExposure",Collections.emptySet()));int unseen=0;for(Track t:eligible)if(!seen.contains(""+t.id))unseen++;if(unseen==0)seen.clear();
-   ArrayList<Track> personal=TsunaIntelligence.discovery(eligible,seen,12);if(personal.isEmpty())return;
-   Track featured=personal.get(0);lastFeatured=featured.id;for(Track t:personal)seen.add(""+t.id);if(seen.size()>Math.min(2000,Math.max(120,all.size()*2)))seen.clear();prefs.edit().putStringSet("localExposure",seen).apply();
+   SharedPreferences prefs=host.getSharedPreferences("tsuna-discovery",0);
+   ArrayList<String> exposure=new ArrayList<>();
+   try{org.json.JSONArray stored=new org.json.JSONArray(prefs.getString("localAlbumExposure","[]"));for(int i=0;i<stored.length();i++){String k=stored.optString(i);if(!k.isEmpty()&&!exposure.contains(k))exposure.add(k);}}catch(Exception ignored){}
+   if(exposure.isEmpty()){Set<String> legacy=prefs.getStringSet("localExposure",Collections.emptySet());for(Track t:all)if(legacy.contains(""+t.id)){String k=AlbumArtKey.group(t.artist,t.album);if(!exposure.contains(k))exposure.add(k);}}
+   Map<String,Integer> recency=new HashMap<>();for(int i=0;i<exposure.size();i++)recency.put(exposure.get(i),i);
+   eligible.sort(Comparator.comparingInt(t->recency.getOrDefault(AlbumArtKey.group(t.artist,t.album),-1)));
+   ArrayList<Track> personal=TsunaIntelligence.discovery(eligible,Collections.emptySet(),12);if(personal.isEmpty())return;
+   Track featured=personal.get(0);lastFeatured=featured.id;
+   for(Track t:personal){String k=AlbumArtKey.group(t.artist,t.album);exposure.remove(k);exposure.add(k);}
+   while(exposure.size()>Math.min(8000,Math.max(300,all.size())))exposure.remove(0);
+   prefs.edit().putString("localAlbumExposure",new org.json.JSONArray(exposure).toString()).remove("localExposure").apply();
    feature(featured,"Для тебя",scores.isEmpty()?"Находки из твоей коллекции":"Подборка по истории и музыкальным предпочтениям");
    if(personal.size()>1){section("Ещё для тебя","Разные исполнители · ротация рекомендаций");albumRail(personal.subList(1,personal.size()));gap(content,22);}
    if(host.designFlag("tsunamiMoods",true)){section("Под настроение","ЦУНАМИ");LinearLayout r=rail();String[] moods={"Энергичная","Спокойная","Позитивная","Меланхоличная"};for(int i=0;i<moods.length;i++){final String mood=moods[i];banner(r,"ЦУНАМИ по настроению",mood,i,()->wave("Вся коллекция",mood,"",0,"","",0));}gap(content,26);}
