@@ -2,38 +2,45 @@ package com.tarjamp.music;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
-import android.view.View;
-/** GPU lens over the shared artwork texture. Never captures the entire view tree or blurs text. */
-final class GlassLens {
- static Drawable create(MainActivity h,View owner,int radius,boolean sheet,boolean selected){
-   Drawable fallback=h.skin.glassPlate(radius,selected,sheet);
-   if(Build.VERSION.SDK_INT<33)return fallback;
-   try{return new Lens(h,owner,radius,sheet,selected,fallback);}catch(RuntimeException|LinkageError e){return fallback;}
+import android.os.SystemClock;
+import android.view.*;
+import java.util.ArrayList;
+
+/** Samples the actual already-painted layers behind an in-window control.
+ * Never derives the lens from a palette or a standalone album bitmap. */
+final class GlassLens extends Drawable {
+ static boolean capturing=false;
+ static Drawable create(MainActivity h,View owner,int radius,boolean sheet,boolean selected){return new GlassLens(h,owner,radius,sheet,selected);}
+ final MainActivity host;final View owner;final int radiusDp;final boolean sheet,selected;
+ final Paint paint=new Paint(3),rim=new Paint(3);final RectF rect=new RectF();final Path clip=new Path();
+ final Matrix matrix=new Matrix();final int[] origin=new int[2],base=new int[2];final ArrayList<View> chain=new ArrayList<>();
+ Bitmap snapshot;BitmapShader sample;Drawable fallback;long capturedAt;int previousX,previousY,revision=-1,pad,alpha=255;float factor=.25f;boolean reported,failed;Object gpu;
+ GlassLens(MainActivity h,View v,int radius,boolean sheet,boolean selected){host=h;owner=v;radiusDp=radius;this.sheet=sheet;this.selected=selected;fallback=h.skin.glassPlate(radius,selected,sheet);}
+ View sourceRoot(){View root=host.stage;for(ViewParent p=owner.getParent();p instanceof View;p=p.getParent()){View v=(View)p;if("glass-preview-source".equals(v.getTag()))return v;if(v==root)return root;}return null;}
+ void drawBackground(Canvas c,View view){Drawable d=view.getBackground();if(d!=null)d.draw(c);}
+ void drawBefore(Canvas c,View parent,int level){drawBackground(c,parent);if(!(parent instanceof ViewGroup)||level>=chain.size())return;ViewGroup group=(ViewGroup)parent;View target=chain.get(level);for(int i=0;i<group.getChildCount();i++){View v=group.getChildAt(i);if(v.getVisibility()!=View.VISIBLE){if(v==target)return;continue;}int save=c.save();c.translate(v.getLeft()-group.getScrollX(),v.getTop()-group.getScrollY());c.concat(v.getMatrix());if(v==target){if(level+1<chain.size())drawBefore(c,v,level+1);c.restoreToCount(save);return;}if(!c.quickReject(0,0,v.getWidth(),v.getHeight(),Canvas.EdgeType.AA))v.draw(c);c.restoreToCount(save);}}
+ boolean capture(Rect b){View root=sourceRoot();if(root==null||root.getWidth()<=0||root.getHeight()<=0)return false;owner.getLocationInWindow(origin);root.getLocationInWindow(base);int x=origin[0]-base[0]+b.left,y=origin[1]-base[1]+b.top;int rev=host.glassMaterialRevision;long now=SystemClock.uptimeMillis();int blur=host.dp(host.designInt("glassBlur",24)),bend=host.dp(host.designInt("glassRefraction",12));int margin=Math.max(8,blur+bend+host.dp(4));int w=Math.max(2,(int)Math.ceil((b.width()+2*margin)*factor)),h=Math.max(2,(int)Math.ceil((b.height()+2*margin)*factor));if(snapshot!=null&&w==snapshot.getWidth()&&h==snapshot.getHeight()&&previousX==x&&previousY==y&&revision==rev&&now-capturedAt<130)return true;
+   chain.clear();for(View v=owner;v!=root;){chain.add(0,v);if(!(v.getParent() instanceof View))return false;v=(View)v.getParent();}
+   try{if(snapshot==null||snapshot.getWidth()!=w||snapshot.getHeight()!=h)snapshot=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);snapshot.eraseColor(host.bg);Canvas c=new Canvas(snapshot);c.scale(factor,factor);c.translate(margin-x,margin-y);capturing=true;try{drawBefore(c,root,0);}finally{capturing=false;}
+     if(Build.VERSION.SDK_INT<33||failed)soften(snapshot,Math.min(18,Math.round(blur*factor*.50f)));sample=new BitmapShader(snapshot,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);matrix.reset();matrix.setScale(1/factor,1/factor);matrix.postTranslate(-margin,-margin);sample.setLocalMatrix(matrix);pad=margin;previousX=x;previousY=y;revision=rev;capturedAt=now;return true;
+   }catch(RuntimeException|OutOfMemoryError ex){capturing=false;return false;}
  }
- @android.annotation.TargetApi(33)
- private static final class Lens extends Drawable {
-   static final String CODE=
-     "uniform shader scene; uniform float2 size; uniform float radius, bend, soft, opacity, shine; uniform float3 tint;"+
-     "float sdf(float2 p){float2 q=abs(p-size*0.5)-(size*0.5-radius);return length(max(q,0.0))+min(max(q.x,q.y),0.0)-radius;}"+
-     "half4 main(float2 p){float d=sdf(p);float alpha=1.0-smoothstep(-0.7,0.7,d);"+
-     "float2 n=normalize(float2(sdf(p+float2(1,0))-sdf(p-float2(1,0)),sdf(p+float2(0,1))-sdf(p-float2(0,1)))+float2(0.0001));"+
-     "float rim=1.0-smoothstep(0.0,max(2.0,radius*0.55),abs(d));float2 q=p-n*bend*rim;"+
-     "half3 col=scene.eval(q).rgb*0.24;"+
-     "col+=(scene.eval(q+float2(soft,0)).rgb+scene.eval(q-float2(soft,0)).rgb+scene.eval(q+float2(0,soft)).rgb+scene.eval(q-float2(0,soft)).rgb)*0.12;"+
-     "col+=(scene.eval(q+float2(soft,soft)).rgb+scene.eval(q-float2(soft,soft)).rgb+scene.eval(q+float2(soft,-soft)).rgb+scene.eval(q+float2(-soft,soft)).rgb)*0.07;"+
-     "float spec=pow(max(0.0,dot(n,normalize(float2(-0.5,-1.0)))),5.0);"+
-     "float edge=1.0-smoothstep(0.0,1.8,abs(d));float highlight=(rim*spec*0.20+edge*(0.10+spec*0.40))*shine;"+
-     "float3 rgb=mix(float3(col)*0.90,tint,clamp(opacity,0.0,1.0))+highlight;return half4(half3(clamp(rgb,0.0,1.0))*half(alpha),half(alpha));}";
-   final MainActivity host;final View owner,stage;final int corner,radiusDp;final boolean sheet,selected;Drawable fallback;int materialRevision=-1;final Paint paint=new Paint(3);final RectF rect=new RectF();final Matrix matrix=new Matrix();final int[] origin=new int[2],base=new int[2];RuntimeShader shader;BitmapShader sample;Bitmap source;boolean failed,reported;int alpha=255;
-   Lens(MainActivity h,View view,int r,boolean s,boolean picked,Drawable f){host=h;owner=view;stage=h.stage;corner=h.dp(r);radiusDp=r;sheet=s;selected=picked;fallback=f;}
-   @Override public void draw(Canvas c){Rect b=getBounds();if(b.isEmpty())return;if(materialRevision!=host.glassMaterialRevision){materialRevision=host.glassMaterialRevision;fallback=host.skin.glassPlate(radiusDp,selected,sheet);}Bitmap art=host.glassArtwork();if(failed||!c.isHardwareAccelerated()||stage==null||host.stage!=stage||art==null||art.isRecycled()||stage.getWidth()<=0||stage.getHeight()<=0){fallback.setBounds(b);fallback.setAlpha(alpha);fallback.draw(c);return;}
-     try{if(shader==null)shader=new RuntimeShader(CODE);if(source!=art){source=art;sample=new BitmapShader(art,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);shader.setInputShader("scene",sample);}
-       View scene=stage;for(android.view.ViewParent parent=owner.getParent();parent instanceof View;parent=parent.getParent()){View node=(View)parent;if("glass-preview-source".equals(node.getTag())){scene=node;break;}}owner.getLocationInWindow(origin);scene.getLocationInWindow(base);float w=b.width(),h=b.height();float scale=Math.max(scene.getWidth()/(float)art.getWidth(),scene.getHeight()/(float)art.getHeight());matrix.reset();matrix.setScale(scale,scale);matrix.postTranslate((scene.getWidth()-art.getWidth()*scale)/2f-(origin[0]-base[0])-b.left,(scene.getHeight()-art.getHeight()*scale)/2f-(origin[1]-base[1])-b.top);sample.setLocalMatrix(matrix);shader.setInputShader("scene",sample);
-       shader.setFloatUniform("size",w,h);shader.setFloatUniform("radius",Math.max(1,Math.min(corner,Math.min(w,h)*.5f)));shader.setFloatUniform("bend",host.dp(host.designInt("glassRefraction",12)));shader.setFloatUniform("soft",Math.max(0,host.dp(host.designInt("glassBlur",24))*.55f));shader.setFloatUniform("shine",host.designInt("glassShine",55)/100f);shader.setFloatUniform("opacity",(sheet?host.designInt("glassOpacity",68):host.designInt("glassControlOpacity",48))/100f);int tint=selected?SkinUi.mix(host.panel,host.accent,.15f):host.panel;shader.setFloatUniform("tint",Color.red(tint)/255f,Color.green(tint)/255f,Color.blue(tint)/255f);paint.setShader(shader);paint.setAlpha(alpha);int save=c.save();c.translate(b.left,b.top);rect.set(0,0,w,h);try{c.drawRect(rect,paint);}finally{c.restoreToCount(save);}if(!reported){reported=true;android.util.Log.i("TarjaGlass","AGSL lens drawn");}
-     }catch(RuntimeException|LinkageError e){failed=true;paint.setShader(null);android.util.Log.w("TarjaGlass","Shader unavailable; using dark glass",e);fallback.setBounds(b);fallback.draw(c);}
-   }
-   @Override public void setAlpha(int a){alpha=a;invalidateSelf();}
-   @Override public void setColorFilter(ColorFilter f){paint.setColorFilter(f);fallback.setColorFilter(f);invalidateSelf();}
-   @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+ static void soften(Bitmap b,int radius){if(radius<1)return;int w=b.getWidth(),h=b.getHeight();int[] a=new int[w*h],t=new int[w*h];b.getPixels(a,0,w,0,0,w,h);for(int pass=0;pass<2;pass++){int[] src=pass==0?a:t,dst=pass==0?t:a;boolean hor=pass==0;int major=hor?h:w,minor=hor?w:h;for(int m=0;m<major;m++){int rs=0,gs=0,bs=0;for(int k=-radius;k<=radius;k++){int i=Math.max(0,Math.min(minor-1,k)),v=src[hor?m*w+i:i*w+m];rs+=Color.red(v);gs+=Color.green(v);bs+=Color.blue(v);}int n=radius*2+1;for(int k=0;k<minor;k++){dst[hor?m*w+k:k*w+m]=Color.rgb(rs/n,gs/n,bs/n);int i=Math.max(0,k-radius),j=Math.min(minor-1,k+radius+1),u=src[hor?m*w+i:i*w+m],v=src[hor?m*w+j:j*w+m];rs+=Color.red(v)-Color.red(u);gs+=Color.green(v)-Color.green(u);bs+=Color.blue(v)-Color.blue(u);}}}b.setPixels(a,0,w,0,0,w,h);}
+ @Override public void draw(Canvas c){Rect b=getBounds();if(b.isEmpty())return;if(capturing){fallback.setBounds(b);fallback.draw(c);return;}if(revision!=host.glassMaterialRevision)fallback=host.skin.glassPlate(radiusDp,selected,sheet);if(!capture(b)){fallback.setBounds(b);fallback.setAlpha(alpha);fallback.draw(c);return;}
+   int save=c.save();try{c.translate(b.left,b.top);rect.set(0,0,b.width(),b.height());float radius=Math.min(host.dp(radiusDp),Math.min(b.width(),b.height())*.5f);boolean rendered=false;if(Build.VERSION.SDK_INT>=33&&c.isHardwareAccelerated()&&!failed){try{if(gpu==null)gpu=new Gpu();((Gpu)gpu).draw(c,this,radius);rendered=true;if(!reported){reported=true;android.util.Log.i("TarjaGlass","AGSL lens drawn from rendered backdrop");}}catch(RuntimeException|LinkageError ex){failed=true;capturedAt=0;android.util.Log.w("TarjaGlass","Shader unavailable; using captured backdrop",ex);}}
+     if(!rendered){clip.reset();clip.addRoundRect(rect,radius,radius,Path.Direction.CW);c.clipPath(clip);paint.setShader(sample);paint.setAlpha(alpha);c.drawRect(rect,paint);paint.setShader(null);paint.setColor(Color.BLACK);paint.setAlpha(Math.round(alpha*(sheet?host.designInt("glassOpacity",68):host.designInt("glassControlOpacity",48))/100f));c.drawRect(rect,paint);rim.setColor(Color.WHITE);rim.setAlpha(Math.round(host.designInt("glassShine",55)*1.5f));rim.setStyle(Paint.Style.STROKE);rim.setStrokeWidth(Math.max(1,host.dp(1)));c.drawRoundRect(rect,radius,radius,rim);}
+   }finally{c.restoreToCount(save);}if(owner.isShown()&&host.page.equals("mix"))owner.postInvalidateDelayed(160);
  }
+ @android.annotation.TargetApi(33) static final class Gpu{
+   static final String CODE="uniform shader scene; uniform float2 size; uniform float radius,bend,soft,opacity,shine;"+
+    "float sdf(float2 p){float2 q=abs(p-size*0.5)-(size*0.5-radius);return length(max(q,0.0))+min(max(q.x,q.y),0.0)-radius;}"+
+    "half4 main(float2 p){float d=sdf(p);float alpha=1.0-smoothstep(-0.7,0.7,d);float2 n=normalize(float2(sdf(p+float2(1,0))-sdf(p-float2(1,0)),sdf(p+float2(0,1))-sdf(p-float2(0,1)))+float2(0.0001));float rim=1.0-smoothstep(0.0,max(2.0,radius*0.7),abs(d));float2 q=p-n*bend*rim;"+
+    "half3 col=scene.eval(q).rgb*0.24;col+=(scene.eval(q+float2(soft,0)).rgb+scene.eval(q-float2(soft,0)).rgb+scene.eval(q+float2(0,soft)).rgb+scene.eval(q-float2(0,soft)).rgb)*0.12;col+=(scene.eval(q+float2(soft,soft)).rgb+scene.eval(q-float2(soft,soft)).rgb+scene.eval(q+float2(soft,-soft)).rgb+scene.eval(q+float2(-soft,soft)).rgb)*0.07;"+
+    "float spec=pow(max(0.0,dot(n,normalize(float2(-0.5,-1.0)))),5.0);float edge=1.0-smoothstep(0.0,1.8,abs(d));float highlight=(rim*spec*0.15+edge*(0.06+spec*0.34))*shine;float3 rgb=float3(col)*(1.0-opacity)+float3(0.025,0.028,0.038)*opacity+highlight;return half4(half3(clamp(rgb,0.0,1.0))*half(alpha),half(alpha));}";
+   final RuntimeShader shader=new RuntimeShader(CODE);
+   void draw(Canvas c,GlassLens l,float radius){MainActivity h=l.host;shader.setInputShader("scene",l.sample);shader.setFloatUniform("size",l.rect.width(),l.rect.height());shader.setFloatUniform("radius",Math.max(1,radius));shader.setFloatUniform("bend",h.dp(h.designInt("glassRefraction",12)));shader.setFloatUniform("soft",h.dp(h.designInt("glassBlur",24))*.55f);shader.setFloatUniform("shine",h.designInt("glassShine",55)/100f);shader.setFloatUniform("opacity",(l.sheet?h.designInt("glassOpacity",68):h.designInt("glassControlOpacity",48))/100f);l.paint.setShader(shader);l.paint.setAlpha(l.alpha);c.drawRect(l.rect,l.paint);l.paint.setShader(null);}
+ }
+ @Override public void setAlpha(int a){alpha=a;invalidateSelf();}
+ @Override public void setColorFilter(ColorFilter f){paint.setColorFilter(f);invalidateSelf();}
+ @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
 }
