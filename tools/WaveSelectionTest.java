@@ -4,6 +4,11 @@ import java.util.*;
 public final class WaveSelectionTest {
  static void check(boolean value,String name){if(!value)throw new AssertionError(name);}
  public static void main(String[] args){
+  check(WaveSelection.sameArtist("Олег Газманов","Oleg Gazmanov"),"Russian and Latin artist alias");
+  check(WaveSelection.sameArtist("  ОЛЕГ  ГАЗМАНОВ ","oleg gazmanov"),"case and spacing");
+  check(WaveSelection.sameArtist("Алла Пугачёва","Alla Pugacheva"),"yo normalization");
+  check(WaveSelection.sameArtist("Виктор Цой","Viktor Tsoy"),"common transliteration");
+  check(!WaveSelection.sameArtist("Олег Газманов","Родион Газманов"),"distinct artists remain distinct");
   Track rock=new Track(1,1989,"Russian Rock","/Music/Russian/Rock");
   Track pop=new Track(2,1995,"Pop","/Music/Russian/Pop");
   Track metal=new Track(3,1999,"Heavy Metal","/Music/Foreign/Metal");
