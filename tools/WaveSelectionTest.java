@@ -5,6 +5,9 @@ public final class WaveSelectionTest {
  static void check(boolean value,String name){if(!value)throw new AssertionError(name);}
  public static void main(String[] args){
   check(WaveSelection.sameArtist("Олег Газманов","Oleg Gazmanov"),"Russian and Latin artist alias");
+  check(WaveSelection.sameArtist("Олег Газманов","Gazmanov Oleg"),"surname first Latin");
+  check(WaveSelection.sameArtist("Олег Газманов","Газманов, Олег"),"surname first Cyrillic");
+  check(!WaveSelection.sameArtist("Linkin Park","Park Linkin"),"band word order stays intact");
   check(WaveSelection.sameArtist("  ОЛЕГ  ГАЗМАНОВ ","oleg gazmanov"),"case and spacing");
   check(WaveSelection.sameArtist("Алла Пугачёва","Alla Pugacheva"),"yo normalization");
   check(WaveSelection.sameArtist("Виктор Цой","Viktor Tsoy"),"common transliteration");
