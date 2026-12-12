@@ -172,26 +172,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
     }
     private fun prepare(s:Scene) {
         s.incoming=content(s.current);s.outgoing=content(s.old)
-        val focus=s.art?.takeIf{it.destination==2}?.from
-        if(s.library && s.incoming!=null && s.outgoing!=null) isolateLibrary(s)
-        else if(s.interactive && stableChrome(s)) { anchor(s.outgoing,null);anchor(s.incoming,null) }
-        else if(!s.vertical){anchor(s.outgoing,if(s.back)null else focus);anchor(s.incoming,if(s.back)focus else null)}
-        val art=s.art
-        val target=s.target
-        if(s.mode==0 && art!=null && art.destination!=2 && art.bitmap!=null && target!=null && target.visibility==View.VISIBLE && target.width>1 && target.height>1) {
-            val end=host.screenRect(target)
-            if(end.width()>1 && end.height()>1) {
-                val radius=host.sharedRadius(target)
-                val drawing=MainActivity.MorphArt(art.bitmap,art.from,end,art.radius,radius)
-                drawing.setBounds(0,0,container.width,container.height)
-                s.morph=drawing
-                s.sharedVertical=s.vertical
-                s.source=art.source;s.sourceAlpha=art.source?.alpha?:1f
-                art.source?.alpha=0f
-                s.end=target;s.endAlpha=target.alpha;target.alpha=0f
-                container.overlay.add(drawing)
-            }
-        }
+        // Keep equal-sized docks stationary. No morph sprites or page shrinking.
+        if(!s.vertical && s.mode==0)stableChrome(s)
         s.ready=true
         if(s.sharedVertical)s.current.bringToFront()
         else if(s.isolated || s.stableChrome || s.back || s.mode==1)s.old.bringToFront() else s.current.bringToFront()
@@ -226,85 +208,19 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         s.progress=p
         if(!s.ready)return
         val sign=if(s.sign!=0f) s.sign else 1f
-        val density=host.resources.displayMetrics.density
-        fun move(v:View?,x:Float,y:Float,scale:Float) {
-            if(v==null)return
-            v.translationX=x;v.translationY=y;v.scaleX=scale;v.scaleY=scale
-        }
-        if(!s.interactive && !s.isolated && s.morph==null && s.mode==0) {
-            // Opaque push: the entering stage covers the departing one without double text or artwork.
-            val q=smooth(p)
-            s.old.alpha=1f;s.current.alpha=1f
-            s.outgoing?.alpha=1f;s.incoming?.alpha=1f
-            val travel=if(s.vertical)container.height.toFloat() else container.width.toFloat()
-            if(s.back){s.old.bringToFront();move(s.old,if(s.vertical)0f else travel*q,if(s.vertical)travel*q else 0f,1f);move(s.current,if(s.vertical)0f else -travel*.12f*(1f-q),if(s.vertical)-travel*.12f*(1f-q) else 0f,1f)}
-            else{s.current.bringToFront();move(s.current,if(s.vertical)0f else travel*(1f-q),if(s.vertical)travel*(1f-q) else 0f,1f);move(s.old,if(s.vertical)0f else -travel*.12f*q,if(s.vertical)-travel*.12f*q else 0f,1f)}
-            return
-        }
-        if(s.stableChrome) {
-            val width=container.width.toFloat()
-            val distance=if(s.interactive) width*.72f else 26f*density
-            val outAlpha=1f-smooth(p)
-            val inAlpha=1f
-            move(s.outgoing,if(s.back)sign*distance*p else -distance*.38f*p,0f,1f-.035f*p)
-            move(s.incoming,if(s.back)-sign*distance*.16f*(1f-p) else distance*(1f-p),0f,.97f+.03f*p)
-            s.outgoing?.alpha=outAlpha;s.incoming?.alpha=inAlpha
-            return
-        }
-        if(s.isolated) {
-            // Fade through, never blend two sets of text, artwork or controls.
-            // There is no translation, scaling or translucency on either page.
-            val cut=.42f
-            val outP=(p/cut).coerceIn(0f,1f)
-            val inP=((p-cut)/(1f-cut)).coerceIn(0f,1f)
-            s.outgoing?.alpha=1f-smooth(outP)
-            s.incoming?.alpha=smooth(inP)
-            if(s.mode==0) {
-                if(s.back) {
-                    val distance=if(s.interactive)container.width*.42f else 32f*density
-                    move(s.outgoingList,sign*distance*p,0f,1f-.045f*outP)
-                    move(s.incomingList,-sign*18f*density*(1f-inP),0f,1f+.055f*(1f-inP))
-                } else {
-                    move(s.outgoingList,-12f*density*outP,0f,1f+.055f*outP)
-                    move(s.incomingList,18f*density*(1f-inP),0f,.945f+.055f*inP)
-                }
-            }
-            return
-        }
-        if(s.sharedVertical){
-            val d=if(s.interactive)container.height*.34f else 42f*density
-            // Keep an opaque base even for artwork Drawables that ignore setAlpha.
-            // One page-level compositing alpha, independent body geometry, one cover sprite.
-            s.old.alpha=1f;s.current.alpha=smooth(p)
-            s.outgoing?.alpha=1f;s.incoming?.alpha=1f
-            move(s.outgoing,0f,(if(s.back)sign*d else -d*.14f)*p,1f)
-            move(s.incoming,0f,(if(s.back)-sign*d*.14f else (if(s.interactive)-sign else 1f)*d)*(1f-p),1f)
-            s.morph?.let{it.progress=p;it.invalidateSelf()}
-            return
-        }
-        if(s.mode==0) {
-            if(s.vertical) {
-                val distance=if(s.interactive)container.height*.34f else 48f*density
-                if(s.back) {
-                    move(s.outgoing,0f,sign*distance*p,1f)
-                    move(s.incoming,0f,-sign*12f*density*(1f-p),1f)
-                } else {
-                    move(s.outgoing,0f,-20f*density*p,1f)
-                    move(s.incoming,0f,(if(s.sign!=0f)-s.sign else 1f)*distance*(1f-p),1f)
-                }
-            } else if(s.back) {
-                val x=if(s.interactive)container.width*.42f*p else 22f*density*p
-                move(s.outgoing,sign*x,0f,1f-.045f*p)
-                move(s.incoming,-sign*12f*density*(1f-p),0f,1f+.045f*(1f-p))
-            } else {
-                move(s.outgoing,-10f*density*p,0f,1f+.035f*p)
-                move(s.incoming,22f*density*(1f-p),0f,.965f+.035f*p)
-            }
-        }
-        val alpha=if(s.sharedVertical) smooth((p-.08f)/.84f) else if(s.vertical || s.mode==1)smooth(p) else smooth((p-.12f)/.72f)
-        if(s.back || s.mode==1) {s.old.alpha=1f-alpha;s.current.alpha=1f}
-        else {s.old.alpha=1f;s.current.alpha=alpha}
-        s.morph?.let{it.progress=p;it.invalidateSelf()}
+        val q=if(s.interactive)p else smooth(p)
+        val old:View=if(s.stableChrome)s.outgoing?:s.old else s.old
+        val current:View=if(s.stableChrome)s.incoming?:s.current else s.current
+        old.scaleX=1f;old.scaleY=1f;current.scaleX=1f;current.scaleY=1f
+        if(s.mode==1){current.alpha=1f;old.alpha=1f-q;s.old.bringToFront();return}
+        old.alpha=1f;current.alpha=1f
+        val distance=if(s.vertical)container.height.toFloat() else container.width.toFloat()
+        val travel=if(s.interactive) (if(s.back)sign else -sign) else 1f
+        val out=if(s.back)travel*distance*q else -travel*distance*q
+        val inc=if(s.back)-travel*distance*(1f-q) else travel*distance*(1f-q)
+        old.translationX=if(s.vertical)0f else out;old.translationY=if(s.vertical)out else 0f
+        current.translationX=if(s.vertical)0f else inc;current.translationY=if(s.vertical)inc else 0f
+        if(s.stableChrome||s.back)s.old.bringToFront() else s.current.bringToFront()
     }
     private fun settle(s:Scene,r:Release) {
         if(active!==s)return
