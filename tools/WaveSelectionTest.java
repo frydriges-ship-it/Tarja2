@@ -32,13 +32,16 @@ public final class WaveSelectionTest {
   check(ranked.get(0)==metal,"strong listening preference influences rank");
   check(TsunaIntelligence.preferredArtists(samples,Set.of(""+metal.id),history,1).get(0).equals(metal.artist),"preferred artist based on actual history");
   check(TsunaIntelligence.rank(samples,samples,Set.of(""+metal.id),history,Collections.emptyMap(),91).equals(ranked),"repeatable rank with fixed seed");
-  System.out.println("Wave selection and adaptive recommendation checks passed");
+  ArrayList<Track> discovery=TsunaIntelligence.discovery(ranked,Set.of(""+metal.id),2);
+  check(discovery.size()==2&&!discovery.contains(metal),"unseen recommendations precede previously exposed track");
+  check(!TsunaIntelligence.discovery(ranked,Collections.emptySet(),5).isEmpty(),"discovery has usable fallback");
+  System.out.println("Wave selection, recommendation diversity and exposure checks passed");
  }
 }
 // Minimal stand-ins for the Android-dependent input classes; production model is compiled unchanged.
 final class Track {
- final long id,duration=120000;final int year;final String genre,folder,artist,uri;
- Track(long id,int year,String genre,String folder){this.id=id;this.year=year;this.genre=genre;this.folder=folder;artist=folder.endsWith("Rock")?"Rock artist":folder.endsWith("Metal")?"Metal artist":"Artist "+id;uri="fixture:"+id;}
+ final long id,duration=120000;final int year;final String genre,folder,artist,uri,album;
+ Track(long id,int year,String genre,String folder){this.id=id;this.year=year;this.genre=genre;this.folder=folder;artist=folder.endsWith("Rock")?"Rock artist":folder.endsWith("Metal")?"Metal artist":"Artist "+id;uri="fixture:"+id;album="Album "+id;}
 }
 final class LibraryScanner {
  static boolean inside(String folder,String root){return root.isEmpty()||folder.equals(root)||folder.startsWith(root+"/");}
