@@ -178,7 +178,9 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         // The retiring content is clipped to the new viewport: never obscure its controls.
         val a=IntArray(2);val b=IntArray(2);oldViewport.getLocationInWindow(a);newViewport.getLocationInWindow(b)
         s.clippedViewport=oldViewport;s.previousClip=oldViewport.clipBounds
-        val clip=Rect(0,(b[1]-a[1]).coerceAtLeast(0),oldViewport.width,(b[1]+newViewport.height-a[1]).coerceIn(0,oldViewport.height))
+        val dockTop=IntArray(2);val newDock=dock(s.current,newBody);if(newDock!=null)newDock.getLocationInWindow(dockTop)
+        val lower=if(newDock!=null)minOf(b[1]+newViewport.height,dockTop[1]) else b[1]+newViewport.height
+        val clip=Rect(0,(b[1]-a[1]).coerceAtLeast(0),oldViewport.width,(lower-a[1]).coerceIn(0,oldViewport.height))
         if(clip.bottom<clip.top)clip.bottom=clip.top
         oldViewport.clipBounds=clip
         s.stableChrome=true;s.current.alpha=1f;s.old.alpha=1f
