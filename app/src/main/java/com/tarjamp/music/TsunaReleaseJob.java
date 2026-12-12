@@ -30,7 +30,7 @@ public final class TsunaReleaseJob extends JobService {
    int count=Math.min(10,artists.size());for(int i=0;i<count;i++){if(Thread.currentThread().isInterrupted()||!TsunaCatalog.enabled(c))break;checkArtist(c,artists.get((start+i)%artists.size()));try{Thread.sleep(1100);}catch(InterruptedException e){Thread.currentThread().interrupt();break;}}
    p.edit().putInt("releaseCursor",(start+count)%artists.size()).apply();
  }
- static ArrayList<JSONObject> matches(JSONArray data,String name){ArrayList<JSONObject> result=new ArrayList<>();if(data!=null)for(int i=0;i<data.length();i++){JSONObject x=data.optJSONObject(i);if(x!=null&&TsunaCatalog.normalize(name).equals(TsunaCatalog.normalize(x.optString("artistName")))&&!x.optString("collectionId").isEmpty()&&TsunaCatalog.releaseTime(x)>0)result.add(x);}return result;}
+ static ArrayList<JSONObject> matches(JSONArray data,String name){ArrayList<JSONObject> result=new ArrayList<>();if(data!=null)for(int i=0;i<data.length();i++){JSONObject x=data.optJSONObject(i);if(x!=null&&WaveSelection.sameArtist(name,x.optString("artistName"))&&!x.optString("collectionId").isEmpty()&&TsunaCatalog.releaseTime(x)>0)result.add(x);}return result;}
  static void checkArtist(Context c,String artist){
    if(!TsunaCatalog.enabled(c))return;
    String normalized=TsunaCatalog.normalize(artist),key="seen:"+normalized,status="releaseStatus:"+normalized;if(!ACTIVE.add(normalized))return;
