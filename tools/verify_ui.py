@@ -109,7 +109,7 @@ def dock_bounds(root):
     controls={}
     for n in root.iter("node"):
         label=n.get("content-desc")
-        if n.get("package")==PACKAGE and label in ("Медиатека","Открыть плеер","Настройки"):
+        if n.get("package")==PACKAGE and label in ("Медиатека","ЦУНАМИ","Настройки"):
             controls[label]=n.get("bounds")
     if len(controls)!=3:
         raise AssertionError("Missing dock controls: "+str(controls))
@@ -213,7 +213,7 @@ try:
     tap_label(start, "Медиатека")
     alive()
     shot("02-library")
-    library = dump("02-library")
+    library = wait_label("02-library","Папки")
     expected_dock=dock_bounds(library)
     if has_label(library,"0 треков"):
         print("Initial library still loading; requesting indexed refresh")
@@ -271,7 +271,7 @@ try:
     alive()
     shot("07-return")
     returned = dump("07-return")
-    if has_label(returned, "Сейчас играет") or has_label(returned, "BASS · параметры звука") or has_label(returned, "Графический EQ · Android") or not has_label(returned, "Твоя музыка."):
+    if has_label(returned, "Сейчас играет") or has_label(returned, "BASS · параметры звука") or has_label(returned, "Графический EQ · Android") or not has_label(returned, "Треки"):
         raise AssertionError("Back from player returned to EQ or stayed in player")
     tap_label(returned, "Настройки")
     alive()
@@ -351,7 +351,10 @@ try:
     wait_media("13d-tsunami-pause","TarjaSmokeB",2)
     alive()
     lower=wait_label("13d-library-link","Открыть медиатеку ниже")
-    tap_label(lower,"Открыть медиатеку ниже")
+    swipe_fraction(.5,.62,.5,.18,650,"13d-wave-scroll")
+    if not has_label(dump("13d-wave-scroll-state"),"Папки"):
+        lower=wait_label("13d-library-link-fallback","Открыть медиатеку ниже")
+        tap_label(lower,"Открыть медиатеку ниже")
     lower=wait_label("13d-library-lower","Папки")
     shot("13d-library-lower")
     rec_nav=wait_label("13e-recommendations-nav","Рекомендации")
