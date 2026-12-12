@@ -13,6 +13,13 @@ final class TsunaCatalog {
  static String country(){String c=Locale.getDefault().getCountry().toLowerCase(Locale.ROOT);return c.matches("[a-z]{2}")?c:"us";}
  static String normalize(String s){return WaveSelection.words(s);}
  static String key(String artist,String name){return normalize(artist)+"|"+normalize(name);}
+ // Treat alternate editions and featured-artist credits as the same underlying song.
+ static final java.util.regex.Pattern EDITION=java.util.regex.Pattern.compile("(?iu)\\s*(?:[\\(\\[][^\\)\\]]*(?:remaster(?:ed)?|radio edit|album version|single version|deluxe|bonus track|explicit|clean version|mono|stereo|ремастер)[^\\)\\]]*[\\)\\]]|\\s+[-–—]\\s+[^\\n]*(?:remaster(?:ed)?|radio edit|album version|single version|deluxe|bonus track|explicit|clean version|mono|stereo|ремастер)[^\\n]*)\\s*$");
+ static final java.util.regex.Pattern FEAT=java.util.regex.Pattern.compile("(?iu)\\s*(?:[\\(\\[]\\s*)?\\b(?:feat\\.?|ft\\.?|featuring)\\s+.*$");
+ static String songTitle(String title){String value=title==null?"":title.trim();for(int i=0;i<3;i++){String next=FEAT.matcher(EDITION.matcher(value).replaceFirst("")).replaceFirst("");if(next.equals(value))break;value=next;}return normalize(value);}
+ static String songArtist(String artist){return normalize(FEAT.matcher(artist==null?"":artist).replaceFirst(""));}
+ static String songKey(String artist,String title){return songArtist(artist)+"|"+songTitle(title);}
+
  static JSONArray search(String term,boolean albums)throws Exception{return search(term,albums,country());}
  static JSONArray search(String term,boolean albums,String region)throws Exception{return search(term,albums,region,true);}
  static JSONArray search(String term,boolean albums,String region,boolean artistOnly)throws Exception{
