@@ -10,7 +10,8 @@ import java.util.*;
 
 /** A local discovery feed: honest recommendations using catalog and listening history. */
 final class DiscoveryFeed {
- final MainActivity host; LinearLayout content,localContent; ScrollView scroll; OnlineDiscovery online; long stamp=Long.MIN_VALUE,activeTrack=Long.MIN_VALUE;final long rotation;long lastFeatured;Random random;
+ static final java.util.concurrent.ExecutorService RANK=java.util.concurrent.Executors.newSingleThreadExecutor();
+ final MainActivity host; int rankGeneration; LinearLayout content,localContent; ScrollView scroll; OnlineDiscovery online; long stamp=Long.MIN_VALUE,activeTrack=Long.MIN_VALUE;final long rotation;long lastFeatured;Random random;
  final int[] colors={0xff594996,0xff265d89,0xffa15158,0xff22756c,0xff91603c,0xff534a77};
  DiscoveryFeed(MainActivity host){this.host=host;rotation=System.nanoTime();lastFeatured=host.prefs.getLong("discoveryLastFeatured",Long.MIN_VALUE);random=new Random(rotation);}
  int dp(float v){return host.dp(v);}
@@ -51,12 +52,19 @@ final class DiscoveryFeed {
    for(Track t:all){boolean favorite=host.favorites.contains(Long.toString(t.id));int n=history.getInt("count:"+t.id,0)+(favorite?3:0);if(favorite)liked.add(t);if(history.getLong("last:"+t.id,0)>0)recent.add(t);if(n>0)scores.put(t.artist,scores.getOrDefault(t.artist,0)+n);}
    recent.sort((a,b)->Long.compare(history.getLong("last:"+b.id,0),history.getLong("last:"+a.id,0)));
    LinearLayout shortcuts=host.horizontal();shortcut(shortcuts,"Мне нравится",liked.size()+" треков",liked.isEmpty()?null:liked.get(0),()->host.openCategory("Избранное"));gap(shortcuts,10);shortcut(shortcuts,"История",recent.isEmpty()?"Пока пусто":recent.get(0).artist,recent.isEmpty()?null:recent.get(0),()->{host.statsTab=0;host.go("stats");});add(content,shortcuts);gap(content,20);
-   ArrayList<Track> shuffled=new ArrayList<>(all);Collections.shuffle(shuffled,random);
-   ArrayList<Track> candidates=new ArrayList<>(shuffled);final long current=host.service==null||host.service.current()==null?-1:host.service.current().id;final long now=System.currentTimeMillis();
-   // Prefer music from the listener's artists that hasn't been heard recently, not a single top artist.
-   candidates=TsunaIntelligence.rank(candidates,all,host.favorites,history.getAll(),host.mixPrefs().getAll(),rotation+activeTrack);
-   ArrayList<Track> eligible=new ArrayList<>();Map<String,?> excluded=host.getSharedPreferences("mix-excluded",0).getAll();for(Track t:candidates)if(t.id!=current&&!Boolean.TRUE.equals(excluded.get(host.mixKey(t))))eligible.add(t);
-   if(eligible.isEmpty())eligible.addAll(candidates);
+   final long current=host.service==null||host.service.current()==null?-1:host.service.current().id;
+   final Map<String,?> historySnapshot=history.getAll(),features=host.mixPrefs().getAll(),excluded=host.getSharedPreferences("mix-excluded",0).getAll();
+   final Set<String> likedSnapshot=new HashSet<>(host.favorites);final int token=++rankGeneration;final long seed=rotation+activeTrack;
+   TextView loading=words("Подбираем музыку…",13,host.muted);add(content,loading);
+   RANK.execute(()->{
+     ArrayList<Track> shuffled=new ArrayList<>(all);Collections.shuffle(shuffled,new Random(seed));
+     ArrayList<Track> candidates=TsunaIntelligence.rank(shuffled,all,likedSnapshot,historySnapshot,features,seed);
+     ArrayList<Track> eligible=new ArrayList<>();for(Track t:candidates)if(t.id!=current&&!Boolean.TRUE.equals(excluded.get(WaveSelection.key(t))))eligible.add(t);
+     if(eligible.isEmpty())eligible.addAll(candidates);
+     host.runOnUiThread(()->{if(host.destroyed||host.discoveryFeed!=this||!host.page.equals("discover")||token!=rankGeneration)return;content.removeView(loading);renderRanked(all,shuffled,eligible,scores);});
+   });
+ }
+ void renderRanked(ArrayList<Track> all,ArrayList<Track> shuffled,ArrayList<Track> eligible,HashMap<String,Integer> scores){
    SharedPreferences prefs=host.getSharedPreferences("tsuna-discovery",0);
    ArrayList<String> exposure=new ArrayList<>();
    try{org.json.JSONArray stored=new org.json.JSONArray(prefs.getString("localAlbumExposure","[]"));for(int i=0;i<stored.length();i++){String k=stored.optString(i);if(!k.isEmpty()&&!exposure.contains(k))exposure.add(k);}}catch(Exception ignored){}
@@ -71,8 +79,8 @@ final class DiscoveryFeed {
    feature(featured,"Для тебя",scores.isEmpty()?"Находки из твоей коллекции":"Подборка по истории и музыкальным предпочтениям");
    if(personal.size()>1){section("Ещё для тебя","Разные исполнители · ротация рекомендаций");albumRail(personal.subList(1,personal.size()));gap(content,22);}
    if(host.designFlag("tsunamiMoods",true)){section("Под настроение","ЦУНАМИ");LinearLayout r=rail();String[] moods={"Энергичная","Спокойная","Позитивная","Меланхоличная"};for(int i=0;i<moods.length;i++){final String mood=moods[i];banner(r,"ЦУНАМИ по настроению",mood,i,()->wave("Вся коллекция",mood,"",0,"","",0));}gap(content,26);}
-   ArrayList<Track> added=new ArrayList<>();for(Track t:all)if(t.addedAt>0)added.add(t);added.sort((a,b)->Long.compare(b.addedAt,a.addedAt));added.removeIf(t->personal.stream().anyMatch(x->AlbumArtKey.group(x.artist,x.album).equals(AlbumArtKey.group(t.artist,t.album))));if(!added.isEmpty()){section("Недавно добавлено","Новые записи в твоей коллекции");albumRail(added);gap(content,26);}
-   ArrayList<Track> related=new ArrayList<>();if(!featured.genre.trim().isEmpty()){for(Track t:shuffled)if(!t.artist.equals(featured.artist)&&t.genre.equalsIgnoreCase(featured.genre))related.add(t);}related.removeIf(t->personal.stream().anyMatch(x->AlbumArtKey.group(x.artist,x.album).equals(AlbumArtKey.group(t.artist,t.album))));if(!related.isEmpty()){section("В стиле "+featured.artist,"По совпадению жанра в тегах");albumRail(related);gap(content,26);}
+   ArrayList<Track> added=new ArrayList<>();for(Track t:all)if(t.addedAt>0)added.add(t);added.sort((a,b)->Long.compare(b.addedAt,a.addedAt));HashSet<String> personalAlbums=new HashSet<>();for(Track x:personal)personalAlbums.add(AlbumArtKey.group(x.artist,x.album));added.removeIf(t->personalAlbums.contains(AlbumArtKey.group(t.artist,t.album)));if(!added.isEmpty()){section("Недавно добавлено","Новые записи в твоей коллекции");albumRail(added);gap(content,26);}
+   ArrayList<Track> related=new ArrayList<>();if(!featured.genre.trim().isEmpty()){for(Track t:shuffled)if(!t.artist.equals(featured.artist)&&t.genre.equalsIgnoreCase(featured.genre))related.add(t);}related.removeIf(t->personalAlbums.contains(AlbumArtKey.group(t.artist,t.album)));if(!related.isEmpty()){section("В стиле "+featured.artist,"По совпадению жанра в тегах");albumRail(related);gap(content,26);}
    if(host.designFlag("tsunamiSources",true)){section("Больше открытий","Персональные потоки");LinearLayout r=rail();String[] labels={"Забытая музыка","Любимые артисты","Вся коллекция","Избранное","Недавно слушал"};for(int i=0;i<labels.length;i++){String source=labels[i];banner(r,"ЦУНАМИ · подборка",source,i+2,()->wave(source,"","",0,"","",0));}gap(content,26);}
    if(host.designFlag("tsunamiGenres",true)){section("По жанрам","");LinearLayout r=rail();String[] genres=WaveSelection.GENRES;for(int i=0;i<genres.length;i++){String genre=genres[i];banner(r,"ЦУНАМИ по жанру",genre,i,()->wave("Вся коллекция","","",0,genre,"",0));}gap(content,26);}
    if(host.designFlag("tsunamiYears",true)){section("Музыка по десятилетиям","");LinearLayout r=rail();for(int y=1960;y<=2020;y+=10){final int year=y;banner(r,"ЦУНАМИ · десятилетие",year+"-е",(year-1960)/10,()->wave("Вся коллекция","","",year,"","",0));}gap(content,26);}
