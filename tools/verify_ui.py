@@ -109,7 +109,7 @@ def dock_bounds(root):
     controls={}
     for n in root.iter("node"):
         label=n.get("content-desc")
-        if n.get("package")==PACKAGE and label in ("Медиатека","ЦУНАМИ","Настройки"):
+        if n.get("package")==PACKAGE and label in ("Рекомендации","ЦУНАМИ","Настройки"):
             controls[label]=n.get("bounds")
     if len(controls)!=3:
         raise AssertionError("Missing dock controls: "+str(controls))
@@ -194,7 +194,7 @@ try:
     for attempt in range(5):
         start = dump("01-start")
         nodes = list(start.iter("node"))
-        if any(n.get("package")==PACKAGE and (n.get("text")=="Медиатека" or n.get("content-desc")=="Медиатека") for n in nodes):
+        if any(n.get("package")==PACKAGE and (n.get("text")=="ЦУНАМИ" or n.get("content-desc")=="ЦУНАМИ") for n in nodes):
             break
         launcher_anr = any(n.get("package")=="android" and n.get("text")=="Pixel Launcher isn't responding" for n in nodes)
         if launcher_anr:
@@ -210,7 +210,8 @@ try:
         alive()
     shot("01-start")
     start = dump("01-start")
-    tap_label(start, "Медиатека")
+    start = wait_label("01-library-entry","Открыть медиатеку ниже")
+    tap_label(start, "Открыть медиатеку ниже")
     alive()
     shot("02-library")
     library = wait_label("02-library","Папки")
@@ -362,6 +363,7 @@ try:
     rec=wait_label("13f-discovery","Что послушать")
     bounds_for(rec,"Открыть плеер")
     bounds_for(rec,"Мне нравится")
+    bounds_for(rec,"Для тебя")
     shot("13f-discovery")
     alive()
     print("Tsunami portrait pause and dedicated local discovery feed passed")

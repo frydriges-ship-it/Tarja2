@@ -10,9 +10,9 @@ import java.util.*;
 
 /** A local discovery feed: honest recommendations using catalog and listening history. */
 final class DiscoveryFeed {
- final MainActivity host; LinearLayout content; ScrollView scroll; long stamp=Long.MIN_VALUE;
+ final MainActivity host; LinearLayout content; ScrollView scroll; long stamp=Long.MIN_VALUE,activeTrack=Long.MIN_VALUE;final long rotation;long lastFeatured;Random random;
  final int[] colors={0xff594996,0xff265d89,0xffa15158,0xff22756c,0xff91603c,0xff534a77};
- DiscoveryFeed(MainActivity host){this.host=host;}
+ DiscoveryFeed(MainActivity host){this.host=host;rotation=System.nanoTime();lastFeatured=host.prefs.getLong("discoveryLastFeatured",Long.MIN_VALUE);random=new Random(rotation);}
  int dp(float v){return host.dp(v);}
  TextView words(String s,int size,int color){TextView t=host.text(s,size,color);t.setMaxLines(2);t.setEllipsize(TextUtils.TruncateAt.END);return t;}
  void add(LinearLayout p,View v){host.add(p,v);}
@@ -22,7 +22,8 @@ final class DiscoveryFeed {
    header.addView(host.glyph("search",host.fg,23,host::globalSearch),new LinearLayout.LayoutParams(dp(42),dp(46)));header.addView(host.glyph("refresh",host.fg,21,()->{stamp=Long.MIN_VALUE;refreshIfChanged();}),new LinearLayout.LayoutParams(dp(38),dp(46)));add(parent,header);
    scroll=new ScrollView(host);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);content=host.vertical();content.setPadding(dp(2),dp(10),dp(2),dp(20));scroll.addView(content);parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));refreshIfChanged();
  }
- long signature(){long s=host.tracks.size()*31L+host.favorites.size();if(!host.tracks.isEmpty())s=s*31+host.tracks.get(host.tracks.size()-1).id;return s;}
+ long signature(){long s=host.tracks.size()*31L+host.favorites.hashCode();if(!host.tracks.isEmpty())s=s*31+host.tracks.get(host.tracks.size()-1).id;return s;}
+ void playbackChanged(Track t){long id=t==null?-1:t.id;if(activeTrack==Long.MIN_VALUE){activeTrack=id;return;}if(activeTrack==id)return;activeTrack=id;stamp=Long.MIN_VALUE;refreshIfChanged();}
  void refreshIfChanged(){if(content==null)return;long next=signature();if(next==stamp)return;stamp=next;int y=scroll.getScrollY();content.removeAllViews();render();scroll.post(()->scroll.scrollTo(0,y));}
  void section(String heading,String sub){TextView t=words(heading,24,host.fg);t.setTypeface(FontCatalog.medium(host.fontStyle));add(content,t);if(!sub.isEmpty())add(content,words(sub,12,host.muted));gap(content,12);}
  LinearLayout rail(){HorizontalScrollView h=new HorizontalScrollView(host);h.setHorizontalScrollBarEnabled(false);h.setClipToPadding(false);h.setFillViewport(false);LinearLayout row=host.horizontal();row.setGravity(Gravity.TOP);h.addView(row,new FrameLayout.LayoutParams(-2,-2));add(content,h);return row;}
@@ -42,7 +43,7 @@ final class DiscoveryFeed {
  void albumRail(List<Track> choices){LinearLayout row=rail();int side=Math.max(116,Math.min(184,(host.getResources().getConfiguration().screenWidthDp-48)/2));for(Track t:uniqueAlbums(choices,10)){LinearLayout cell=host.vertical();cell.addView(art(t,11),new LinearLayout.LayoutParams(-1,dp(side)));gap(cell,7);TextView name=words(t.album.isEmpty()?t.title:t.album,16,host.fg);name.setTypeface(FontCatalog.medium(host.fontStyle));add(cell,name);add(cell,words(t.artist,13,host.muted));row.addView(cell,new LinearLayout.LayoutParams(dp(side),-2));gap(row,12);click(cell,()->play(album(t),0));cell.setOnLongClickListener(v->{host.openArtist(t.artist,"discover");return true;});}}
  void feature(Track t,String heading,String note){section(heading,note);FrameLayout hero=new FrameLayout(host);hero.setBackground(host.shape(host.panel,18));hero.setClipToOutline(true);ImageView large=art(t,18);hero.addView(large,new FrameLayout.LayoutParams(-1,-1));String key="artist:"+t.artist;host.coverWorker.execute(()->{Bitmap photo=host.customBitmap(key);if(photo!=null&&!photo.isRecycled())host.runOnUiThread(()->{if(large.isAttachedToWindow()&&!host.destroyed){large.setTag(key);large.setImageBitmap(photo);}});});
    View shade=new View(host);shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x08000000,0x30000000,0xdf000000}));hero.addView(shade,new FrameLayout.LayoutParams(-1,-1));
-   LinearLayout bottom=host.horizontal();bottom.setGravity(Gravity.BOTTOM);bottom.setPadding(dp(12),dp(12),dp(12),dp(12));ImageView small=art(t,8);bottom.addView(small,new LinearLayout.LayoutParams(dp(68),dp(68)));gap(bottom,10);LinearLayout labels=host.vertical();TextView artist=words(t.artist,21,Color.WHITE);artist.setTypeface(FontCatalog.medium(host.fontStyle));add(labels,artist);add(labels,words(t.album.isEmpty()?t.title:t.album,13,0xffe6e2eb));host.weighted(bottom,labels);TextView p=words("▶",23,Color.BLACK);p.setGravity(Gravity.CENTER);p.setBackground(host.shape(Color.WHITE,24));bottom.addView(p,new LinearLayout.LayoutParams(dp(48),dp(48)));click(p,()->play(album(t),0));hero.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));content.addView(hero,new LinearLayout.LayoutParams(-1,dp(238)));click(hero,()->host.openArtist(t.artist,"discover"));gap(content,26);
+   LinearLayout bottom=host.horizontal();bottom.setGravity(Gravity.BOTTOM);bottom.setPadding(dp(12),dp(12),dp(12),dp(12));ImageView small=art(t,8);bottom.addView(small,new LinearLayout.LayoutParams(dp(68),dp(68)));gap(bottom,10);LinearLayout labels=host.vertical();TextView artist=words(t.artist,21,Color.WHITE);artist.setTypeface(FontCatalog.medium(host.fontStyle));add(labels,artist);add(labels,words(t.album.isEmpty()?t.title:t.album,13,0xffe6e2eb));host.weighted(bottom,labels);TextView p=words("▶",23,Color.BLACK);p.setGravity(Gravity.CENTER);p.setBackground(host.shape(Color.WHITE,24));bottom.addView(p,new LinearLayout.LayoutParams(dp(48),dp(48)));p.setContentDescription("Слушать "+t.title);click(p,()->{List<Track> queue=album(t);play(queue,Math.max(0,queue.indexOf(t)));});hero.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));content.addView(hero,new LinearLayout.LayoutParams(-1,dp(238)));click(hero,()->host.openArtist(t.artist,"discover"));gap(content,26);
  }
  void render(){
    if(host.tracks.isEmpty()){add(content,words("Добавь музыку — здесь появятся персональные рекомендации из твоей коллекции.",16,host.muted));gap(content,12);add(content,host.button("Выбрать музыкальную папку",host::chooseRoot));return;}
@@ -50,9 +51,18 @@ final class DiscoveryFeed {
    for(Track t:all){boolean favorite=host.favorites.contains(Long.toString(t.id));int n=history.getInt("count:"+t.id,0)+(favorite?3:0);if(favorite)liked.add(t);if(history.getLong("last:"+t.id,0)>0)recent.add(t);if(n>0)scores.put(t.artist,scores.getOrDefault(t.artist,0)+n);}
    recent.sort((a,b)->Long.compare(history.getLong("last:"+b.id,0),history.getLong("last:"+a.id,0)));
    LinearLayout shortcuts=host.horizontal();shortcut(shortcuts,"Мне нравится",liked.size()+" треков",liked.isEmpty()?null:liked.get(0),()->host.openCategory("Избранное"));gap(shortcuts,10);shortcut(shortcuts,"История",recent.isEmpty()?"Пока пусто":recent.get(0).artist,recent.isEmpty()?null:recent.get(0),()->{host.statsTab=0;host.go("stats");});add(content,shortcuts);gap(content,26);
-   ArrayList<Track> shuffled=new ArrayList<>(all);Collections.shuffle(shuffled,new Random(System.currentTimeMillis()/86400000L));
-   Track featured=shuffled.get(0);if(!scores.isEmpty()){String best=Collections.max(scores.entrySet(),Map.Entry.comparingByValue()).getKey();for(Track t:shuffled)if(t.artist.equals(best)){featured=t;break;}}
-   feature(featured,scores.isEmpty()?"Находка дня":"Для тебя",scores.isEmpty()?"Из твоей медиатеки":"На основе любимых артистов и прослушиваний");
+   ArrayList<Track> shuffled=new ArrayList<>(all);Collections.shuffle(shuffled,random);
+   ArrayList<Track> candidates=new ArrayList<>(shuffled);final long current=host.service==null||host.service.current()==null?-1:host.service.current().id;final long now=System.currentTimeMillis();
+   // Prefer music from the listener's artists that hasn't been heard recently, not a single top artist.
+   final HashMap<Long,Double> ranks=new HashMap<>();
+   for(Track t:candidates){long last=history.getLong("last:"+t.id,0);double affinity=Math.log1p(scores.getOrDefault(t.artist,0));double freshness=last==0?1.8:Math.min(1.8,Math.max(0,(now-last)/86400000.0)/14);ranks.put(t.id,affinity*.9+freshness+random.nextDouble()*2.2);}
+   candidates.sort((a,b)->Double.compare(ranks.get(b.id),ranks.get(a.id)));
+   ArrayList<Track> personal=new ArrayList<>();HashSet<String> artists=new HashSet<>();for(Track t:candidates){if(t.id==lastFeatured||t.id==current)continue;if(artists.add(t.artist)){personal.add(t);if(personal.size()>=12)break;}}
+   if(personal.isEmpty())for(Track t:candidates)if(t.id!=lastFeatured&&t.id!=current){personal.add(t);break;}
+   if(personal.isEmpty())personal.add(candidates.get(0));
+   Track featured=personal.get(0);lastFeatured=featured.id;host.prefs.edit().putLong("discoveryLastFeatured",lastFeatured).apply();
+   feature(featured,"Для тебя",scores.isEmpty()?"Находки из твоей коллекции":"Подборка по истории и музыкальным предпочтениям");
+   if(personal.size()>1){section("Ещё для тебя","Разные исполнители из твоей коллекции");albumRail(personal.subList(1,personal.size()));gap(content,22);}
    if(host.designFlag("tsunamiMoods",true)){section("Под настроение","ЦУНАМИ");LinearLayout r=rail();String[] moods={"Энергичная","Спокойная","Позитивная","Меланхоличная"};for(int i=0;i<moods.length;i++){final String mood=moods[i];banner(r,"ЦУНАМИ по настроению",mood,i,()->wave("Вся коллекция",mood,"",0,"","",0));}gap(content,26);}
    ArrayList<Track> added=new ArrayList<>();for(Track t:all)if(t.addedAt>0)added.add(t);added.sort((a,b)->Long.compare(b.addedAt,a.addedAt));if(!added.isEmpty()){section("Недавно добавлено","Новые записи в твоей коллекции");albumRail(added);gap(content,26);}
    ArrayList<Track> related=new ArrayList<>();if(!featured.genre.trim().isEmpty()){for(Track t:shuffled)if(!t.artist.equals(featured.artist)&&t.genre.equalsIgnoreCase(featured.genre))related.add(t);}if(!related.isEmpty()){section("В стиле "+featured.artist,"По совпадению жанра в тегах");albumRail(related);gap(content,26);}else{section("Из твоей коллекции","Альбомы, которые можно переслушать");albumRail(shuffled);gap(content,26);}
