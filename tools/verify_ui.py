@@ -326,7 +326,7 @@ try:
     shot("13-playing-next")
     alive()
     # Tsunami: playback outside the wave is visible, the mini-player remains available,
-    # and scrolling the tile viewport cannot move the artwork/portrait scene.
+    # and swiping the carousel cannot move the artwork/portrait scene.
     adb("shell","input","keyevent","4")
     mix_nav=wait_label("13a-tsunami-nav","ЦУНАМИ")
     tap_label(mix_nav,"ЦУНАМИ")
@@ -340,25 +340,21 @@ try:
     cover_before=bounds_for(tsunami,"Обложка: информация об артисте")
     mini_before=bounds_for(tsunami,"Открыть плеер")
     bounds_for(tsunami,"Пауза")
-    viewport=None
-    for node in tsunami.iter("node"):
-        if node.get("class")=="android.widget.ScrollView":
-            b=tuple(map(int,re.findall(r"\d+",node.get("bounds",""))))
-            if len(b)==4 and b[3]>b[1]+40: viewport=b;break
-    if viewport is None: raise AssertionError("Independent Tsunami tile scroll not found")
+    viewport=bounds_for(tsunami,"Категории ЦУНАМИ. Горизонтальный свайп выбирает, вертикальный меняет раздел. Удержание открывает список.")
+    bounds_for(tsunami,"Логотип ЦУНАМИ")
     x=(viewport[0]+viewport[2])//2
     adb("shell","input","swipe",str(x),str(viewport[3]-10),str(x),str(viewport[1]+10),"500")
     time.sleep(1.2)
     after=dump("13c-tsunami-scrolled")
     if bounds_for(after,"Обложка: информация об артисте")!=cover_before:
-        raise AssertionError("Tsunami cover moved during tile scroll")
+        raise AssertionError("Tsunami cover moved during carousel swipe")
     if bounds_for(after,"Открыть плеер")!=mini_before:
-        raise AssertionError("Tsunami mini-player moved during tile scroll")
+        raise AssertionError("Tsunami mini-player moved during carousel swipe")
     shot("13c-tsunami-scrolled")
     tap_label(after,"Пауза")
     wait_media("13d-tsunami-pause","TarjaSmokeB",2)
     alive()
-    print("Tsunami independent tiles, stable scene, mini-player and portrait pause passed")
+    print("Tsunami carousel, stable scene, mini-player and portrait pause passed")
     # A cold launch with an already persisted catalog must not re-open the MediaStore cursor.
     adb("shell","am","force-stop",PACKAGE)
     adb("logcat","-c")
