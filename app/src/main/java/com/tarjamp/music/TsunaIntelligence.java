@@ -1,0 +1,39 @@
+package com.tarjamp.music;
+import java.util.*;
+/** Local adaptive ranking. No network, decoding, or neural inference on the playback path. */
+final class TsunaIntelligence {
+ static long n(Map<String,?> p,String k){Object v=p.get(k);return v instanceof Number?((Number)v).longValue():0;}
+ static String artist(Track t){return WaveSelection.words(t.artist);}
+ static String genre(Track t){return WaveSelection.words(t.genre);}
+ static final class Profile{
+   final Map<String,Double> artists=new HashMap<>(),genres=new HashMap<>();
+   final Map<Long,Double> tracks=new HashMap<>();double total;
+   Profile(List<Track> all,Set<String> liked,Map<String,?> history){
+     for(Track t:all){double weight=Math.log1p(n(history,"count:"+t.id))+.4*Math.log1p(n(history,"ms:"+t.id)/60000.0)+(liked.contains(""+t.id)?3:0);
+       if(weight<=0)continue;tracks.put(t.id,weight);artists.merge(artist(t),weight,Double::sum);String g=genre(t);if(!g.isEmpty())genres.merge(g,weight,Double::sum);total+=weight;}
+   }
+   double affinity(Track t){return 1.35*Math.log1p(artists.getOrDefault(artist(t),0.0))+.5*Math.log1p(genres.getOrDefault(genre(t),0.0))+.9*Math.log1p(tracks.getOrDefault(t.id,0.0));}
+ }
+ static ArrayList<Track> rank(List<Track> candidates,List<Track> all,Set<String> liked,Map<String,?> history,Map<String,?> features,long seed){
+   Profile profile=new Profile(all,liked,history);Random random=new Random(seed);long now=System.currentTimeMillis();Map<Long,Double> score=new HashMap<>();
+   for(Track t:candidates){long last=n(history,"last:"+t.id);double days=last==0?90:Math.max(0,(now-last)/86400000.0);
+     double freshness=Math.min(2.4,Math.log1p(days)*.62),repeatPenalty=last==0?0:3.0*Math.exp(-days/1.5);
+     double exposure=profile.affinity(t);double novelty=profile.tracks.containsKey(t.id)?0:.75;
+     score.put(t.id,exposure+freshness+novelty-repeatPenalty+random.nextDouble()*1.25);}
+   Map<String,ArrayDeque<Track>> buckets=new HashMap<>();ArrayList<Track> sorted=new ArrayList<>(candidates);sorted.sort((a,b)->Double.compare(score.get(b.id),score.get(a.id)));
+   for(Track t:sorted)buckets.computeIfAbsent(artist(t),k->new ArrayDeque<>()).add(t);
+   Comparator<String> comparator=(a,b)->{int cmp=Double.compare(score.get(buckets.get(b).peek().id),score.get(buckets.get(a).peek().id));return cmp==0?a.compareTo(b):cmp;};
+   PriorityQueue<String> heap=new PriorityQueue<>(comparator);heap.addAll(buckets.keySet());ArrayDeque<String> cooldown=new ArrayDeque<>();ArrayList<Track> result=new ArrayList<>(sorted.size());
+   while(!heap.isEmpty()||!cooldown.isEmpty()){
+     if(heap.isEmpty())heap.add(cooldown.removeFirst());
+     String key=heap.remove();ArrayDeque<Track> queue=buckets.get(key);result.add(queue.removeFirst());if(!queue.isEmpty())cooldown.addLast(key);
+     if(cooldown.size()>2)heap.add(cooldown.removeFirst());
+   }
+   return result;
+ }
+ static ArrayList<String> preferredArtists(List<Track> all,Set<String> liked,Map<String,?> history,int limit){
+   Profile profile=new Profile(all,liked,history);Map<String,String> names=new LinkedHashMap<>();for(Track t:all)if(!artist(t).isEmpty())names.putIfAbsent(artist(t),t.artist);
+   ArrayList<String> keys=new ArrayList<>(names.keySet());keys.sort((a,b)->Double.compare(profile.artists.getOrDefault(b,0.0),profile.artists.getOrDefault(a,0.0)));
+   ArrayList<String> out=new ArrayList<>();for(String key:keys){out.add(names.get(key));if(out.size()>=limit)break;}return out;
+ }
+}

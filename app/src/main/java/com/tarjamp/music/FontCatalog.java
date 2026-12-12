@@ -5,9 +5,9 @@ import android.graphics.Typeface;
 import java.util.HashMap;
 /** Stable font indices. Bundled OFL fonts plus Android's system fallback. */
 final class FontCatalog {
- static final String[] NAMES={"System · Sans","System · Condensed","System · Serif","Manrope","Inter","Montserrat","Noto Sans","Noto Serif","Rubik","Oswald","Roboto Mono"};
- static final String[] FILES={null,null,null,"manrope","inter","montserrat","notosans","notoserif","rubik","oswald","robotomono"};
- static final String[] SYSTEM={"sans-serif","sans-serif-condensed","serif","sans-serif","sans-serif","sans-serif","sans-serif","serif","sans-serif","sans-serif-condensed","monospace"};
+ static final String[] NAMES={"System · Sans","System · Condensed","System · Serif","Manrope","Inter","Montserrat","Noto Sans","Noto Serif","Rubik","Oswald","Roboto Mono","Onest","Golos Text","Commissioner","Unbounded","Nunito","Exo 2","Comfortaa"};
+ static final String[] FILES={null,null,null,"manrope","inter","montserrat","notosans","notoserif","rubik","oswald","robotomono","onest","golostext","commissioner","unbounded","nunito","exo2","comfortaa"};
+ static final String[] SYSTEM={"sans-serif","sans-serif-condensed","serif","sans-serif","sans-serif","sans-serif","sans-serif","serif","sans-serif","sans-serif-condensed","monospace","sans-serif","sans-serif","sans-serif","sans-serif","sans-serif","sans-serif","sans-serif"};
  static AssetManager assets;static final HashMap<String,Typeface> cache=new HashMap<>();
  static synchronized void init(Context c){if(assets==null)assets=c.getApplicationContext().getAssets();}
  static Typeface type(int index,int style){return face(index,(style&Typeface.BOLD)!=0?700:400,(style&Typeface.ITALIC)!=0);}

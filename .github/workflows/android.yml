@@ -116,7 +116,7 @@ jobs:
           if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*(?:[-A-Za-z0-9.]*)", name):
               raise ValueError("Invalid version name")
           with open(os.environ["GITHUB_ENV"], "a") as out:
-              out.write(f"APK_VERSION_CODE={code}\nAPK_VERSION_NAME={name}\nAPK_PATH=TarjaMP-{name}.apk\n")
+              out.write(f"APK_VERSION_CODE={code}\nAPK_VERSION_NAME={name}\nAPK_PATH=Tsuna-{name}.apk\n")
           PY
       - name: Guard native-only UI
         run: |
@@ -191,8 +191,8 @@ jobs:
           grep -Fq "versionName='$APK_VERSION_NAME'" "$RUNNER_TEMP/package.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: TarjaMP-APK
-          path: TarjaMP-*.apk
+          name: Tsuna-APK
+          path: Tsuna-*.apk
           if-no-files-found: error
 
   classic-ui-smoke:
@@ -204,7 +204,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: TarjaMP-APK
+          name: Tsuna-APK
           path: apk
       - name: Enable KVM
         run: |
@@ -237,7 +237,7 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            python3 -c 'from pathlib import Path; import subprocess, sys; apks = list(Path("apk").glob("TarjaMP-*.apk")); assert len(apks) == 1, apks; subprocess.run([sys.executable, "tools/verify_ui.py", str(apks[0])], check=True)'
+            python3 -c 'from pathlib import Path; import subprocess, sys; apks = list(Path("apk").glob("Tsuna-*.apk")); assert len(apks) == 1, apks; subprocess.run([sys.executable, "tools/verify_ui.py", str(apks[0])], check=True)'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

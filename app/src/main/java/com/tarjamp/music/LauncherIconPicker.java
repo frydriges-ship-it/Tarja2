@@ -42,7 +42,7 @@ final class LauncherIconPicker {
     LauncherIconPicker(Activity activity){
         a=activity;selected=new int[]{current(a)/8,current(a)%8};
         body=new LinearLayout(a);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(a,18),dp(a,8),dp(a,18),dp(a,12));
-        preview=new ImageView(a);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setContentDescription("Предпросмотр иконки TM");
+        preview=new ImageView(a);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);preview.setContentDescription("Предпросмотр иконки Tsuna");
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(a,144),dp(a,144));lp.gravity=Gravity.CENTER_HORIZONTAL;body.addView(preview,lp);
         summary=new TextView(a);summary.setGravity(Gravity.CENTER);summary.setPadding(0,dp(a,8),0,dp(a,8));body.addView(summary);
         palette("Цвет фона",BG,BG_NAMES,0);palette("Цвет логотипа",FG,FG_NAMES,1);refresh();
@@ -55,11 +55,11 @@ final class LauncherIconPicker {
         }
     }
     void refresh(){
-        int i=selected[0]*8+selected[1];preview.setImageResource(a.getResources().getIdentifier("tm_preview_"+i,"drawable",a.getPackageName()));summary.setText(BG_NAMES[selected[0]]+" / "+FG_NAMES[selected[1]]);
+        int i=selected[0]*8+selected[1];preview.setImageResource(a.getResources().getIdentifier("tm_launcher_"+i,"mipmap",a.getPackageName()));summary.setText(BG_NAMES[selected[0]]+" / "+FG_NAMES[selected[1]]);
         for(int which=0;which<2;which++)for(int k=0;k<8;k++){TextView v=swatches[which][k];if(v==null)continue;int c=Color.parseColor((which==0?BG:FG)[k]);GradientDrawable shape=new GradientDrawable();shape.setColor(c);shape.setCornerRadius(dp(a,5));shape.setStroke(dp(a,selected[which]==k?3:1),selected[which]==k?0xff849dff:0xff666666);v.setBackground(shape);v.setText(selected[which]==k?"✓":"");v.setTextColor(Color.luminance(c)>.45?Color.BLACK:Color.WHITE);v.setSelected(selected[which]==k);}
     }
     void open(){
         ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.addView(body);
-        new MuseDialogs.Builder(a).setTitle("Иконка TARJA MUSE").setView(scroll).setNegativeButton("Отмена",null).setNeutralButton("По умолчанию",(d,w)->{try{apply(a,0);Toast.makeText(a,"Иконка изменена",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(a,"Не удалось изменить иконку: "+e.getMessage(),Toast.LENGTH_LONG).show();}}).setPositiveButton("Применить",(d,w)->{try{apply(a,selected[0]*8+selected[1]);Toast.makeText(a,"Иконка изменена",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(a,"Не удалось изменить иконку: "+e.getMessage(),Toast.LENGTH_LONG).show();}}).show();
+        new MuseDialogs.Builder(a).setTitle("Иконка Tsuna").setView(scroll).setNegativeButton("Отмена",null).setNeutralButton("По умолчанию",(d,w)->{try{apply(a,0);Toast.makeText(a,"Иконка изменена",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(a,"Не удалось изменить иконку: "+e.getMessage(),Toast.LENGTH_LONG).show();}}).setPositiveButton("Применить",(d,w)->{try{apply(a,selected[0]*8+selected[1]);Toast.makeText(a,"Иконка изменена",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(a,"Не удалось изменить иконку: "+e.getMessage(),Toast.LENGTH_LONG).show();}}).show();
     }
 }

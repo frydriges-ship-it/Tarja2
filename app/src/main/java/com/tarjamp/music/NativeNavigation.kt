@@ -240,9 +240,9 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         }else{
             // A short, continuous content handoff, rather than a second full window sliding over the first.
             // Non-overlapping opacity envelopes avoid duplicate text and artwork.
-            val exit=(q/.50f).coerceIn(0f,1f)
-            val enter=((q-.50f)/.50f).coerceIn(0f,1f)
-            val distance=if(s.mode==1)0f else host.dp(if(s.vertical)26f else 18f).toFloat()
+            val exit=(q/.66f).coerceIn(0f,1f)
+            val enter=((q-.22f)/.78f).coerceIn(0f,1f)
+            val distance=if(s.mode==1)0f else host.dp(if(s.vertical)18f else 12f).toFloat()
             val direction=if(s.back)-1f else 1f
             old.alpha=1f-smooth(exit);current.alpha=smooth(enter)
             old.translationX=if(s.vertical)0f else -direction*distance*exit

@@ -1,0 +1,27 @@
+package com.tarjamp.music;
+import android.content.Context;
+import android.content.SharedPreferences;
+import org.json.*;
+import java.util.*;
+import java.net.*;
+import java.io.*;
+/** Public iTunes metadata and promotional preview links. No audio is stored. */
+final class TsunaCatalog {
+ static SharedPreferences prefs(Context c){return c.getSharedPreferences("tsuna-discovery",0);}
+ static String country(){String c=Locale.getDefault().getCountry().toLowerCase(Locale.ROOT);return c.matches("[a-z]{2}")?c:"us";}
+ static String normalize(String s){return WaveSelection.words(s);}
+ static String key(String artist,String name){return normalize(artist)+"|"+normalize(name);}
+ static JSONArray search(String term,boolean albums)throws Exception{
+   String url="https://itunes.apple.com/search?term="+URLEncoder.encode(term,"UTF-8")+"&media=music&entity="+(albums?"album":"song")+"&attribute=artistTerm&limit=50&country="+country();
+   HttpURLConnection conn=(HttpURLConnection)new URL(url).openConnection();conn.setConnectTimeout(10000);conn.setReadTimeout(12000);conn.setRequestProperty("User-Agent","Tsuna Music Personal/0.50");conn.setRequestProperty("Accept","application/json");
+   try{if(conn.getResponseCode()!=200)throw new IOException("HTTP "+conn.getResponseCode());try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();if(out.size()+n>1500000)throw new IOException("Catalog response too large");out.write(b,0,n);}return new JSONObject(out.toString("UTF-8")).optJSONArray("results");}}
+   finally{conn.disconnect();}
+ }
+ static JSONArray read(Context c,String key){try{return new JSONArray(prefs(c).getString(key,"[]"));}catch(Exception e){return new JSONArray();}}
+ static synchronized void remember(Context c,JSONObject item){JSONArray prior=read(c,"saved"),next=new JSONArray();String id=item.optString("trackId");next.put(item);for(int i=0;i<prior.length()&&next.length()<250;i++){JSONObject x=prior.optJSONObject(i);if(x!=null&&!id.equals(x.optString("trackId")))next.put(x);}prefs(c).edit().putString("saved",next.toString()).apply();}
+ static Set<String> followed(Context c){return new HashSet<>(prefs(c).getStringSet("artists",Collections.emptySet()));}
+ static boolean isFollowing(Context c,String name){for(String a:followed(c))if(normalize(a).equals(normalize(name)))return true;return false;}
+ static boolean toggle(Context c,String name){Set<String> artists=followed(c);String existing=null;for(String a:artists)if(normalize(a).equals(normalize(name))){existing=a;break;}boolean follow=existing==null;if(follow)artists.add(name);else artists.remove(existing);prefs(c).edit().putStringSet("artists",artists).apply();TsunaReleaseJob.schedule(c);return follow;}
+ static long releaseTime(JSONObject x){String raw=x.optString("releaseDate");try{return java.time.Instant.parse(raw).toEpochMilli();}catch(Exception e){return 0;}}
+ static synchronized void mergeReleases(Context c,List<JSONObject> found){JSONArray prior=read(c,"releases");Map<String,JSONObject> unique=new HashMap<>();for(int i=0;i<prior.length();i++){JSONObject x=prior.optJSONObject(i);if(x!=null)unique.put(x.optString("collectionId"),x);}for(JSONObject x:found)unique.put(x.optString("collectionId"),x);ArrayList<JSONObject> all=new ArrayList<>(unique.values());all.sort((a,b)->Long.compare(releaseTime(b),releaseTime(a)));JSONArray out=new JSONArray();for(JSONObject x:all){if(out.length()>=250)break;out.put(x);}prefs(c).edit().putString("releases",out.toString()).apply();}
+}

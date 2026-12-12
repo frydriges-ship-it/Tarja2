@@ -13,12 +13,19 @@ FONTS = {
     "rubik": "Rubik[wght].ttf",
     "oswald": "Oswald[wght].ttf",
     "robotomono": "RobotoMono[wght].ttf",
+    "onest": "Onest[wght].ttf",
+    "golostext": "GolosText[wght].ttf",
+    "commissioner": "Commissioner[FLAR,VOLM,slnt,wght].ttf",
+    "unbounded": "Unbounded[wght].ttf",
+    "nunito": "Nunito[wght].ttf",
+    "exo2": "Exo2[wght].ttf",
+    "comfortaa": "Comfortaa[wght].ttf",
 }
 OUT = pathlib.Path("app/src/main/assets/fonts")
 OUT.mkdir(parents=True, exist_ok=True)
 def fetch(family, filename):
     url = BASE + family + "/" + urllib.parse.quote(filename, safe="")
-    req = urllib.request.Request(url, headers={"User-Agent":"TarjaMP build fonts"})
+    req = urllib.request.Request(url, headers={"User-Agent":"Tsuna build fonts"})
     with urllib.request.urlopen(req, timeout=60) as res:
         data = res.read(20 * 1024 * 1024 + 1)
     if len(data) > 20 * 1024 * 1024: raise ValueError("Oversized font")
