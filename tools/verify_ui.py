@@ -302,6 +302,12 @@ try:
     tap_label(songs,"TarjaSmokeA")
     wait_media("10-play","TarjaSmokeA",3,require_art=True)
     shot("10-playing-art-a")
+    glass = adb("logcat","-d","-s","TarjaGlass:I","*:S")
+    (OUT/"glass-renderer.txt").write_text(glass,encoding="utf-8")
+    if "Shader unavailable" in glass:
+        raise AssertionError("Native glass shader failed at runtime")
+    print("Glass lens drawn on GPU" if "AGSL lens drawn" in glass else "GPU glass path not confirmed on this emulator")
+
     time.sleep(3)
     adb("shell","input","keyevent","127")
     position=wait_media("11-pause","TarjaSmokeA",2)
