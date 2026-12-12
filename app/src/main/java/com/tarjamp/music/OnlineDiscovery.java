@@ -62,12 +62,27 @@ final class OnlineDiscovery {
  }
  void releaseDetails(JSONObject x){String artist=artist(x),name=x.optString("collectionName");host.actionSheet(name,artist+" · "+date(x)+" · "+x.optString("primaryGenreName"),new String[]{"Копировать артист — альбом","Открыть в iTunes","Композиции артиста"},new String[]{"edit","info","album"},i->{if(i==0)TsunaDiscovery.copy(host,artist+" — "+name);else if(i==1)open(x.optString("collectionViewUrl"));else TsunaDiscovery.show(host,artist);});}
  void open(String url){if(!url.startsWith("https://"))return;try{host.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception ignored){}}
+ // Persist the order of exposures; unseen tracks first, then least recently shown.
+ ArrayList<String> exposureHistory(){
+   ArrayList<String> out=new ArrayList<>();
+   try{JSONArray history=new JSONArray(prefs.getString("remoteExposureOrder","[]"));for(int i=0;i<history.length();i++){String k=history.optString(i);if(!k.isEmpty()&&!out.contains(k))out.add(k);}}catch(Exception ignored){}
+   if(out.isEmpty())out.addAll(prefs.getStringSet("remoteExposure",Collections.emptySet()));
+   return out;
+ }
  void selectRemote(boolean rotate){
-   Set<String> local=localKeys();ArrayList<JSONObject> pool=new ArrayList<>(array("feedTracks"));Set<String> seen=new LinkedHashSet<>(prefs.getStringSet("remoteExposure",Collections.emptySet()));Set<String> hidden=prefs.getStringSet("remoteHidden",Collections.emptySet());pool.removeIf(x->local.contains(trackKey(x))||hidden.contains(trackKey(x))||x.optString("trackName").isEmpty());
-   long seed=rotate?System.nanoTime():prefs.getLong("feedSeed",0);if(seed==0)seed=System.nanoTime();Collections.shuffle(pool,new Random(seed));prefs.edit().putLong("feedSeed",seed).apply();
-   int unseen=0;for(JSONObject x:pool)if(!seen.contains(trackKey(x)))unseen++;if(unseen==0)seen.clear();ArrayList<JSONObject> out=new ArrayList<>();HashSet<String> chosen=new HashSet<>();Map<String,Integer> count=new HashMap<>();
-   for(int pass=0;pass<2&&out.size()<12;pass++)for(JSONObject x:pool){String key=trackKey(x),a=TsunaCatalog.normalize(artist(x));if(chosen.contains(key)||pass==0&&seen.contains(key)||count.getOrDefault(a,0)>=2)continue;out.add(x);chosen.add(key);count.put(a,count.getOrDefault(a,0)+1);if(out.size()>=12)break;}
-   displayed=out;for(JSONObject x:out)seen.add(trackKey(x));if(seen.size()>600)seen.clear();prefs.edit().putStringSet("remoteExposure",seen).apply();renderRecommendations();
+   Set<String> local=localKeys(),hidden=prefs.getStringSet("remoteHidden",Collections.emptySet());
+   LinkedHashMap<String,JSONObject> unique=new LinkedHashMap<>();
+   for(JSONObject x:array("feedTracks"))if(!local.contains(trackKey(x))&&!hidden.contains(trackKey(x))&&!x.optString("trackName").isEmpty())unique.put(trackKey(x),x);
+   ArrayList<JSONObject> pool=new ArrayList<>(unique.values());
+   ArrayList<String> history=exposureHistory();Map<String,Integer> recency=new HashMap<>();
+   for(int i=0;i<history.size();i++)recency.put(history.get(i),i);
+   long seed=rotate?System.nanoTime():prefs.getLong("feedSeed",0);if(seed==0)seed=System.nanoTime();
+   Collections.shuffle(pool,new Random(seed));pool.sort(Comparator.comparingInt(x->recency.getOrDefault(trackKey(x),-1)));
+   ArrayList<JSONObject> out=new ArrayList<>();Map<String,Integer> count=new HashMap<>();
+   for(JSONObject x:pool){String a=TsunaCatalog.normalize(artist(x));if(count.getOrDefault(a,0)>=2)continue;out.add(x);count.put(a,count.getOrDefault(a,0)+1);if(out.size()>=12)break;}
+   displayed=out;for(JSONObject x:out){String key=trackKey(x);history.remove(key);history.add(key);}
+   while(history.size()>1200)history.remove(0);
+   prefs.edit().putLong("feedSeed",seed).putString("remoteExposureOrder",new JSONArray(history).toString()).remove("remoteExposure").apply();renderRecommendations();
  }
  void renderRecommendations(){
    recommendations.removeAllViews();heading(recommendations,"Вам понравится","Сохранённые",()->TsunaDiscovery.saved(host));add(recommendations,text("За пределами медиатеки · подбор по артистам и жанрам",12,host.muted,2));gap(recommendations,10);
@@ -80,8 +95,8 @@ final class OnlineDiscovery {
    }
  }
  void trackActions(JSONObject x){String a=artist(x),n=x.optString("trackName");host.actionSheet(n,a,new String[]{"Копировать артист — название","Копировать название","Копировать исполнителя","Не рекомендовать","Открыть в iTunes"},new String[]{"edit","edit","edit","close","info"},i->{if(i==0)TsunaDiscovery.copy(host,a+" — "+n);else if(i==1)TsunaDiscovery.copy(host,n);else if(i==2)TsunaDiscovery.copy(host,a);else if(i==3){Set<String> hidden=new HashSet<>(prefs.getStringSet("remoteHidden",Collections.emptySet()));hidden.add(trackKey(x));prefs.edit().putStringSet("remoteHidden",hidden).apply();displayed.removeIf(v->trackKey(v).equals(trackKey(x)));renderRecommendations();}else open(x.optString("trackViewUrl"));});}
- void refresh(boolean force){if(!attached||host.destroyed)return;renderReleases();if(force||displayed.isEmpty())selectRemote(force);if(!TsunaCatalog.enabled(host)){status.setText("Сеть отключена · показываем кеш");return;}long now=System.currentTimeMillis();long last=prefs.getLong("feedLastFetch",0);if(busy)return;if(last>0&&now-last<(force?60000:6*60*60*1000L)&&!array("feedTracks").isEmpty()){status.setText("Подборка из кеша · обновление по кнопке ↻");return;}
-   ArrayList<Track> all=new ArrayList<>(host.tracks);if(all.isEmpty()){status.setText("Добавь музыку, чтобы подобрать рекомендации автоматически");return;}
+ void refresh(boolean force){if(!attached||host.destroyed)return;renderReleases();if(busy)return;if(!TsunaCatalog.enabled(host)){if(force||displayed.isEmpty())selectRemote(force);status.setText("Сеть отключена · показываем кеш");return;}long now=System.currentTimeMillis();long last=prefs.getLong("feedLastFetch",0);if(last>0&&now-last<(force?60000:6*60*60*1000L)&&!array("feedTracks").isEmpty()){if(force||displayed.isEmpty())selectRemote(force);status.setText("Подборка из кеша · обновление по кнопке ↻");return;}if(displayed.isEmpty())selectRemote(false);
+   ArrayList<Track> all=new ArrayList<>(host.tracks);if(all.isEmpty()){if(force)selectRemote(true);status.setText("Добавь музыку, чтобы подобрать рекомендации автоматически");return;}
    Map<String,?> history=host.historyPrefs().getAll();Set<String> liked=new HashSet<>(host.favorites);ArrayList<String> preferred=TsunaIntelligence.preferredArtists(all,liked,history,80);if(preferred.isEmpty())return;
    int cursor=Math.floorMod(prefs.getInt("feedArtistCursor",0),preferred.size());ArrayList<String> seeds=new ArrayList<>();for(int i=0;i<Math.min(3,preferred.size());i++)seeds.add(preferred.get((cursor+i)%preferred.size()));
    Map<String,Double> genres=new HashMap<>();for(Track t:all){String genre=t.genre==null?"":t.genre.trim();if(genre.isEmpty()||genre.length()>40)continue;double weight=.1+Math.log1p(TsunaIntelligence.n(history,"count:"+t.id))+(liked.contains(""+t.id)?2:0);genres.merge(genre,weight,Double::sum);}
