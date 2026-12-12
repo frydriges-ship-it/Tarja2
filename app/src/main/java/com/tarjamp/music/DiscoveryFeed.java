@@ -20,7 +20,7 @@ final class DiscoveryFeed {
  void mount(LinearLayout parent){
    LinearLayout header=host.horizontal();header.setGravity(Gravity.CENTER_VERTICAL);TextView title=words("Что послушать",28,host.fg);title.setTypeface(FontCatalog.medium(host.fontStyle));host.weighted(header,title);
    header.addView(host.glyph("search",host.fg,23,host::globalSearch),new LinearLayout.LayoutParams(dp(42),dp(46)));header.addView(host.glyph("refresh",host.fg,21,()->{stamp=Long.MIN_VALUE;refreshIfChanged();}),new LinearLayout.LayoutParams(dp(38),dp(46)));add(parent,header);
-   scroll=new ScrollView(host);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);content=host.vertical();content.setPadding(dp(2),dp(10),dp(2),dp(20));scroll.addView(content);parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));refreshIfChanged();
+   scroll=new ScrollView(host);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);content=host.vertical();content.setPadding(dp(2),dp(10),dp(2),dp(20)+host.dockOverlapPx());scroll.addView(content);parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));refreshIfChanged();
  }
  long signature(){long s=host.tracks.size()*31L+host.favorites.hashCode();if(!host.tracks.isEmpty())s=s*31+host.tracks.get(host.tracks.size()-1).id;return s;}
  void playbackChanged(Track t){long id=t==null?-1:t.id;if(activeTrack==Long.MIN_VALUE){activeTrack=id;return;}if(activeTrack==id)return;activeTrack=id;stamp=Long.MIN_VALUE;refreshIfChanged();}
