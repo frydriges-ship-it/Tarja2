@@ -20,7 +20,7 @@ public final class TsunaReleaseJob extends JobService {
      if(scheduler.schedule(info)!=JobScheduler.RESULT_SUCCESS)android.util.Log.w("TsunaReleases","Periodic job rejected");
    }catch(RuntimeException e){android.util.Log.e("TsunaReleases","Unable to schedule release checks",e);}
  }
- static void refreshArtist(Context c,String artist){Context app=c.getApplicationContext();if(!TsunaCatalog.enabled(app)||!TsunaCatalog.isFollowing(app,artist))return;String key=TsunaCatalog.normalize(artist);if(ACTIVE.contains(key)||!QUEUED.add(key))return;TsunaCatalog.prefs(app).edit().putString("releaseStatus:"+key,"В очереди на проверку").apply();FIRST.execute(()->{try{if(TsunaCatalog.enabled(app)&&TsunaCatalog.isFollowing(app,artist))checkArtist(app,artist);else TsunaCatalog.prefs(app).edit().putString("releaseStatus:"+key,"Проверка отложена · сеть или подписка отключена").apply();}finally{QUEUED.remove(key);}});}
+ static void refreshArtist(Context c,String artist){Context app=c.getApplicationContext();if(!TsunaCatalog.enabled(app)||artist==null||artist.trim().isEmpty())return;String key=TsunaCatalog.normalize(artist);if(ACTIVE.contains(key)||!QUEUED.add(key))return;TsunaCatalog.prefs(app).edit().putString("releaseStatus:"+key,"В очереди на проверку").apply();FIRST.execute(()->{try{if(TsunaCatalog.enabled(app))checkArtist(app,artist);else TsunaCatalog.prefs(app).edit().putString("releaseStatus:"+key,"Проверка отложена · сеть отключена").apply();}finally{QUEUED.remove(key);}});}
  volatile Thread worker;
  @Override public boolean onStartJob(JobParameters params){worker=new Thread(()->{try{check(this);}finally{if(!Thread.currentThread().isInterrupted())jobFinished(params,false);}},"Tsuna-Releases");worker.start();return true;}
  @Override public boolean onStopJob(JobParameters params){Thread t=worker;if(t!=null)t.interrupt();return true;}
@@ -32,13 +32,13 @@ public final class TsunaReleaseJob extends JobService {
  }
  static ArrayList<JSONObject> matches(JSONArray data,String name){ArrayList<JSONObject> result=new ArrayList<>();if(data!=null)for(int i=0;i<data.length();i++){JSONObject x=data.optJSONObject(i);if(x!=null&&TsunaCatalog.normalize(name).equals(TsunaCatalog.normalize(x.optString("artistName")))&&!x.optString("collectionId").isEmpty()&&TsunaCatalog.releaseTime(x)>0)result.add(x);}return result;}
  static void checkArtist(Context c,String artist){
-   if(!TsunaCatalog.enabled(c)||!TsunaCatalog.isFollowing(c,artist))return;
+   if(!TsunaCatalog.enabled(c))return;
    String normalized=TsunaCatalog.normalize(artist),key="seen:"+normalized,status="releaseStatus:"+normalized;if(!ACTIVE.add(normalized))return;
    SharedPreferences p=TsunaCatalog.prefs(c);p.edit().putString(status,"Проверяем каталог…").apply();
    try{
      ArrayList<JSONObject> found=matches(TsunaCatalog.search(artist,true),artist);
      if(found.isEmpty()&&!TsunaCatalog.country().equals("us")){Thread.sleep(1100);found=matches(TsunaCatalog.search(artist,true,"us"),artist);}
-     if(Thread.currentThread().isInterrupted()||!TsunaCatalog.enabled(c)||!TsunaCatalog.isFollowing(c,artist))return;
+     if(Thread.currentThread().isInterrupted()||!TsunaCatalog.enabled(c))return;
      if(found.isEmpty()){p.edit().putString(status,"Артист не найден в iTunes · проверь написание имени").apply();return;}
      long now=System.currentTimeMillis();Set<String> seen=new HashSet<>(p.getStringSet(key,Collections.emptySet()));boolean baseline=p.contains(key);Set<String> current=new HashSet<>(seen);ArrayList<JSONObject> news=new ArrayList<>(),latest=new ArrayList<>();
      found.sort((a,b)->Long.compare(TsunaCatalog.releaseTime(b),TsunaCatalog.releaseTime(a)));Set<String> unique=new HashSet<>();int past=0;
@@ -46,7 +46,7 @@ public final class TsunaReleaseJob extends JobService {
        if(date<=now){if(baseline&&!seen.contains(id)&&date>=now-30L*86400000)news.add(x);current.add(id);if(past++<8||date>=now-180L*86400000)latest.add(x);}else if(date<=now+365L*86400000)latest.add(x);
      }
      TsunaCatalog.mergeReleases(c,latest);p.edit().putStringSet(key,current).putLong("releaseChecked",now).putLong("checked:"+normalized,now).putString(status,"Найдено релизов: "+latest.size()).apply();
-     if(!news.isEmpty()&&TsunaCatalog.enabled(c))notify(c,news);
+     if(!news.isEmpty()&&TsunaCatalog.enabled(c)&&TsunaCatalog.isFollowing(c,artist))notify(c,news);
    }catch(InterruptedException e){Thread.currentThread().interrupt();p.edit().putString(status,"Проверка прервана · можно повторить").apply();}
    catch(Exception e){android.util.Log.w("TsunaReleases","Catalog request failed",e);p.edit().putString(status,"Не удалось проверить · "+(e instanceof java.net.SocketTimeoutException?"тайм-аут":e instanceof java.io.IOException?"ошибка сети или каталога":"ошибка запроса")).apply();}
    finally{ACTIVE.remove(normalized);}
