@@ -19,6 +19,7 @@ final class NavigationMotion {
  static void enter(Frame f,float p,float pixels,boolean back){
    p=clamp(p);f.set(0,0,Math.max(0,pixels)*(back?-1:1)*(1-p),0,0,.25f+.75f*p);
  }
+ static float gestureSpan(float extent,float available,float minimum){return Math.max(1,Math.min(Math.max(1,available),Math.max(minimum,Math.min(extent*.65f,available*.90f))));}
  static boolean commit(float fraction,float velocity,boolean cancelled){
    return !cancelled&&(clamp(fraction)>=.30f||fraction>=.035f&&velocity>=.75f);
  }
