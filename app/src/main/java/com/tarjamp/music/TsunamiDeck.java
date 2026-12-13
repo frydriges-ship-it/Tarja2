@@ -9,13 +9,13 @@ import java.util.*;
 
 /** One vertically scrolling Tsunami surface, with a cover wheel and the collection directly below. */
 final class TsunamiDeck {
- final MainActivity host; final MainActivity.TsunamiHero hero; ScrollView scroll;LinearLayout column,first,library,wheelRow;HorizontalScrollView wheel;TextView recentHeading;long lastTrack=Long.MIN_VALUE,stamp=Long.MIN_VALUE;int recentSize;boolean revealPending;
+ final MainActivity host; final MainActivity.TsunamiHero hero; ScrollView scroll;LinearLayout column,first,library,wheelRow;HorizontalScrollView wheel;TextView recentHeading;long lastTrack=Long.MIN_VALUE,stamp=Long.MIN_VALUE;int recentSize;boolean revealPending;NativeMotion.Handle scrollMotion;
  TsunamiDeck(MainActivity h,MainActivity.TsunamiHero scene){host=h;hero=scene;}
  int dp(float v){return host.dp(v);}
  void mount(LinearLayout parent,boolean reveal){
    column=host.vertical();first=host.vertical();first.setBackgroundColor(0xff0c0d16);library=host.vertical();library.setPadding(dp(16),dp(12),dp(16),dp(24)+host.dockOverlapPx());library.setBackgroundColor(host.bg);
    scroll=new ScrollView(host){@Override protected void onMeasure(int ws,int hs){int height=View.MeasureSpec.getSize(hs);if(height>0&&first.getLayoutParams()!=null)first.getLayoutParams().height=Math.max(dp(180),height-host.dockOverlapPx());super.onMeasure(ws,hs);}};
-   scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(true);
+   scroll.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&scrollMotion!=null){scrollMotion.cancel();scrollMotion=null;revealPending=false;}return false;});scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(true);
    first.addView(hero,new LinearLayout.LayoutParams(-1,0,1));recentSize=host.designInt("tsunamiRecentSize",62);
    if(host.designFlag("tsunamiRecentWheel",true)){
      recentHeading=host.text("Недавние треки",14,Color.WHITE);recentHeading.setPadding(dp(16),0,dp(16),dp(4));recentHeading.setTypeface(FontCatalog.medium(host.fontStyle));host.add(first,recentHeading);
@@ -27,8 +27,9 @@ final class TsunamiDeck {
    buildLibrary();refresh();revealPending=reveal;if(reveal)scroll.post(()->{scroll.scrollTo(0,library.getTop());revealPending=false;});
  }
  boolean inLibrary(){return revealPending||scroll!=null&&first.getHeight()>0&&scroll.getScrollY()>first.getHeight()/2;}
- void openLibrary(){if(scroll!=null){revealPending=true;scroll.post(()->{scroll.smoothScrollTo(0,library.getTop());revealPending=false;});}}
- void openWave(){revealPending=false;if(scroll!=null)scroll.smoothScrollTo(0,0);}
+ void openLibrary(){scrollSection(true);}
+ void openWave(){scrollSection(false);}
+ void scrollSection(boolean showLibrary){if(scroll==null)return;if(scrollMotion!=null){scrollMotion.cancel();scrollMotion=null;}revealPending=showLibrary;scroll.post(()->{if(!scroll.isAttachedToWindow()){revealPending=false;return;}int from=scroll.getScrollY(),to=showLibrary?library.getTop():0;if(!host.motionFor("screenMotion")||Math.abs(to-from)<2){scroll.scrollTo(0,to);revealPending=false;return;}scrollMotion=NativeMotion.tweenFloat(from,to,host.motionTime(1.15f,340,600),p->scroll.scrollTo(0,Math.round(p)),()->{scrollMotion=null;revealPending=false;});});}
  void scaleWheel(){if(wheel==null||wheel.getWidth()<=0)return;float center=wheel.getScrollX()+wheel.getWidth()*.5f;float range=Math.max(1,dp(recentSize+12)*2);for(int i=0;i<wheelRow.getChildCount();i++){View v=wheelRow.getChildAt(i);float f=Math.max(0,1-Math.abs(center-(v.getLeft()+v.getRight())*.5f)/range);float scale=.78f+.22f*f;v.setScaleX(scale);v.setScaleY(scale);v.setAlpha(.60f+.40f*f);}}
  void refresh(){if(wheelRow==null)return;Track current=host.service==null?null:host.service.current();long id=current==null?-1:current.id;long next=host.tracks.size()*31L+(host.tracks.isEmpty()?0:host.tracks.get(host.tracks.size()-1).id);if(id==lastTrack&&next==stamp)return;lastTrack=id;stamp=next;
    SharedPreferences history=host.historyPrefs();ArrayList<Track> recent=new ArrayList<>();for(Track t:host.tracks)if(history.getLong("last:"+t.id,0)>0)recent.add(t);recent.sort((a,b)->Long.compare(history.getLong("last:"+b.id,0),history.getLong("last:"+a.id,0)));boolean fallback=recent.isEmpty();if(fallback){recent.addAll(host.tracks);recent.sort((a,b)->Long.compare(b.addedAt,a.addedAt));}if(current!=null){recent.removeIf(t->t.id==id);recent.add(0,current);}
