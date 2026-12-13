@@ -76,7 +76,7 @@ final class DiscoveryFeed {
    for(Track t:personal){String k=AlbumArtKey.group(t.artist,t.album);exposure.remove(k);exposure.add(k);}
    while(exposure.size()>Math.min(8000,Math.max(300,all.size())))exposure.remove(0);
    prefs.edit().putString("localAlbumExposure",new org.json.JSONArray(exposure).toString()).remove("localExposure").apply();
-   feature(featured,"Из твоей медиатеки",scores.isEmpty()?"Находки из твоей коллекции":"Локальная подборка по истории прослушивания");
+   feature(featured,"Для тебя",scores.isEmpty()?"Находки из твоей коллекции":"Локальная подборка по истории прослушивания");
    if(personal.size()>1){section("Послушай из коллекции","Разные исполнители · локальная музыка");albumRail(personal.subList(1,personal.size()));gap(content,22);}
    if(host.designFlag("tsunamiMoods",true)){section("Под настроение","ЦУНАМИ");LinearLayout r=rail();String[] moods={"Энергичная","Спокойная","Позитивная","Меланхоличная"};for(int i=0;i<moods.length;i++){final String mood=moods[i];banner(r,"ЦУНАМИ по настроению",mood,i,()->wave("Вся коллекция",mood,"",0,"","",0));}gap(content,26);}
    ArrayList<Track> added=new ArrayList<>();for(Track t:all)if(t.addedAt>0)added.add(t);added.sort((a,b)->Long.compare(b.addedAt,a.addedAt));HashSet<String> personalAlbums=new HashSet<>();for(Track x:personal)personalAlbums.add(AlbumArtKey.group(x.artist,x.album));added.removeIf(t->personalAlbums.contains(AlbumArtKey.group(t.artist,t.album)));if(!added.isEmpty()){section("Недавно добавлено","Новые записи в твоей коллекции");albumRail(added);gap(content,26);}

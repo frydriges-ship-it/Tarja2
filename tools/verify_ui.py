@@ -312,6 +312,10 @@ try:
     songs=wait_label("09-playback-library","TarjaSmokeA")
     tap_label(songs,"TarjaSmokeA")
     wait_media("10-play","TarjaSmokeA",3,require_art=True)
+    playing_list=wait_label("10-playing-list","Открыть плеер")
+    tap_label(playing_list,"Открыть плеер")
+    wait_label("10-player-art","Обложка плеера")
+    time.sleep(1)
     shot("10-playing-art-a")
     glass = adb("logcat","-d","-s","TarjaGlass:I","*:S")
     (OUT/"glass-renderer.txt").write_text(glass,encoding="utf-8")
@@ -322,6 +326,8 @@ try:
     time.sleep(3)
     adb("shell","input","keyevent","127")
     position=wait_media("11-pause","TarjaSmokeA",2)
+    time.sleep(.6)
+    shot("11-paused-art")
     if position<100: raise AssertionError("Playback position did not advance before pause")
     adb("shell","input","keyevent","126")
     wait_media("12-resume","TarjaSmokeA",3)
@@ -334,7 +340,10 @@ try:
     wait_media("13-next","TarjaSmokeB",3,require_art=True)
     if native_audio:
         wait_audio_log("manual crossfade reused prepared source")
+    time.sleep(1)
     shot("13-playing-next")
+    adb("shell","input","keyevent","4")
+    wait_label("13-track-list","TarjaSmokeA")
     alive()
     # Tsunami: playback outside the wave is visible, the mini-player remains available,
     # and recommendations are now a separate scrollable page.
@@ -377,6 +386,12 @@ try:
     shot("13f-discovery")
     alive()
     print("Tsunami portrait pause and dedicated local discovery feed passed")
+    if native_audio:
+        adb("shell","input","keyevent","126")
+        wait_media("13g-resume","TarjaSmokeB",3)
+        wait_audio_log("automatic crossfade started ms=",timeout=105)
+        wait_media("13h-automatic","TarjaSmokeNested",3,timeout=18)
+        adb("shell","input","keyevent","127")
     # A cold launch with an already persisted catalog must not re-open the MediaStore cursor.
     adb("shell","am","force-stop",PACKAGE)
     adb("logcat","-c")
