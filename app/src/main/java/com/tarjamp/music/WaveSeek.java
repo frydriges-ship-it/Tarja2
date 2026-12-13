@@ -39,7 +39,7 @@ final class WaveSeek extends SeekBar{
   switch(a){
    case MotionEvent.ACTION_DOWN:
     long now=android.os.SystemClock.uptimeMillis();touchBase=timeline.position(now);startProgress=Math.round(touchBase*getMax());setProgress(startProgress);
-    fullTouch=!floating()||overview&&e.getY()>=getHeight()-18*getResources().getDisplayMetrics().density;touchWindow=fullTouch?1:SeekDesign.window(windowSeconds,playDuration);touchStart=fullTouch?0:SeekDesign.start(touchBase,touchWindow);relative=!fullTouch&&seekGesture!=1;timeline.begin(touchFraction(x),!fullTouch,windowSeconds,now);
+    fullTouch=!floating()||overview&&e.getY()>=getHeight()-18*getResources().getDisplayMetrics().density;touchWindow=fullTouch?1:SeekDesign.window(windowSeconds,playDuration);touchStart=fullTouch?0:SeekEngine.start(touchBase,touchWindow);relative=!fullTouch&&seekGesture!=1;timeline.begin(touchFraction(x),!fullTouch,windowSeconds,now);
     tracking=true;moved=false;lastDetent=(int)(playDuration*(double)startProgress/Math.max(1,getMax())/1000);touchX=x;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);if(callback!=null)callback.onStartTrackingTouch(this);if(!relative)fromTouch(timeline.drag(touchFraction(x),false,seekSensitivity));return true;
    case MotionEvent.ACTION_MOVE:
     if(!tracking)return false;if(Math.abs(x-touchX)>ViewConfiguration.get(getContext()).getScaledTouchSlop())moved=true;
