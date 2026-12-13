@@ -16,7 +16,7 @@ import kotlin.math.exp
 /** Single native animation clock, tied to the Android frame scheduler. */
 object NativeMotion {
     class Handle internal constructor(private val stop:()->Unit){fun cancel(){stop()}}
-    private val easing=PathInterpolator(.2f,0f,.12f,1f)
+    private val easing=PathInterpolator(.30f,0f,.20f,1f)
     private var gestureDuration=300;private var gestureSpring=65
     @JvmStatic fun configureGesture(duration:Int,spring:Int){gestureDuration=duration.coerceIn(120,600);gestureSpring=spring.coerceIn(0,100)}
     private val views=WeakHashMap<View,Handle>()
@@ -40,18 +40,13 @@ object NativeMotion {
         return run(duration,{p->if(p>=1f)to else {val t=p*duration/1000f;val d=from-to;(to+(d+(speed+20f*d)*t)*exp(-20f*t)).coerceIn(0f,1f)}},update,done)
     }
     @JvmStatic fun settleGesture(from:Float,to:Float,velocity:Float,update:Consumer<Float>,done:Runnable?):Handle{
-        val spring=gestureSpring
-        val speed=velocity.takeIf { it.isFinite() }?.coerceIn(-12f,12f) ?: 0f
-        val duration=MuseMotionCurve.tunedDuration(from,to,speed,gestureDuration)
-        val holder=FloatValueHolder(from.coerceIn(0f,1f))
-        val animation=SpringAnimation(holder)
-        val stiffness=(110000f/(duration*duration/100f)).coerceIn(140f,950f)
-        animation.setSpring(SpringForce(to).setDampingRatio(0.94f+spring*.0012f).setStiffness(stiffness))
-        animation.setMinValue(0f).setMaxValue(1f).setMinimumVisibleChange(.001f)
-        animation.setStartVelocity(speed)
-        animation.addUpdateListener{_,value,_->update.accept(value.coerceIn(0f,1f))}
-        animation.addEndListener{_,cancelled,_,_->if(!cancelled){update.accept(to);done?.run()}}
-        val handle=Handle{animation.cancel()};animation.start();return handle
+        val start=from.coerceIn(0f,1f);val end=to.coerceIn(0f,1f)
+        val speed=velocity.takeIf { it.isFinite() }?.coerceIn(-4f,4f) ?: 0f
+        val distance=abs(end-start)
+        val nominal=gestureDuration.coerceIn(220,560)
+        val duration=if(distance<.002f) 1 else (nominal*(.52f+.48f*kotlin.math.sqrt(distance))/(1f+.12f*maxOf(0f,speed*kotlin.math.sign(end-start)))).toInt().coerceIn(120,560)
+        val initialVelocity=speed*(.70f+gestureSpring*.003f)
+        return run(duration,{p->MuseMotionCurve.settle(start,end,initialVelocity,duration,p)},update,done)
     }
     @JvmStatic fun cancelView(view:View){views.remove(view)?.cancel()}
     @JvmStatic fun transform(view:View,x:Float,y:Float,alpha:Float,scale:Float,duration:Int,done:Runnable?){
