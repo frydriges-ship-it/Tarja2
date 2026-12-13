@@ -33,6 +33,6 @@ final class SeekEngine {
  int commit(float fraction,long now){dragging=false;seekTarget=Math.round(clamp(fraction)*duration);anchor=seekTarget;anchorAt=now;holdUntil=now+650;return seekTarget;}
  void cancel(){dragging=false;}
  static float window(int seconds,int duration){return Math.max(.025f,Math.min(1,seconds*1000f/Math.max(1,duration)));}
- static float start(float p,float w){return Math.max(0,Math.min(1-w,p-w*.5f));}
+ static float start(float p,float w){return clamp(p)-w*.5f;}
  static float local(float p,float start,float window){return clamp((p-start)/Math.max(.0001f,window));}
 }
