@@ -104,7 +104,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
     }
     private fun reset(v:View?) {
         if(v==null)return
-        v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f
+        v.clipBounds=null;v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f
         v.pivotX=v.width*.5f;v.pivotY=v.height*.5f
     }
     private fun anchor(v:View?,rect:RectF?) {
@@ -229,29 +229,28 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val current:View=if(s.stableChrome)s.incoming?:s.current else s.current
         old.scaleX=1f;old.scaleY=1f;current.scaleX=1f;current.scaleY=1f
         if(s.stableChrome){s.old.alpha=1f;s.current.alpha=1f}
-        if(s.interactive){
+        // Never translate the entire page (its background and dock are not cards).
+        // A gesture reveals the underlying content using a moving clipping boundary.
+        // On tap, only content fades and settles a few dp in the stationary shell.
+        val extent=if(s.vertical)old.height else old.width
+        val travel=if(s.back)sign else -sign
+        if(s.interactive&&s.stableChrome&&extent>0){
+            val offset=(extent*q).toInt().coerceIn(0,extent)
             old.alpha=1f;current.alpha=1f
-            val distance=if(s.vertical)old.height.toFloat() else container.width.toFloat()
-            val travel=if(s.back)sign else -sign
-            val out=travel*distance*q
-            val inc=-travel*distance*(1f-q)
-            old.translationX=if(s.vertical)0f else out;old.translationY=if(s.vertical)out else 0f
-            current.translationX=if(s.vertical)0f else inc;current.translationY=if(s.vertical)inc else 0f
+            old.translationX=0f;old.translationY=0f
+            current.translationX=0f;current.translationY=0f
+            old.clipBounds=if(s.vertical){if(travel>=0)Rect(0,offset,old.width,old.height) else Rect(0,0,old.width,old.height-offset)}else{if(travel>=0)Rect(offset,0,old.width,old.height) else Rect(0,0,old.width-offset,old.height)}
+            val shift=host.dp(12f)*(1-q)*-travel
+            current.translationX=if(s.vertical)0f else shift;current.translationY=if(s.vertical)shift else 0f
         }else{
-            // A short, continuous content handoff, rather than a second full window sliding over the first.
-            // Non-overlapping opacity envelopes avoid duplicate text and artwork.
-            val exit=q
-            val enter=q
-            val distance=if(s.mode==1)0f else if(s.vertical)container.height*.22f else container.width*.16f
-            val direction=if(s.back)-1f else 1f
-            old.alpha=1f-exit;current.alpha=1f
-            old.translationX=if(s.vertical)0f else -direction*distance*exit
-            current.translationX=if(s.vertical)0f else direction*distance*(1f-enter)
-            old.translationY=if(s.vertical)-direction*distance*exit else 0f
-            current.translationY=if(s.vertical)direction*distance*(1f-enter) else 0f
+            val d=if(s.mode==1||!s.stableChrome)0f else host.dp(9f).toFloat()*(if(s.back)-1f else 1f)
+            old.alpha=1f-q;current.alpha=1f
+            old.translationX=0f;old.translationY=0f
+            current.translationX=if(s.vertical)0f else d*(1-q)
+            current.translationY=if(s.vertical)d*(1-q) else 0f
         }
-        
     }
+
     private fun settle(s:Scene,r:Release) {
         if(active!==s)return
         s.motion?.cancel()
