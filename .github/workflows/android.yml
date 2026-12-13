@@ -40,7 +40,7 @@ jobs:
       - name: Test rebuilt navigation and seek engines
         run: |
           mkdir -p /tmp/tsuna-rebuild-tests
-          javac -encoding UTF-8 -d /tmp/tsuna-rebuild-tests app/src/main/java/com/tarjamp/music/SeekEngine.java app/src/main/java/com/tarjamp/music/NavigationMotion.java tools/RebuildEngineTest.java
+          javac -encoding UTF-8 -d /tmp/tsuna-rebuild-tests app/src/main/java/com/tarjamp/music/SeekEngine.java app/src/main/java/com/tarjamp/music/NavigationMotion.java app/src/main/java/com/tarjamp/music/ArtworkGeometry.java tools/RebuildEngineTest.java
           java -cp /tmp/tsuna-rebuild-tests com.tarjamp.music.RebuildEngineTest
       - name: Test playback clock
         run: |
