@@ -100,20 +100,14 @@ class LibrarySurfaceTransition(
         progress=if(value.isFinite())NavigationMotion.clamp(value) else progress
         if(!ready||ended)return
         frames++
-        if(interactive&&mode!=1)NavigationMotion.drag(frame,progress,viewport.width.toFloat(),horizontalSign)
+        if(mode!=1)NavigationMotion.drag(frame,progress,viewport.width.toFloat(),if(interactive)horizontalSign else if(direction<0)1f else -1f)
         else NavigationMotion.enter(frame,progress,0f,direction<0)
         outgoing.alpha=frame.oldAlpha
         outgoing.translationX=frame.oldX;outgoing.translationY=frame.oldY
         incoming.alpha=frame.newAlpha
         incoming.translationX=frame.newX;incoming.translationY=frame.newY
         // Taps animate the actual list, not the rectangular view holding it.
-        if(!interactive){
-            val list=newList
-            if(list!=null){
-                list.translationX=(if(direction<0)-1f else 1f)*16f*host.resources.displayMetrics.density*(1-progress)
-                list.alpha=.72f+.28f*progress
-            }
-        }
+        // Both content surfaces move together; no secondary list animation.
         if(!motionLogged&&progress in 0.12f..0.88f){motionLogged=true;android.util.Log.i("TarjaMotion","librarySlide active=true reverse="+(direction<0)+" scale=1.0")}
     }
     // Re-grab an already settling interactive scene without recreating either surface.
