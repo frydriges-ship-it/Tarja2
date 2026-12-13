@@ -35,6 +35,10 @@ public final class RebuildEngineTest {
    }
    near(ArtworkGeometry.reflectionEnd(500,500,1300,100),1000);
    near(ArtworkGeometry.reflectionEnd(500,500,1300,50),750);
+   near(ArtworkGeometry.imageHeight(1080,1080,1),1080);
+   near(ArtworkGeometry.fitScale(1000,1000,1080,800),.8f);
+   near(ArtworkGeometry.fitScale(1200,600,1080,800),.9f);
+   near(ArtworkGeometry.fitScale(600,1200,1080,800),800f/1200f);
    System.out.println("RebuildEngineTest: timeline, seek cancellation, and navigation geometry passed");
  }
 }
