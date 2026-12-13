@@ -5,6 +5,9 @@ import android.view.Choreographer
 import android.os.Looper
 import android.os.Handler
 import android.view.animation.PathInterpolator
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
+import androidx.dynamicanimation.animation.FloatValueHolder
 import java.util.WeakHashMap
 import java.util.function.Consumer
 import kotlin.math.abs
@@ -66,12 +69,21 @@ object NativeMotion {
     }
     @JvmStatic fun settleGesture(from:Float,to:Float,velocity:Float,update:Consumer<Float>,done:Runnable?):Handle{
         val start=from.coerceIn(0f,1f);val end=to.coerceIn(0f,1f)
-        val speed=velocity.takeIf { it.isFinite() }?.coerceIn(-4f,4f) ?: 0f
-        val distance=abs(end-start)
+        if(!ValueAnimator.areAnimatorsEnabled()||abs(end-start)<.001f)return run(1,{end},update,done)
+        val holder=FloatValueHolder(start)
+        val anim=SpringAnimation(holder)
         val nominal=gestureDuration.coerceIn(220,560)
-        val duration=if(distance<.002f) 1 else (nominal*(.52f+.48f*kotlin.math.sqrt(distance))/(1f+.12f*maxOf(0f,speed*kotlin.math.sign(end-start)))).toInt().coerceIn(120,560)
-        val initialVelocity=speed*(.70f+gestureSpring*.003f)
-        return run(duration,{p->MuseMotionCurve.settle(start,end,initialVelocity,duration,p)},update,done)
+        val omega=5.5f/(nominal/1000f)
+        anim.spring=SpringForce(end).setStiffness(omega*omega).setDampingRatio(1f)
+        val speed=velocity.takeIf{it.isFinite()}?.coerceIn(-4f,4f)?:0f
+        val initial=speed*(.45f+gestureSpring*.0055f)
+        anim.setStartValue(start).setStartVelocity(initial).setMinValue(0f).setMaxValue(1f).setMinimumVisibleChange(.001f)
+        var cancelled=false
+        anim.addUpdateListener{_,value,_->if(!cancelled)update.accept(value.coerceIn(0f,1f))}
+        anim.addEndListener{_,wasCancelled,_,_->if(!wasCancelled&&!cancelled){update.accept(end);done?.run()}}
+        val begin=Runnable{if(!cancelled)anim.start()}
+        if(Looper.myLooper()==Looper.getMainLooper())begin.run()else main.post(begin)
+        return Handle{val stop=Runnable{cancelled=true;anim.cancel()};if(Looper.myLooper()==Looper.getMainLooper())stop.run()else main.post(stop)}
     }
     @JvmStatic fun cancelView(view:View){views.remove(view)?.cancel()}
     @JvmStatic fun transform(view:View,x:Float,y:Float,alpha:Float,scale:Float,duration:Int,done:Runnable?){
