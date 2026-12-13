@@ -3,7 +3,7 @@ package com.tarjamp.music;
 /** The transport timeline owns playback prediction, seek transaction and viewport.
  * No Android widgets, layout passes or audio reads are involved. */
 final class SeekEngine {
- private long track=Long.MIN_VALUE,anchorAt,holdUntil;
+ private long track=Long.MIN_VALUE,anchorAt,holdUntil,startUntil;
  private int duration,seekTarget;
  private double anchor;
  private float speed=1f,dragPosition,dragBase,dragOrigin,dragStart,dragWindow;
@@ -15,14 +15,14 @@ final class SeekEngine {
  private double milliseconds(long now){return Math.max(0,Math.min(duration,anchor+(playing?Math.max(0,now-anchorAt)*speed:0)));}
  boolean update(long id,int ms,int length,boolean active,float rate,long now){
    length=Math.max(0,length);ms=Math.max(0,Math.min(length,ms));
-   boolean changed=id!=track||length!=duration;boolean cancelled=changed&&dragging;
+   boolean newTrack=id!=track;boolean changed=newTrack||length!=duration;boolean cancelled=changed&&dragging;if(newTrack)startUntil=now+1800;
    if(changed){dragging=false;holdUntil=0;}
    if(!changed&&now<holdUntil&&Math.abs(ms-seekTarget)>350&&active==playing)return false;
    holdUntil=0;double predicted=milliseconds(now);
-   boolean snap=changed||active!=playing||Math.abs(rate-speed)>.001f||Math.abs(predicted-ms)>400;
-   track=id;duration=length;playing=active;speed=Math.max(.1f,rate);anchorAt=now;
+   boolean starting=!newTrack&&now<startUntil;boolean snap=newTrack||(!starting&&(changed||active!=playing||Math.abs(rate-speed)>.001f||Math.abs(predicted-ms)>400));
+   track=id;duration=length;playing=active&&(now>=startUntil||ms>0||(!newTrack&&predicted>0));speed=Math.max(.1f,rate);anchorAt=now;
    // Correct small audio-clock errors without backwards steps during playback.
-   anchor=snap||!active?ms:Math.max(predicted,predicted+(ms-predicted)*.18);
+   anchor=snap||(!active&&!starting)?ms:Math.min(length,Math.max(predicted,ms>predicted+400?ms:predicted+(ms-predicted)*.18));
    return cancelled;
  }
  void begin(float x,boolean moving,int seconds,long now){dragPosition=position(now);dragBase=dragPosition;dragOrigin=x;dragWindow=moving?window(seconds,duration):1;dragStart=moving?start(dragPosition,dragWindow):0f;dragging=true;}

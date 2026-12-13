@@ -165,7 +165,7 @@ class LibrarySurfaceTransition(
         if(mode==0){blur(outgoing,p,true);blur(incoming,1f-p,false)}
         cover?.let{art->
             val landing=((p-.86f)/.14f).coerceIn(0f,1f)
-            if(!reverse){maskedImage?.visibility=if(landing>0)maskedImageVisibility else View.INVISIBLE;maskedImage?.alpha=maskedImageAlpha*landing;art.opacity(1f-landing)}
+            if(!reverse){maskedImage?.visibility=View.INVISIBLE;art.opacity(1f)}
             else {val reveal=landing>=.99f;if(reveal!=revealedRow){revealedRow=reveal;sharedList?.hideSharedRow(sharedKey,!reveal,!reveal&&title!=null)};art.opacity(if(reveal)0f else 1f)}
             art.frame(p)
         };title?.frame(p)

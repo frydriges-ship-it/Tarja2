@@ -59,7 +59,7 @@ class LibraryCoverMotion @JvmOverloads constructor(
             shadeMatrix.setScale(1f,rect.height());shadeMatrix.postTranslate(0f,rect.top)
             gradient.setLocalMatrix(shadeMatrix)
             shade.shader=gradient
-            shade.alpha=(255f*dark*opacity).toInt().coerceIn(0,255)
+            shade.alpha=0
             canvas.drawPath(path,shade)
         }
         override fun setAlpha(alpha:Int){paint.alpha=alpha}

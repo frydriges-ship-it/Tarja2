@@ -61,7 +61,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         })
         addView(list,LayoutParams(-1,-1))
         if(!grid)ItemTouchHelper(object:ItemTouchHelper.SimpleCallback(0,ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT){
-            override fun getMovementFlags(rv:RecyclerView,holder:RecyclerView.ViewHolder):Int{val e=(holder as? Row)?.entry;return makeMovementFlags(0,if(active()&&!host.designFlag("screenSwipeBack",true)&&!host.selectingTracks&&!host.screenAnimating&&e?.kind=="track")ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT else 0)}
+            override fun getMovementFlags(rv:RecyclerView,holder:RecyclerView.ViewHolder):Int{val e=(holder as? Row)?.entry;return makeMovementFlags(0,if(active()&&!host.selectingTracks&&!host.screenAnimating&&e?.kind=="track") (if(host.designFlag("screenSwipeBack",true)) ItemTouchHelper.LEFT else ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) else 0)}
             override fun onMove(rv:RecyclerView,source:RecyclerView.ViewHolder,target:RecyclerView.ViewHolder)=false
             override fun onSwiped(holder:RecyclerView.ViewHolder,direction:Int){val i=holder.bindingAdapterPosition;val e=(holder as? Row)?.entry;if(i>=0&&i<entries.size)rows.notifyItemChanged(i);if(e!=null&&active()&&e.kind=="track")host.swipeTrack(e.track,direction==ItemTouchHelper.RIGHT)}
         }).attachToRecyclerView(list)
