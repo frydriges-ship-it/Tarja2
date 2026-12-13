@@ -149,13 +149,16 @@ final class MurglarFeed {
      }catch(RuntimeException ignored){}
    }
    String query=x.optString("artist")+" "+x.optString("trackTitle",x.optString("title"));
+   searchSource(h,query);
+ }
+ static void searchSource(MainActivity h,String query){
    TsunaDiscovery.copy(h,query);
    try{
      Intent search=new Intent(Intent.ACTION_SEARCH).setPackage("com.badmanners.murglar").putExtra(android.app.SearchManager.QUERY,query);
      h.startActivity(search);
    }catch(RuntimeException noSearch){
      Intent app=h.getPackageManager().getLaunchIntentForPackage("com.badmanners.murglar");
-     if(app!=null)h.startActivity(app);
+     if(app!=null){try{h.startActivity(app);}catch(RuntimeException ignored){}}
      else Toast.makeText(h,"Скопировано для поиска в Murglar",Toast.LENGTH_SHORT).show();
    }
  }
@@ -191,7 +194,7 @@ final class MurglarFeed {
          if(fd==null)throw new java.io.IOException();
          synchronized(p){if(sample!=p)return;p.setDataSource(fd);}
        }
-       timer.post(()->{if(sample==p)p.prepareAsync();});
+       timer.post(()->{if(sample==p)try{p.prepareAsync();}catch(RuntimeException e){stopSample(true);actions(x,type,visible);}});
      }catch(Exception e){timer.post(()->{if(sample==p){stopSample(true);actions(x,type,visible);}});}
    });
  }
