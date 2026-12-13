@@ -27,6 +27,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val mode:Int,val duration:Int,val art:MainActivity.ArtMorph?,val target:View?,
         val interactive:Boolean,val sign:Float,val library:Boolean
     ) {
+        val frame=NavigationMotion.Frame()
         var progress=0f
         var ready=false
         var release:Release?=null
@@ -222,37 +223,17 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         return p*p*(3f-2f*p)
     }
     private fun apply(s:Scene,value:Float) {
-        val p=if(value.isFinite())value.coerceIn(0f,1f) else s.progress
-        s.progress=p
+        s.progress=if(value.isFinite())NavigationMotion.clamp(value) else s.progress
         if(!s.ready)return
-        val sign=if(s.sign!=0f) s.sign else 1f
-        val q=p
         val old:View=if(s.stableChrome)s.outgoing?:s.old else s.old
         val current:View=if(s.stableChrome)s.incoming?:s.current else s.current
-        old.scaleX=1f;old.scaleY=1f;current.scaleX=1f;current.scaleY=1f
-        if(s.stableChrome){s.old.alpha=1f;s.current.alpha=1f}
-        old.clipBounds=null;current.clipBounds=null
-        if(s.vertical){
-            // Player opens from bottom, closes towards bottom; follows the finger.
-            val distance=container.height.toFloat()
-            old.alpha=1f;current.alpha=1f
-            old.translationX=0f;current.translationX=0f
-            old.translationY=if(s.back)distance*q else 0f
-            current.translationY=if(s.back)0f else distance*(1f-q)
-        }else if(s.interactive&&s.stableChrome){
-            val direction=if(sign<0f)-1f else 1f
-            val distance=container.width.toFloat()
-            old.alpha=1f;current.alpha=1f
-            old.translationX=direction*distance*q
-            current.translationX=-direction*distance*(1f-q)
-            old.translationY=0f;current.translationY=0f
-        }else{
-            // A single visible content layer: no ghosted rows or scanning edge.
-            old.alpha=0f;current.alpha=1f
-            old.translationX=0f;old.translationY=0f
-            current.translationX=if(s.mode==1)0f else host.dp(18f)*(1f-q)*(if(s.back)-1f else 1f)
-            current.translationY=0f
-        }
+        val f=s.frame
+        if(s.vertical)NavigationMotion.player(f,s.progress,container.height.toFloat(),s.back)
+        else if(s.interactive&&s.stableChrome)NavigationMotion.drag(f,s.progress,container.width.toFloat(),s.sign)
+        else NavigationMotion.enter(f,s.progress,if(s.mode==1)0f else host.dp(18f).toFloat(),s.back)
+        old.alpha=f.oldAlpha;current.alpha=f.newAlpha
+        old.translationX=f.oldX;old.translationY=f.oldY
+        current.translationX=f.newX;current.translationY=f.newY
     }
 
     private fun settle(s:Scene,r:Release) {
