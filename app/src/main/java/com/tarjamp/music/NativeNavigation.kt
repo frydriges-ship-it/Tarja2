@@ -2,6 +2,9 @@ package com.tarjamp.music
 
 import android.graphics.RectF
 import android.graphics.Rect
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
 import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
@@ -46,6 +49,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         var clippedViewport:View?=null
         var previousClip:Rect?=null
         var sharedVertical=false
+        var oldBlur=-1;var newBlur=-1
+        val blurCache=HashMap<Int,RenderEffect>()
         val hiddenChrome=mutableListOf<Pair<View,Int>>()
         var incomingList:View?=null
         var outgoingList:View?=null
@@ -105,7 +110,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
     }
     private fun reset(v:View?) {
         if(v==null)return
-        v.clipBounds=null;v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f
+        if(Build.VERSION.SDK_INT>=31)v.setRenderEffect(null);v.clipBounds=null;v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f
         v.pivotX=v.width*.5f;v.pivotY=v.height*.5f
     }
     private fun anchor(v:View?,rect:RectF?) {
@@ -190,7 +195,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
     private fun prepare(s:Scene) {
         s.incoming=content(s.current);s.outgoing=content(s.old)
         // Keep equal-sized docks stationary. No morph sprites or page shrinking.
-        if(!s.vertical)stableChrome(s)
+        if(!s.vertical&&dock(s.old,s.outgoing)!=null&&dock(s.current,s.incoming)!=null)stableChrome(s)
         val art=s.art
         val target=s.target
         val bitmap=art?.bitmap
@@ -198,6 +203,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             val to=host.screenRect(target)
             if(art.from.width()>1&&art.from.height()>1&&to.width()>1&&to.height()>1){
                 val morph=MainActivity.MorphArt(bitmap,art.from,to,art.radius,host.sharedRadius(target))
+                morph.startCrop=if(art.source is MainActivity.HeroImage)0f else .5f
+                morph.endCrop=if(target is MainActivity.HeroImage)0f else .5f
                 morph.setBounds(0,0,container.width,container.height)
                 s.morph=morph;container.overlay.add(morph)
                 s.source=art.source;s.sourceAlpha=art.source?.alpha?:1f;art.source?.alpha=0f
@@ -205,7 +212,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             }
         }
         s.ready=true
-        if(s.vertical&&!s.back)s.current.bringToFront()
+        if(s.art?.destination==2||s.art?.destination==5)s.current.bringToFront()
+        else if(s.vertical&&!s.back)s.current.bringToFront()
         else if(s.vertical)s.old.bringToFront()
         else if(s.sharedVertical)s.current.bringToFront()
         else if(s.isolated || s.stableChrome || s.back || s.mode==1 || !s.interactive)s.old.bringToFront() else s.current.bringToFront()
@@ -241,6 +249,22 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val old:View=if(s.stableChrome)s.outgoing?:s.old else s.old
         val current:View=if(s.stableChrome)s.incoming?:s.current else s.current
         val f=s.frame
+        val artist=s.art?.destination==2||s.art?.destination==5
+        if(artist){
+            val p=s.progress
+            old.alpha=1f-smooth(p);current.alpha=smooth(p)
+            val a=if(s.back)1f+.045f*p else 1f-.045f*p
+            val b=if(s.back).955f+.045f*p else 1.045f-.045f*p
+            old.scaleX=a;old.scaleY=a;current.scaleX=b;current.scaleY=b
+            if(Build.VERSION.SDK_INT>=31){
+                val ob=(p*4).toInt().coerceIn(0,4);val nb=((1-p)*4).toInt().coerceIn(0,4)
+                fun effect(k:Int):RenderEffect?=if(k==0)null else s.blurCache.getOrPut(k){val radius=host.dp(k*2f).toFloat();RenderEffect.createBlurEffect(radius,radius,Shader.TileMode.CLAMP)}
+                if(ob!=s.oldBlur){s.oldBlur=ob;old.setRenderEffect(effect(ob))}
+                if(nb!=s.newBlur){s.newBlur=nb;current.setRenderEffect(effect(nb))}
+            }
+            s.morph?.let{it.progress=p;it.invalidateSelf()}
+            return
+        }
         if(s.vertical)NavigationMotion.player(f,s.progress,container.height.toFloat(),s.back)
         else if(s.interactive&&s.stableChrome)NavigationMotion.drag(f,s.progress,container.width.toFloat(),s.sign)
         else NavigationMotion.enter(f,s.progress,if(s.mode==1)0f else host.dp(64f).toFloat(),s.back)
