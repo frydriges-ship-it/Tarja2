@@ -50,6 +50,8 @@ class LibrarySurfaceTransition(
     private var headerTitleAlpha=1f
     private var maskedImage:ImageView?=null
     private var maskedImageVisibility=View.VISIBLE
+    private var maskedImageAlpha=1f
+    private var revealedRow=false
     private var frames=0
     private var layoutAttempts=0
     private var parentPivotX=0f
@@ -127,6 +129,7 @@ class LibrarySurfaceTransition(
             sharedList?.hideSharedRow(sharedKey,true,false)
             maskedImage=if(reverse)oldImage else newImage
             maskedImageVisibility=maskedImage?.visibility?:View.VISIBLE
+            maskedImageAlpha=maskedImage?.alpha?:1f
             maskedImage?.visibility=View.INVISIBLE
             val startTitle=if(reverse)LibrarySharedTitle.anchor(host,oldTitle) else row?.title
             val endTitle=if(reverse)row?.title else LibrarySharedTitle.anchor(host,newTitle)
@@ -160,7 +163,12 @@ class LibrarySurfaceTransition(
         outgoing.scaleX=outScale;outgoing.scaleY=outScale
         incoming.scaleX=inScale;incoming.scaleY=inScale
         if(mode==0){blur(outgoing,p,true);blur(incoming,1f-p,false)}
-        cover?.frame(p);title?.frame(p)
+        cover?.let{art->
+            val landing=((p-.86f)/.14f).coerceIn(0f,1f)
+            if(!reverse){maskedImage?.visibility=if(landing>0)maskedImageVisibility else View.INVISIBLE;maskedImage?.alpha=maskedImageAlpha*landing;art.opacity(1f-landing)}
+            else {val reveal=landing>=.99f;if(reveal!=revealedRow){revealedRow=reveal;sharedList?.hideSharedRow(sharedKey,!reveal,!reveal&&title!=null)};art.opacity(if(reveal)0f else 1f)}
+            art.frame(p)
+        };title?.frame(p)
         if(!motionLogged&&p in 0.12f..0.88f){motionLogged=true;android.util.Log.i("TarjaMotion","libraryShared active=true reverse="+reverse+" artwork="+(cover!=null))}
 
     }
@@ -206,7 +214,7 @@ class LibrarySurfaceTransition(
         childHero?.let{reset(it);it.alpha=heroAlpha};heroChrome?.alpha=chromeAlpha
         if(notify)completed.accept(commit)
         // These changes happen synchronously before the next draw.
-        header?.visibility=maskedImageVisibility
+        header?.visibility=maskedImageVisibility;header?.alpha=maskedImageAlpha
         rowList?.hideSharedRow(null,false,false)
         headerTitle?.alpha=headerTitleAlpha
         cover?.close();cover=null;title?.close();title=null
