@@ -17,14 +17,15 @@ final class SeekRenderer {
    if(span<=0)return;
    boolean moving=v.floating();
    float window=moving?SeekEngine.window(v.windowSeconds,v.playDuration):1f;
-   float start=moving?(v.tracking&&!v.relative&&!v.fullTouch?v.touchStart:SeekEngine.start(position,window)):0f;
-   float cursor=left+span*SeekEngine.local(position,start,window);
+   float start=moving?SeekEngine.start(position,window):0f;
+   float cursor=moving?(left+right)*.5f:left+span*position;
    float center=h*.5f;
    p.setStyle(Paint.Style.FILL);p.setStrokeCap(Paint.Cap.ROUND);
    if(!v.waveStyle||v.mode==3||v.mode==6){
      float height=(v.mode==6?5.5f:2.2f)*d;
-     ink(v.futureColor,100);c.drawRoundRect(left,center-height,right,center+height,height,height,p);
-     if(cursor>left){ink(v.playedColor,255);c.drawRoundRect(left,center-height,cursor,center+height,height,height,p);}
+     float railLeft=moving?left+span*SeekEngine.local(0,start,window):left,railRight=moving?left+span*SeekEngine.local(1,start,window):right;
+     ink(v.futureColor,100);c.drawRoundRect(railLeft,center-height,railRight,center+height,height,height,p);
+     if(cursor>railLeft){ink(v.playedColor,255);c.drawRoundRect(railLeft,center-height,cursor,center+height,height,height,p);}
    }else{
      boolean split=v.mode==5||v.mode==7,contour=v.mode==2||v.mode==8,filled=v.mode==11,points=v.mode==9,blocks=v.mode==10;
      int count=Math.max(16,Math.min(v.detail,(int)(span/(points?5*d:2.7f*d))));
