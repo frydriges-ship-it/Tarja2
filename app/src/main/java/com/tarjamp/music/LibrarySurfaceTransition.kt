@@ -32,6 +32,7 @@ class LibrarySurfaceTransition(
     private val oldTitle:TextView?,private val newTitle:TextView?,private val sceneProfile:Int,
     private val completed:Consumer<Boolean>
 ) {
+    private val frame=NavigationMotion.Frame()
     private var ready=false
     private var ended=false
     private var progress=0f
@@ -96,26 +97,24 @@ class LibrarySurfaceTransition(
     }
     private fun smooth(v:Float):Float {val p=v.coerceIn(0f,1f);return p*p*(3f-2f*p)}
     private fun apply(value:Float){
-        progress=if(value.isFinite())value.coerceIn(0f,1f) else progress
+        progress=if(value.isFinite())NavigationMotion.clamp(value) else progress
         if(!ready||ended)return
-        val p=progress
         frames++
-        val q=p
-        val w=viewport.width.toFloat()
-        val back=direction<0
-        outgoing.scaleX=1f;outgoing.scaleY=1f;incoming.scaleX=1f;incoming.scaleY=1f
-        outgoing.translationY=0f;incoming.translationY=0f
-        incoming.alpha=1f
-        outgoing.clipBounds=null;incoming.clipBounds=null
-        if(interactive&&mode!=1){
-            outgoing.alpha=1f;incoming.alpha=1f
-            outgoing.translationX=horizontalSign*w*q
-            incoming.translationX=-horizontalSign*w*(1f-q)
-        }else{
-            outgoing.alpha=0f;incoming.alpha=1f;outgoing.translationX=0f
-            incoming.translationX=if(mode==1)0f else (if(back)-1f else 1f)*18f*host.resources.displayMetrics.density*(1-q)
+        if(interactive&&mode!=1)NavigationMotion.drag(frame,progress,viewport.width.toFloat(),horizontalSign)
+        else NavigationMotion.enter(frame,progress,0f,direction<0)
+        outgoing.alpha=frame.oldAlpha
+        outgoing.translationX=frame.oldX;outgoing.translationY=frame.oldY
+        incoming.alpha=frame.newAlpha
+        incoming.translationX=frame.newX;incoming.translationY=frame.newY
+        // Taps animate the actual list, not the rectangular view holding it.
+        if(!interactive){
+            val list=newList
+            if(list!=null){
+                list.translationX=(if(direction<0)-1f else 1f)*16f*host.resources.displayMetrics.density*(1-progress)
+                list.alpha=.72f+.28f*progress
+            }
         }
-        if(!motionLogged&&p in 0.12f..0.88f){motionLogged=true;android.util.Log.i("TarjaMotion","librarySlide active=true reverse="+back+" scale="+incoming.scaleX)}
+        if(!motionLogged&&progress in 0.12f..0.88f){motionLogged=true;android.util.Log.i("TarjaMotion","librarySlide active=true reverse="+(direction<0)+" scale=1.0")}
     }
     // Re-grab an already settling interactive scene without recreating either surface.
     fun resume():Float {
@@ -150,6 +149,7 @@ class LibrarySurfaceTransition(
         val header=maskedImage
         val rowList=sharedList
         val headerTitle=sharedHeaderTitle
+        newList?.let{reset(it)};oldList?.let{reset(it)}
         if(commit){reset(incoming);outgoing.alpha=0f}else{reset(outgoing);incoming.alpha=0f}
         for(piece in childPieces){
             val v=piece.view
