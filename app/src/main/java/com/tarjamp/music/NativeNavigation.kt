@@ -262,7 +262,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
                 if(ob!=s.oldBlur){s.oldBlur=ob;old.setRenderEffect(effect(ob))}
                 if(nb!=s.newBlur){s.newBlur=nb;current.setRenderEffect(effect(nb))}
             }
-            s.morph?.let{it.progress=p;it.invalidateSelf()}
+            s.morph?.let{it.progress=p;val landing=((p-.84f)/.16f).coerceIn(0f,1f);s.end?.alpha=s.endAlpha*landing;it.alpha=(255*(1-landing)).toInt();it.invalidateSelf()}
             return
         }
         if(s.vertical)NavigationMotion.player(f,s.progress,container.height.toFloat(),s.back)
