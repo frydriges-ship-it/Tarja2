@@ -106,15 +106,14 @@ class LibrarySurfaceTransition(
         outgoing.scaleX=1f;outgoing.scaleY=1f;incoming.scaleX=1f;incoming.scaleY=1f
         outgoing.translationY=0f;incoming.translationY=0f
         incoming.alpha=1f
-        // Fixed viewport; never push rectangular pages across the screen.
+        outgoing.clipBounds=null;incoming.clipBounds=null
         if(interactive&&mode!=1){
-            val edge=(w*q).toInt().coerceIn(0,outgoing.width)
-            outgoing.alpha=1f;outgoing.translationX=0f
-            outgoing.clipBounds=if(horizontalSign>=0)Rect(edge,0,outgoing.width,outgoing.height) else Rect(0,0,outgoing.width-edge,outgoing.height)
-            incoming.translationX=-horizontalSign*12f*host.resources.displayMetrics.density*(1-q)
+            outgoing.alpha=1f;incoming.alpha=1f
+            outgoing.translationX=horizontalSign*w*q
+            incoming.translationX=-horizontalSign*w*(1f-q)
         }else{
-            outgoing.alpha=1f-q;outgoing.translationX=0f
-            incoming.translationX=if(mode==1)0f else (if(back)-1f else 1f)*9f*host.resources.displayMetrics.density*(1-q)
+            outgoing.alpha=0f;incoming.alpha=1f;outgoing.translationX=0f
+            incoming.translationX=if(mode==1)0f else (if(back)-1f else 1f)*18f*host.resources.displayMetrics.density*(1-q)
         }
         if(!motionLogged&&p in 0.12f..0.88f){motionLogged=true;android.util.Log.i("TarjaMotion","librarySlide active=true reverse="+back+" scale="+incoming.scaleX)}
     }
