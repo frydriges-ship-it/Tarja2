@@ -6,7 +6,7 @@ final class SeekEngine {
  private long track=Long.MIN_VALUE,anchorAt,holdUntil;
  private int duration,seekTarget;
  private double anchor;
- private float speed=1f,dragPosition,dragOrigin,dragStart,dragWindow;
+ private float speed=1f,dragPosition,dragBase,dragOrigin,dragStart,dragWindow;
  private boolean playing,dragging;
  static float clamp(float p){return Math.max(0,Math.min(1,p));}
  int duration(){return duration;}
@@ -25,9 +25,9 @@ final class SeekEngine {
    anchor=snap||!active?ms:Math.max(predicted,predicted+(ms-predicted)*.18);
    return cancelled;
  }
- void begin(float x,boolean moving,int seconds,long now){dragPosition=position(now);dragOrigin=x;dragWindow=moving?window(seconds,duration):1;dragStart=start(dragPosition,dragWindow);dragging=true;}
+ void begin(float x,boolean moving,int seconds,long now){dragPosition=position(now);dragBase=dragPosition;dragOrigin=x;dragWindow=moving?window(seconds,duration):1;dragStart=start(dragPosition,dragWindow);dragging=true;}
  float drag(float x,boolean relative,int sensitivity){if(!dragging)return dragPosition;
-   dragPosition=relative?clamp(dragStart+dragWindow*.5f+(dragOrigin-x)*dragWindow*Math.max(.25f,Math.min(2,sensitivity/100f))):clamp(dragStart+clamp(x)*dragWindow);
+   dragPosition=relative?clamp(dragBase+(dragOrigin-x)*dragWindow*Math.max(.25f,Math.min(2,sensitivity/100f))):clamp(dragStart+clamp(x)*dragWindow);
    return dragPosition;
  }
  int commit(float fraction,long now){dragging=false;seekTarget=Math.round(clamp(fraction)*duration);anchor=seekTarget;anchorAt=now;holdUntil=now+650;return seekTarget;}
