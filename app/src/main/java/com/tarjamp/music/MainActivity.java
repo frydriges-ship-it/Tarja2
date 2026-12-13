@@ -152,7 +152,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
     void resetLibraryHeroMotion(){if(libraryList!=null)libraryHeroMotion(libraryList,0,1);}
     void applyContentInsets(){if(body==null)return;int n=page.equals("player")||page.equals("mix")||page.equals("library")?0:dp(12);body.setPadding(n,libraryEdgeRoute()&&!hasLibraryHero()&&!page.equals("home")?libraryTopInset():0,n,0);}
-    void finishLocalLibraryMotion(){if(destroyed)return;screenAnimating=false;clearLocalCoverMotion();flushSceneTasks();sceneRefreshPending=false;resetLibraryHeroMotion();if(composeNavigation!=null)composeNavigation.finishLibraryProbe();rememberLibraryPosition();if(libraryRenderPending){libraryRenderPending=false;renderLibrary();}drainBackAfterMotion();}
+    void finishLocalLibraryMotion(){if(destroyed)return;screenAnimating=false;if(scanUiPending)updateScanStatus();clearLocalCoverMotion();flushSceneTasks();sceneRefreshPending=false;resetLibraryHeroMotion();if(composeNavigation!=null)composeNavigation.finishLibraryProbe();rememberLibraryPosition();if(libraryRenderPending){libraryRenderPending=false;renderLibrary();}drainBackAfterMotion();}
     LibrarySurfaceTransition liveLibraryTransition;
     TextView libraryHeroTitle;String pendingLibraryRowKey;
     final LinkedHashMap<String,String> libraryReturnRows=new LinkedHashMap<>();
@@ -333,11 +333,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }else gestureOrigin=null;
         flushSceneTasks();
         if(libraryRenderPending&&libraryList!=null){libraryRenderPending=false;renderLibrary();}
-        sceneRefreshPending=false;if(!destroyed)refresh();drainBackAfterMotion();
+        sceneRefreshPending=false;if(!destroyed){if(scanUiPending)updateScanStatus();refresh();}drainBackAfterMotion();
     }
     float gestureSpan(){return Math.max(1,gestureKind==1?screenHost.getWidth():screenHost.getHeight());}
     void driveGesture(float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign;float p=MuseMotionCurve.resume(resumedGestureBase,amount,gestureSpan());if(librarySwipeActive&&liveLibraryTransition!=null){liveLibraryTransition.drag(p);return;}if(composeNavigation!=null)composeNavigation.drag(p);}
-    void finishGesture(boolean cancelled,float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign+resumedGestureBase*gestureSpan();float velocity=(gestureKind==1?backVelocityX:backVelocityY)*gestureSign;resumedGestureBase=0;boolean commit=!cancelled&&(amount>gestureSpan()*(librarySwipeActive?.28f:gestureKind==1?.32f:.22f)||(amount>dp(librarySwipeActive?18:28)&&velocity>dp(librarySwipeActive?420:560)));if(librarySwipeActive&&liveLibraryTransition!=null){
+    void finishGesture(boolean cancelled,float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign+resumedGestureBase*gestureSpan();float velocity=(gestureKind==1?backVelocityX:backVelocityY)*gestureSign;resumedGestureBase=0;boolean commit=NavigationMotion.commit(amount/gestureSpan(),velocity/gestureSpan(),cancelled);if(librarySwipeActive&&liveLibraryTransition!=null){
         float span=gestureSpan();librarySwipeActive=false;backCandidate=false;backDragging=false;backMoving=null;
         android.util.Log.i("TarjaMotion","gestureRelease fraction="+Math.max(0,Math.min(1,amount/span))+" commit="+commit+" velocity="+velocity/span);
         liveLibraryTransition.release(commit,velocity/span);return;
@@ -964,7 +964,8 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?(t==null?"Приме
     void observeCatalog(){if(observingCatalog||!hasAudio())return;try{getContentResolver().registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,true,catalogObserver);observingCatalog=true;}catch(Exception ignored){}}
     void requestLibrary(){if(!treeUri.isEmpty()){scan();return;}if(!hasAudio()){requestPermissions(new String[]{Build.VERSION.SDK_INT>=33?Manifest.permission.READ_MEDIA_AUDIO:Manifest.permission.READ_EXTERNAL_STORAGE},10);return;}scan();}
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(tagEditor.permission(r,g))return;if(r==10&&hasAudio()){observeCatalog();scan();}else if(r==10){scanMessage="Разреши доступ к музыке или выбери папку";updateScanStatus();renderLibrary();}}
-    void updateScanStatus(){refreshIdleWaveArtwork();if(!loading)SmartSessions.refresh(this);if(page.equals("search")&&discoverySearch!=null)discoverySearch.catalogChanged();updateHomeHero();if(page.equals("mix")&&mixDeck!=null)mixDeck.refresh();if(page.equals("discover")&&discoveryFeed!=null)discoveryFeed.refreshIfChanged();updateMixStats();updateCollectionCounts();if(artistStats!=null&&selectedGroup!=null)artistStats.setText(artistSummary(selectedGroup));if(homeTrackCount!=null)homeTrackCount.setText(tracks.size()+" треков");if(homeScanInfo!=null)homeScanInfo.setText(loading?scanMessage:tracks.size()+" треков · "+(musicRoot.isEmpty()?"Вся музыка":leaf(musicRoot))+(tracks.isEmpty()&&!scanMessage.isEmpty()?"\n"+scanMessage:""));if(libraryInfo!=null&&loading)libraryInfo.setText(scanMessage);}
+    boolean scanUiPending;
+    void updateScanStatus(){if(screenAnimating||backDragging){scanUiPending=true;return;}scanUiPending=false;refreshIdleWaveArtwork();if(!loading)SmartSessions.refresh(this);if(page.equals("search")&&discoverySearch!=null)discoverySearch.catalogChanged();updateHomeHero();if(page.equals("mix")&&mixDeck!=null)mixDeck.refresh();if(page.equals("discover")&&discoveryFeed!=null)discoveryFeed.refreshIfChanged();updateMixStats();updateCollectionCounts();if(artistStats!=null&&selectedGroup!=null)artistStats.setText(artistSummary(selectedGroup));if(homeTrackCount!=null)homeTrackCount.setText(tracks.size()+" треков");if(homeScanInfo!=null)homeScanInfo.setText(loading?scanMessage:tracks.size()+" треков · "+(musicRoot.isEmpty()?"Вся музыка":leaf(musicRoot))+(tracks.isEmpty()&&!scanMessage.isEmpty()?"\n"+scanMessage:""));if(libraryInfo!=null&&loading)libraryInfo.setText(scanMessage);}
     void applyCatalog(int generation,List<Track> data,boolean done,String message){if(destroyed||generation!=scanGeneration)return;
         tracks.clear();tracks.addAll(data);loading=!done;scanMessage=message;
         if(!tracks.isEmpty()&&filter.equals("Папки")&&!folderPath.isEmpty()){boolean exists=false;for(Track t:tracks)if(inside(t.folder,folderPath)){exists=true;break;}if(!exists&&done){folderPath=musicRoot;boolean rootExists=false;for(Track t:tracks)if(inside(t.folder,folderPath)){rootExists=true;break;}if(!rootExists)folderPath="";}}
