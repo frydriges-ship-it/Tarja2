@@ -197,7 +197,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
     private fun prepare(s:Scene) {
         s.incoming=content(s.current);s.outgoing=content(s.old)
         // Keep equal-sized docks stationary. No morph sprites or page shrinking.
-        if(!s.vertical&&dock(s.old,s.outgoing)!=null&&dock(s.current,s.incoming)!=null)stableChrome(s)
+        if(dock(s.old,s.outgoing)!=null&&dock(s.current,s.incoming)!=null)stableChrome(s)
         val art=s.art
         val target=s.target
         val bitmap=art?.bitmap
@@ -272,7 +272,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             s.morph?.let{it.progress=p;val reveal=raw>=.88f;it.setAlpha(if(reveal)0 else 255);s.end?.alpha=if(reveal)s.endAlpha else 0f;s.heroChrome?.alpha=s.heroChromeAlpha*(if(s.back)1f-smooth(raw/.18f) else smooth((raw-.88f)/.12f));it.invalidateSelf()}
             return
         }
-        if(s.vertical)NavigationMotion.player(f,s.progress,container.height.toFloat(),s.back)
+        if(s.vertical&&s.stableChrome){val p=smooth(s.progress);f.oldAlpha=1f-p;f.newAlpha=p;f.oldX=0f;f.newX=0f;f.oldY=0f;f.newY=0f;val a=1f-.035f*p;val b=.965f+.035f*p;old.scaleX=a;old.scaleY=a;current.scaleX=b;current.scaleY=b}
+        else if(s.vertical)NavigationMotion.player(f,s.progress,container.height.toFloat(),s.back)
         else if(s.interactive&&s.stableChrome)NavigationMotion.drag(f,s.progress,container.width.toFloat(),s.sign)
         else NavigationMotion.enter(f,s.progress,if(s.mode==1)0f else host.dp(64f).toFloat(),s.back)
         old.alpha=f.oldAlpha;current.alpha=f.newAlpha

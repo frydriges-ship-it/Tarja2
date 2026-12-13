@@ -18,8 +18,8 @@ final class ReflectionEngine {
    diffusion=Math.max(0,Math.min(100,diffusion));
    if(edge!=previousEdge||end!=previousEnd||strength!=previousStrength||diffusion!=previousDiffusion){
      previousEdge=edge;previousEnd=end;previousStrength=strength;previousDiffusion=diffusion;
-     int top=Math.round(255*strength/100f);float falloff=diffusion/100f;int middle=Math.round(top*(1-.82f*falloff)),tail=0;
-     mask.setShader(new LinearGradient(0,edge,0,end,new int[]{(top<<24)|0xffffff,(middle<<24)|0xffffff,(tail<<24)|0xffffff},new float[]{0,.5f,1},Shader.TileMode.CLAMP));
+     int top=Math.round(255*strength/100f);float falloff=diffusion/100f;int middle=Math.round(top*(.42f-.32f*falloff)),tail=0;
+     mask.setShader(new LinearGradient(0,edge,0,end,new int[]{(top<<24)|0xffffff,(middle<<24)|0xffffff,0x00ffffff,0x00ffffff},new float[]{0,.40f,.87f,1},Shader.TileMode.CLAMP));
      mask.setXfermode(dstIn);
    }
    int layer=c.saveLayerAlpha(left,edge,right,end,Math.max(0,Math.min(255,opacity)));

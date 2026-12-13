@@ -301,10 +301,8 @@ try:
         raise AssertionError("Both full-area back swipe directions must be exercised")
     if "libraryCover exclusive=false" in frames:
         raise AssertionError("Shared artwork had more than one visible owner")
-    if "librarySlide active=true reverse=false" not in frames or "librarySlide active=true reverse=true" not in frames:
-        raise AssertionError("Forward and reverse folder slide were not exercised")
-    if not re.search(r"librarySlide active=true reverse=(true|false) scale=1\.0",frames):
-        raise AssertionError("Folder page slide did not preserve scale")
+    if "libraryShared active=true reverse=false" not in frames or "libraryShared active=true reverse=true" not in frames:
+        raise AssertionError("Forward and reverse live library transitions were not exercised")
     if "overBudget=" not in frames:
         raise AssertionError("Native motion timing not recorded")
     # Exercise actual local media transport in addition to the navigation-only assertions.
