@@ -305,7 +305,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     boolean gestureBuilding,gestureMini,gestureCover;int gestureKind;float gestureSign;NavOrigin gestureOrigin;
     /** Bound view references for the old, still attached native page. Only the
      * known player/library/home routes are retained; other pages use the safe rebuild path. */
-    final RetainedPage parkedPlayer;
+    RetainedPage parkedPlayer;
     int parkedPlayerTheme;
     int visualSignature(){return themeSnapshot().toString().hashCode();}
     class RetainedPage {
