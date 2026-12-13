@@ -39,6 +39,7 @@ public final class RebuildEngineTest {
    near(ArtworkGeometry.fitScale(1000,1000,1080,800),.8f);
    near(ArtworkGeometry.fitScale(1200,600,1080,800),.9f);
    near(ArtworkGeometry.fitScale(600,1200,1080,800),800f/1200f);
+   for(float available:new float[]{20,60,150,500,1080}){float span=NavigationMotion.gestureSpan(1080,available,24);check(span<=available,"gesture endpoint is reachable");check(span>0,"positive gesture distance");}
    System.out.println("RebuildEngineTest: timeline, seek cancellation, and navigation geometry passed");
  }
 }
