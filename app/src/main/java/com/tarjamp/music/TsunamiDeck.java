@@ -13,9 +13,9 @@ final class TsunamiDeck {
  TsunamiDeck(MainActivity h,MainActivity.TsunamiHero scene){host=h;hero=scene;}
  int dp(float v){return host.dp(v);}
  void mount(LinearLayout parent,boolean reveal){
-   column=host.vertical();first=host.vertical();first.setBackgroundColor(0xff0c0d16);library=host.vertical();library.setPadding(dp(16),dp(12),dp(16),dp(24)+host.dockOverlapPx());library.setBackgroundColor(host.bg);
-   scroll=new ScrollView(host){@Override protected void onMeasure(int ws,int hs){int height=View.MeasureSpec.getSize(hs);if(height>0&&first.getLayoutParams()!=null)first.getLayoutParams().height=Math.max(dp(180),height-host.dockOverlapPx());super.onMeasure(ws,hs);}};
-   scroll.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&scrollMotion!=null){scrollMotion.cancel();scrollMotion=null;revealPending=false;}return false;});scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(true);
+   column=host.vertical();first=host.vertical();first.setBackgroundColor(MixBackdrop.DARK);library=host.vertical();library.setPadding(dp(16),dp(12),dp(16),dp(24)+host.dockOverlapPx());library.setBackgroundColor(MixBackdrop.DARK);
+   scroll=new ScrollView(host){@Override protected void onMeasure(int ws,int hs){int height=View.MeasureSpec.getSize(hs);if(height>0&&first.getLayoutParams()!=null)first.getLayoutParams().height=Math.max(dp(180),height);super.onMeasure(ws,hs);}};
+   scroll.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&scrollMotion!=null){scrollMotion.cancel();scrollMotion=null;revealPending=false;}return false;});scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(true);scroll.setBackgroundColor(MixBackdrop.DARK);
    first.addView(hero,new LinearLayout.LayoutParams(-1,0,1));recentSize=host.designInt("tsunamiRecentSize",62);
    if(host.designFlag("tsunamiRecentWheel",true)){
      recentHeading=host.text("Недавние треки",14,Color.WHITE);recentHeading.setPadding(dp(16),0,dp(16),dp(4));recentHeading.setTypeface(FontCatalog.medium(host.fontStyle));host.add(first,recentHeading);
