@@ -192,7 +192,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         stableChrome(s)
         s.ready=true
         if(s.sharedVertical)s.current.bringToFront()
-        else if(s.isolated || s.stableChrome || s.back || s.mode==1)s.old.bringToFront() else s.current.bringToFront()
+        else if(s.isolated || s.stableChrome || s.back || s.mode==1 || !s.interactive)s.old.bringToFront() else s.current.bringToFront()
         metrics.begin()
         apply(s,s.progress)
         if(!s.interactive) settle(s,Release(true,0f)) else s.release?.let{settle(s,it)}
@@ -233,8 +233,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             old.alpha=1f;current.alpha=1f
             val distance=if(s.vertical)old.height.toFloat() else container.width.toFloat()
             val travel=if(s.back)sign else -sign
-            val out=if(s.back)travel*distance*q else -travel*distance*q
-            val inc=if(s.back)-travel*distance*(1f-q) else travel*distance*(1f-q)
+            val out=travel*distance*q
+            val inc=-travel*distance*(1f-q)
             old.translationX=if(s.vertical)0f else out;old.translationY=if(s.vertical)out else 0f
             current.translationX=if(s.vertical)0f else inc;current.translationY=if(s.vertical)inc else 0f
         }else{
@@ -242,15 +242,15 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             // Non-overlapping opacity envelopes avoid duplicate text and artwork.
             val exit=q
             val enter=q
-            val distance=if(s.mode==1)0f else host.dp(if(s.vertical)28f else 18f).toFloat()
+            val distance=if(s.mode==1)0f else if(s.vertical)container.height*.22f else container.width*.16f
             val direction=if(s.back)-1f else 1f
-            old.alpha=1f-exit;current.alpha=enter
+            old.alpha=1f-exit;current.alpha=1f
             old.translationX=if(s.vertical)0f else -direction*distance*exit
             current.translationX=if(s.vertical)0f else direction*distance*(1f-enter)
             old.translationY=if(s.vertical)-direction*distance*exit else 0f
             current.translationY=if(s.vertical)direction*distance*(1f-enter) else 0f
         }
-        if(!s.stableChrome)s.old.bringToFront()
+        
     }
     private fun settle(s:Scene,r:Release) {
         if(active!==s)return
