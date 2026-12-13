@@ -28,6 +28,7 @@ class LibraryCoverMotion @JvmOverloads constructor(
     private val shadeMatrix=Matrix()
     private val gradient=LinearGradient(0f,0f,0f,1f,intArrayOf(0x80000000.toInt(),0x42000000,0x68000000,0xBC000000.toInt()),null,Shader.TileMode.CLAMP)
     private var showing=true
+    private var opacity=1f
     private val path=Path()
     private val radii=FloatArray(8)
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader=this@LibraryCoverMotion.shader }
@@ -48,7 +49,7 @@ class LibraryCoverMotion @JvmOverloads constructor(
             val r=min(min(rect.width(),rect.height())*.5f,mix(startRadius,endRadius,p))
             // Never fade the shared bitmap into a second differently-sized
             // bitmap. Both endpoints remain masked until the atomic handoff.
-            paint.alpha=255
+            paint.alpha=(opacity*255).toInt()
             val topRadius=min(r,if(reverse)endRadius*p else startRadius*(1f-p))
             for(i in 0..3)radii[i]=topRadius
             for(i in 4..7)radii[i]=r
@@ -58,7 +59,7 @@ class LibraryCoverMotion @JvmOverloads constructor(
             shadeMatrix.setScale(1f,rect.height());shadeMatrix.postTranslate(0f,rect.top)
             gradient.setLocalMatrix(shadeMatrix)
             shade.shader=gradient
-            shade.alpha=(255f*dark).toInt().coerceIn(0,255)
+            shade.alpha=(255f*dark*opacity).toInt().coerceIn(0,255)
             canvas.drawPath(path,shade)
         }
         override fun setAlpha(alpha:Int){paint.alpha=alpha}
@@ -67,6 +68,7 @@ class LibraryCoverMotion @JvmOverloads constructor(
     }
     init { layer.setBounds(0,0,host.width,host.height);host.overlay.add(layer) }
     @JvmOverloads fun frame(p:Float,dx:Float=0f){fraction=p.coerceIn(0f,1f);offsetX=dx;layer.invalidateSelf()}
+    fun opacity(value:Float){opacity=value.coerceIn(0f,1f);layer.invalidateSelf()}
     fun show(value:Boolean){if(showing!=value){showing=value;layer.invalidateSelf()}}
     fun close(){host.overlay.remove(layer)}
 }
