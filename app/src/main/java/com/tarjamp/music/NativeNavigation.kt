@@ -230,7 +230,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val f=s.frame
         if(s.vertical)NavigationMotion.player(f,s.progress,container.height.toFloat(),s.back)
         else if(s.interactive&&s.stableChrome)NavigationMotion.drag(f,s.progress,container.width.toFloat(),s.sign)
-        else NavigationMotion.enter(f,s.progress,if(s.mode==1)0f else host.dp(18f).toFloat(),s.back)
+        else NavigationMotion.enter(f,s.progress,if(s.mode==1)0f else host.dp(64f).toFloat(),s.back)
         old.alpha=f.oldAlpha;current.alpha=f.newAlpha
         old.translationX=f.oldX;old.translationY=f.oldY
         current.translationX=f.newX;current.translationY=f.newY
