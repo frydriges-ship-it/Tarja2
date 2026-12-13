@@ -10,8 +10,8 @@ final class DockFrost extends Drawable {
  @Override public void draw(Canvas c){Rect r=getBounds();if(r.isEmpty()||GlassLens.capturing)return;
    int color=host.bg&0xffffff;
    if(!last.equals(r)||rgb!=color||gradient==null){last.set(r);rgb=color;
-     float end=r.top+Math.min(r.height(),Math.max(1,overlap));
-     gradient=new LinearGradient(0,r.top,0,end,new int[]{color,0x08000000|color,0x35000000|color,0x99000000|color,0xff000000|color},new float[]{0,.20f,.46f,.76f,1},Shader.TileMode.CLAMP);}
+     float end=r.bottom;
+     gradient=new LinearGradient(0,r.top,0,end,new int[]{color,0x05000000|color,0x22000000|color,0x75000000|color,0xc5000000|color},new float[]{0,.22f,.48f,.78f,1},Shader.TileMode.CLAMP);}
    paint.setShader(gradient);paint.setAlpha(alpha);c.drawRect(r,paint);
  }
  public void setAlpha(int a){if(alpha!=a){alpha=a;invalidateSelf();}}

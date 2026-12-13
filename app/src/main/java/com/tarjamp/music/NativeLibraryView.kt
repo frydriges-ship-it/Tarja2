@@ -48,7 +48,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     private val alphabet=AlphabetRail()
     init{
         list.layoutManager=layout;list.adapter=rows;list.itemAnimator=null
-        list.setHasFixedSize(true);list.clipToPadding=false
+        list.setHasFixedSize(true);list.setItemViewCacheSize(20);layout.isItemPrefetchEnabled=true;layout.initialPrefetchItemCount=12;list.clipToPadding=false
         list.setPadding(host.dp(host.skin.listInset.toFloat()),0,host.dp(host.skin.listInset.toFloat()),host.dp(8f)+host.dockOverlapPx())
         list.isVerticalScrollBarEnabled=true
         list.addOnScrollListener(object:RecyclerView.OnScrollListener(){
@@ -60,11 +60,6 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             }
         })
         addView(list,LayoutParams(-1,-1))
-        if(!grid)ItemTouchHelper(object:ItemTouchHelper.SimpleCallback(0,ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT){
-            override fun getMovementFlags(rv:RecyclerView,holder:RecyclerView.ViewHolder):Int{val e=(holder as? Row)?.entry;return makeMovementFlags(0,if(active()&&!host.selectingTracks&&!host.screenAnimating&&e?.kind=="track") (if(host.designFlag("screenSwipeBack",true)) ItemTouchHelper.LEFT else ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) else 0)}
-            override fun onMove(rv:RecyclerView,source:RecyclerView.ViewHolder,target:RecyclerView.ViewHolder)=false
-            override fun onSwiped(holder:RecyclerView.ViewHolder,direction:Int){val i=holder.bindingAdapterPosition;val e=(holder as? Row)?.entry;if(i>=0&&i<entries.size)rows.notifyItemChanged(i);if(e!=null&&active()&&e.kind=="track")host.swipeTrack(e.track,direction==ItemTouchHelper.RIGHT)}
-        }).attachToRecyclerView(list)
         addView(alphabet,LayoutParams(host.dp(24f),-1,Gravity.RIGHT));alphabet.visibility=View.GONE
     }
     private inner class AlphabetRail:View(host){val paint=Paint(3);var last=-1;var letters=emptyList<String>();var indexes=emptyList<Int>();fun rebuild(){val found=linkedMapOf<String,Int>();if(host.sortMode==0&&!host.reverseSort&&!grid&&entries.size>=35&&entries.all{it.kind=="track"})entries.forEachIndexed{i,e->val key=e.name.trim().firstOrNull()?.uppercaseChar()?.toString()?:"#";if(!found.containsKey(key))found[key]=i};letters=found.keys.toList();indexes=found.values.toList();visibility=if(letters.size>=4)VISIBLE else GONE;list.setPadding(host.dp(host.skin.listInset.toFloat()),0,host.dp((host.skin.listInset+if(visibility==VISIBLE)24 else 0).toFloat()),host.dp(8f)+host.dockOverlapPx());invalidate()}
@@ -172,7 +167,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         override fun getItemCount()=entries.size
         override fun onCreateViewHolder(parent:ViewGroup,viewType:Int)=Row()
         override fun onBindViewHolder(holder:Row,position:Int)=holder.bind(entries[position],position)
-        override fun onViewRecycled(holder:Row){holder.task?.cancel(true);holder.entry=null;super.onViewRecycled(holder)}
+        override fun onViewRecycled(holder:Row){holder.task?.cancel(true);host.thumbs.purge();holder.entry=null;super.onViewRecycled(holder)}
     }
     private inner class Row:RecyclerView.ViewHolder(LinearLayout(host)){
         private val box=itemView as LinearLayout
@@ -217,7 +212,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             more.setImageDrawable(PlayerIcon(if(track)if(selected)"check" else "more" else "forward",if(selected)host.accent else host.muted,host.dp(20f)));more.contentDescription=if(track)"Действия трека" else "Открыть";more.isClickable=track
         }
         fun bind(e:MainActivity.LibraryEntry,index:Int){
-            task?.cancel(true);entry=e;val track=e.kind=="track";val artist=e.kind=="group"&&filter=="Артисты"
+            task?.cancel(true);host.thumbs.purge();entry=e;val track=e.kind=="track";val artist=e.kind=="group"&&filter=="Артисты"
             val rowGap=host.dp((if(geometry.custom())geometry.gap else host.skin.rowGap).toFloat());box.setPadding(host.dp(2f),rowGap,host.dp(2f),rowGap);if(!grid&&geometry.custom())box.minimumHeight=host.dp(44f)
             if(grid){val lp=box.layoutParams as RecyclerView.LayoutParams;val limit=((host.resources.configuration.screenWidthDp-host.skin.listInset*2)/geometry.count()/3).coerceAtLeast(0);lp.leftMargin=host.dp((if(geometry.custom())geometry.gap.coerceAtMost(limit) else host.skin.gridGap)/2f);lp.rightMargin=lp.leftMargin;box.layoutParams=lp}
             (art.background as? GradientDrawable)?.cornerRadius=host.dp((if(geometry.custom())geometry.radius else host.listRadius).toFloat()).toFloat()
@@ -234,7 +229,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             if(hit!=null)art.setImageBitmap(hit)else{art.setImageDrawable(PlayerIcon(if(artist)"artist" else if(e.kind=="folder")"folder" else if(e.kind=="playlist")"queue" else if(e.kind=="group"||e.kind=="artistAlbum")"album" else "music",host.muted,host.dp(28f)));art.scaleType=ImageView.ScaleType.CENTER_INSIDE}
             if(art.visibility!=View.GONE&&hit==null)task=host.thumbs.submit{
                 val bitmap=host.nativeLibraryArtwork(key,e.track,artist)
-                if(!Thread.currentThread().isInterrupted&&bitmap!=null)host.runOnUiThread{if(entry===e&&!host.destroyed){host.afterScene(art){if(entry===e&&art.isAttachedToWindow){art.scaleType=ImageView.ScaleType.CENTER_CROP;art.setImageBitmap(bitmap)}}}}
+                if(!Thread.currentThread().isInterrupted&&bitmap!=null)host.runOnUiThread{if(entry===e&&!host.destroyed){art.scaleType=ImageView.ScaleType.CENTER_CROP;art.setImageBitmap(bitmap)}}
             }
         }
     }
