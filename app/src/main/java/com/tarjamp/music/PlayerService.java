@@ -78,10 +78,40 @@ public class PlayerService extends Service {
     void applyTuning(){tuningRevision++;tuning.save(getSharedPreferences("audio",0));if(bassEngine!=null)bassEngine.updateTuning(tuning);}
     void setAudioEngine(boolean nativeBass,int rate){int pos=position();boolean was=isPlaying()||playWhenReady;preferBass=nativeBass;mixerRate=rate;getSharedPreferences("audio",0).edit().putBoolean("preferBass",nativeBass).putInt("mixerRate",rate).apply();if(current()!=null)openInternal(index,was,pos);else engineStatus=nativeBass?"BASS · при запуске трека":"Android MediaPlayer";}
     void readBassGain(Track t,BassEngine engine,boolean upcoming){if(!replayGain||t==null||MurglarFeed.remote(t))return;tagReader.execute(()->{float value=ReplayGain.read(this,t.uri);handler.post(()->{if(bassEngine!=engine||!replayGain)return;if(upcoming&&preparedIndex>=0&&preparedIndex<queue.size()&&queue.get(preparedIndex)==t){nextGain=value;applyVolumes();}else if(!upcoming&&current()==t){gain=value;applyVolumes();}});});}
-    void toggle(){if(isPlaying()||playWhenReady&&!ready)pause();else resume();}
+    private float envelope=1;
+    private int rampId;
+    private boolean pausing;
+    private void resetRamp(){
+        rampId++;
+        envelope=1;
+        pausing=false;
+    }
+    void toggle(){
+        if(!ready){if(playWhenReady)pause();else resume();return;}
+        boolean down=!pausing&&isPlaying();
+        if(!down&&!isPlaying()){
+            envelope=0;
+            resume();
+            if(!playWhenReady){resetRamp();return;}
+        }
+        pausing=down;
+        final float initial=envelope;
+        final int id=++rampId;
+        final long start=SystemClock.uptimeMillis();
+        handler.post(new Runnable(){
+            public void run(){
+                if(id!=rampId||closing)return;
+                float f=Math.min(1,(SystemClock.uptimeMillis()-start)/160f);
+                envelope=down?initial*FadeCurve.out(f):initial+(1-initial)*FadeCurve.in(f);
+                applyVolumes();
+                if(f<1)handler.postDelayed(this,12);
+                else if(down)pause();
+            }
+        });
+    }
     void resume(){if(current()==null||current().id==editingTrackId)return;if(openingBass){playWhenReady=true;publish();return;}if(player==null&&bassEngine==null){if(MurglarFeed.remote(current()))openInternal(index,true,restorePosition);else open(index);return;}playWhenReady=true;if(!ready){publish();return;}if(!foreground){startForeground(NOTICE,notification(current()));foreground=true;}if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){error="Аудиофокус недоступен";playWhenReady=false;publish();return;}error="";duck=1f;applyVolumes();if(bassEngine!=null){if(!bassEngine.play()){error="BASS: ошибка запуска";playWhenReady=false;publish();return;}prepareNext();publish();return;}player.start();if(fading&&preparedNext!=null)try{preparedNext.start();}catch(Exception e){cancelPrepared();}applySpeed();prepareNext();publish();}
     void pause(){resumeOnFocus=false;pauseInternal(true);}
-    void pauseInternal(boolean abandon){if(bassEngine!=null){playWhenReady=false;bassEngine.pause();if(abandon)audio.abandonAudioFocusRequest(focus);publish();savePosition();return;}if(fading&&preparedNext!=null){try{preparedNext.pause();}catch(Exception ignored){cancelPrepared();}}else cancelPrepared();playWhenReady=false;if(isPlaying())player.pause();if(abandon)audio.abandonAudioFocusRequest(focus);publish();savePosition();}
+    void pauseInternal(boolean abandon){resetRamp();if(bassEngine!=null){playWhenReady=false;bassEngine.pause();if(abandon)audio.abandonAudioFocusRequest(focus);publish();savePosition();return;}if(fading&&preparedNext!=null){try{preparedNext.pause();}catch(Exception ignored){cancelPrepared();}}else cancelPrepared();playWhenReady=false;if(isPlaying())player.pause();if(abandon)audio.abandonAudioFocusRequest(focus);publish();savePosition();}
     void seek(int p){if(!ready){if(current()!=null){restorePosition=Math.max(0,Math.min(p,duration()));publish();savePosition();}return;}if(ready&&bassEngine!=null){cancelPrepared();if(!bassEngine.seek(Math.max(0,Math.min(p,duration()))))error="Не удалось перемотать аудиофайл";else error="";publish();savePosition();prepareNext();return;}if(ready&&player!=null){cancelPrepared();player.seekTo(Math.max(0,Math.min(p,duration())));publish();savePosition();prepareNext();}}
     String groupKey(Track t){return shuffleGroup==1?t.artist:shuffleGroup==2?t.artist+" / "+t.album:t.folder;}
     long shuffleEpoch=0,wrapRevision=-1,wrapEpoch=-1;int wrapIndex=-1,wrapMode=-1,wrapGroup=-1;
@@ -148,8 +178,8 @@ public class PlayerService extends Service {
     void savePosition(){if(index<0)return;getSharedPreferences("session",0).edit().putInt("index",index).putInt("position",ready?position():restorePosition).putBoolean("shuffle",shuffle).putInt("shuffleMode",shuffle?shuffleMode:0).putInt("shuffleGroup",shuffleGroup).putBoolean("repeat",repeat).putBoolean("repeatAll",repeatAll).apply();}
     void saveQueue(){try{org.json.JSONArray a=new org.json.JSONArray();for(Track t:queue){org.json.JSONObject j=new org.json.JSONObject();j.put("id",t.id);j.put("duration",t.duration);j.put("albumId",t.albumId);j.put("year",t.year);j.put("trackNumber",t.trackNumber);j.put("addedAt",t.addedAt);j.put("fileName",t.fileName);j.put("genre",t.genre);j.put("mime",t.mime);j.put("title",t.title);j.put("artist",t.artist);j.put("album",t.album);j.put("folder",t.folder);j.put("uri",t.uri.toString());a.put(j);}getSharedPreferences("session",0).edit().putString("queue",a.toString()).apply();savePosition();}catch(Exception ignored){}}
     void restoreQueue(){android.content.SharedPreferences sp=getSharedPreferences("session",0);try{org.json.JSONArray a=new org.json.JSONArray(sp.getString("queue","[]"));for(int i=0;i<a.length();i++){org.json.JSONObject j=a.getJSONObject(i);queue.add(new Track(j.getLong("id"),j.getLong("duration"),j.getLong("albumId"),j.getString("title"),j.getString("artist"),j.getString("album"),android.net.Uri.parse(j.getString("uri")),j.getString("folder"),j.optInt("year"),j.optInt("trackNumber"),j.optLong("addedAt",0),j.optString("fileName"),j.optString("genre"),j.optString("mime")));}shuffleMode=sp.getInt("shuffleMode",sp.getBoolean("shuffle",false)?1:0);shuffleGroup=sp.getInt("shuffleGroup",0);shuffle=shuffleMode!=0;manualCrossfade=getSharedPreferences("audio",0).getBoolean("manualCrossfade",true);manualFadeMs=getSharedPreferences("audio",0).getInt("manualFadeMs",1500);repeat=sp.getBoolean("repeat",false);repeatAll=sp.getBoolean("repeatAll",false);if(!queue.isEmpty()){int i=Math.max(0,Math.min(queue.size()-1,sp.getInt("index",0)));index=i;if(shuffle)refillShuffle();if(MurglarFeed.remote(current())){restorePosition=sp.getInt("position",0);engineStatus="Murglar · готов к загрузке";}else openInternal(i,false,sp.getInt("position",0));}}catch(Exception ignored){}}
-    void applyVolume(MediaPlayer mp,float g,float factor){if(mp==null)return;float v=Math.max(0,Math.min(1,volume/100f*g*factor*duck));float left=v*(balance>0?1-balance/100f:1),right=v*(balance<0?1+balance/100f:1);try{mp.setVolume(left,right);}catch(Exception ignored){}}
-    void applyVolumes(){if(bassEngine!=null){if(manualFading){bassEngine.manualVolumes(volume/100f*duck,balance/100f,gain,Math.max(0,Math.min(1,position()/(float)activeManualMs)));return;}float f=fading?Math.max(0,Math.min(1,(position()-fadeStartPos)/(float)Math.max(1,fadeLength))):0;bassEngine.volumes(volume/100f*duck,balance/100f,gain,nextGain,f,fading);return;}float f=fading?Math.max(0,Math.min(1,(position()-fadeStartPos)/(float)Math.max(1,fadeLength))):0;applyVolume(player,gain,FadeCurve.out(f));if(preparedNext!=null)applyVolume(preparedNext,nextGain,fading?FadeCurve.in(f):1);}
+    void applyVolume(MediaPlayer mp,float g,float factor){if(mp==null)return;float v=Math.max(0,Math.min(1,volume/100f*envelope*g*factor*duck));float left=v*(balance>0?1-balance/100f:1),right=v*(balance<0?1+balance/100f:1);try{mp.setVolume(left,right);}catch(Exception ignored){}}
+    void applyVolumes(){if(bassEngine!=null){if(manualFading){bassEngine.manualVolumes(volume/100f*envelope*duck,balance/100f,gain,Math.max(0,Math.min(1,position()/(float)activeManualMs)));return;}float f=fading?Math.max(0,Math.min(1,(position()-fadeStartPos)/(float)Math.max(1,fadeLength))):0;bassEngine.volumes(volume/100f*envelope*duck,balance/100f,gain,nextGain,f,fading);return;}float f=fading?Math.max(0,Math.min(1,(position()-fadeStartPos)/(float)Math.max(1,fadeLength))):0;applyVolume(player,gain,FadeCurve.out(f));if(preparedNext!=null)applyVolume(preparedNext,nextGain,fading?FadeCurve.in(f):1);}
     void setBalance(int v){balance=Math.max(-100,Math.min(100,v));getSharedPreferences("audio",0).edit().putInt("balance",balance).apply();applyVolumes();}
     void setTransition(int mode){cancelPrepared();transitionMode=mode;getSharedPreferences("audio",0).edit().putInt("transitionMode",mode).apply();prepareNext();}
     void setCrossfade(int ms){
@@ -176,7 +206,7 @@ public class PlayerService extends Service {
     
     void attachEq(MediaPlayer mp){try{equalizer=new android.media.audiofx.Equalizer(0,mp.getAudioSessionId());android.content.SharedPreferences a=getSharedPreferences("audio",0);eqEnabled=a.getBoolean("enabled",false);short[] r=equalizer.getBandLevelRange();for(short i=0;i<equalizer.getNumberOfBands();i++)equalizer.setBandLevel(i,(short)Math.max(r[0],Math.min(r[1],a.getInt("band"+i,0))));equalizer.setEnabled(eqEnabled);}catch(Exception e){if(equalizer!=null)try{equalizer.release();}catch(Exception ignored){}equalizer=null;}}
     void saveEq(){if(equalizer==null)return;try{android.content.SharedPreferences.Editor e=getSharedPreferences("audio",0).edit().putBoolean("enabled",equalizer.getEnabled());for(short i=0;i<equalizer.getNumberOfBands();i++)e.putInt("band"+i,equalizer.getBandLevel(i));e.apply();}catch(Exception ignored){}}
-    void releasePlayer(){openGeneration++;if(openingTask!=null){openingTask.cancel(true);openingTask=null;}openingBass=false;cancelPrepared();ready=false;if(bassEngine!=null){bassEngine.close();bassEngine=null;}engineStatus="Android MediaPlayer";if(bass!=null){try{bass.release();}catch(Exception ignored){}bass=null;}if(virtualizer!=null){try{virtualizer.release();}catch(Exception ignored){}virtualizer=null;}if(equalizer!=null){try{equalizer.release();}catch(Exception ignored){}equalizer=null;}if(player!=null){player.release();player=null;}}
+    void releasePlayer(){resetRamp();openGeneration++;if(openingTask!=null){openingTask.cancel(true);openingTask=null;}openingBass=false;cancelPrepared();ready=false;if(bassEngine!=null){bassEngine.close();bassEngine=null;}engineStatus="Android MediaPlayer";if(bass!=null){try{bass.release();}catch(Exception ignored){}bass=null;}if(virtualizer!=null){try{virtualizer.release();}catch(Exception ignored){}virtualizer=null;}if(equalizer!=null){try{equalizer.release();}catch(Exception ignored){}equalizer=null;}if(player!=null){player.release();player=null;}}
     void stopPlayback(){releasePlayer();queueRevision++;queue.clear();index=-1;getSharedPreferences("session",0).edit().clear().apply();playWhenReady=false;audio.abandonAudioFocusRequest(focus);publish();stopForeground(STOP_FOREGROUND_REMOVE);foreground=false;stopSelf();}
     final java.util.concurrent.ExecutorService sessionArtWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     final android.util.LruCache<String,android.graphics.Bitmap> sessionArtCache=new android.util.LruCache<>(12);

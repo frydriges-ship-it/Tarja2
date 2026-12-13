@@ -259,15 +259,31 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val old:View=if(s.stableChrome)s.outgoing?:s.old else s.old
         val current:View=if(s.stableChrome)s.incoming?:s.current else s.current
         val f=s.frame
-        if(s.playerReveal){val p=s.progress;val expanded=if(s.back)1f-p else p;val pane=if(s.back)s.old else s.current;val content=if(s.back)s.outgoing else s.incoming;val h=container.height.toFloat();val top=s.revealAnchor*(1f-expanded);val bottom=s.revealAnchor+(h-s.revealAnchor)*expanded;pane.clipBounds=Rect(0,top.toInt(),container.width,bottom.toInt().coerceAtLeast(top.toInt()));content?.translationY=top;pane.alpha=1f;s.morph?.let{it.progress=p;it.invalidateSelf()};return}
+        if(s.playerReveal){
+            val p=s.progress
+            val expanded=if(s.back)1f-p else p
+            val pane=if(s.back)s.old else s.current
+            val content=if(s.back)s.outgoing else s.incoming
+            val height=container.height.toFloat()
+            val top=s.revealAnchor*(1f-expanded)
+            val bottom=s.revealAnchor+(height-s.revealAnchor)*expanded
+            pane.clipBounds=Rect(0,top.toInt(),container.width,bottom.toInt().coerceAtLeast(top.toInt()))
+            content?.translationY=top
+            pane.alpha=1f
+            s.morph?.let{
+                it.progress=p
+                it.invalidateSelf()
+                val cover=if(s.back)s.source else s.end
+                (cover as? CoverCarousel)?.reflectionLayer?.invalidate()
+            }
+            return
+        }
         val artist=s.art?.destination==2||s.art?.destination==5
         if(artist){
             val raw=s.progress
             val p=if(s.morph!=null)(raw/.88f).coerceIn(0f,1f) else raw
             old.alpha=1f-smooth(p);current.alpha=smooth(p)
-            val a=if(s.back)1f+.045f*p else 1f-.045f*p
-            val b=if(s.back).955f+.045f*p else 1.045f-.045f*p
-            old.scaleX=a;old.scaleY=a;current.scaleX=b;current.scaleY=b
+
             if(Build.VERSION.SDK_INT>=31){
                 val ob=0;val nb=if(p<.34f)((1f-p/.34f)*2).toInt().coerceIn(0,2) else 0
                 fun effect(k:Int):RenderEffect?=if(k==0)null else s.blurCache.getOrPut(k){val radius=host.dp(k*2f).toFloat();RenderEffect.createBlurEffect(radius,radius,Shader.TileMode.CLAMP)}
@@ -302,6 +318,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         s.motion?.cancel()
         s.preDraw?.let{if(container.viewTreeObserver.isAlive)container.viewTreeObserver.removeOnPreDrawListener(it)}
         s.source?.alpha=s.sourceAlpha;s.end?.alpha=s.endAlpha;s.heroChrome?.alpha=s.heroChromeAlpha
+        (s.source as? CoverCarousel)?.reflectionLayer?.invalidate()
+        (s.end as? CoverCarousel)?.reflectionLayer?.invalidate()
         s.morph?.let{container.overlay.remove(it)}
         reset(s.incomingList);reset(s.outgoingList)
         reset(s.incoming);reset(s.outgoing);reset(s.old);reset(s.current)
