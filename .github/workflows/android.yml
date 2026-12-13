@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, compose-classic, tarja-muse-native, tarja-muse-0395-tm]
+    branches: [main, compose-classic, tarja-muse-native, tarja-muse-0395-tm, tsuna-ui-rebuild]
 permissions:
   contents: read
 concurrency:
@@ -37,6 +37,11 @@ jobs:
           mkdir -p /tmp/tarja-tag-tests
           javac -encoding UTF-8 -d /tmp/tarja-tag-tests app/src/main/java/com/tarjamp/music/TagFile.java tools/TagFileTest.java
           java -cp /tmp/tarja-tag-tests com.tarjamp.music.TagFileTest
+      - name: Test rebuilt navigation and seek engines
+        run: |
+          mkdir -p /tmp/tsuna-rebuild-tests
+          javac -encoding UTF-8 -d /tmp/tsuna-rebuild-tests app/src/main/java/com/tarjamp/music/SeekEngine.java app/src/main/java/com/tarjamp/music/NavigationMotion.java tools/RebuildEngineTest.java
+          java -cp /tmp/tsuna-rebuild-tests com.tarjamp.music.RebuildEngineTest
       - name: Test playback clock
         run: |
           mkdir -p /tmp/tarja-clock-tests
@@ -218,7 +223,7 @@ jobs:
           if-no-files-found: error
 
   classic-ui-smoke:
-    if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0395-tm'
+    if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0395-tm' || github.ref == 'refs/heads/tsuna-ui-rebuild'
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 30
