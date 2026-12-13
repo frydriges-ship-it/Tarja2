@@ -27,8 +27,14 @@ public final class RebuildEngineTest {
      float edge=ArtworkGeometry.imageHeight(w,h,1f);
      near(ArtworkGeometry.reflectionEnd(edge,edge,h,0),edge);
      float previous=edge;
-     for(int depth=1;depth<=60;depth++){float end=ArtworkGeometry.reflectionEnd(edge,edge,h,depth);check(end>=previous&&end<=h+.001f,"reflection grows downward only");near(ArtworkGeometry.imageHeight(w,h,1f),edge);previous=end;}
+     for(int depth=1;depth<=100;depth++){float end=ArtworkGeometry.reflectionEnd(edge,edge,h,depth);check(end>=previous&&end<=h+.001f,"reflection grows downward only");near(ArtworkGeometry.imageHeight(w,h,1f),edge);previous=end;}
    }
+   for(float p:new float[]{0f,.01f,.5f,.99f,1f}){
+     float window=.2f;
+     near(SeekEngine.local(p,SeekEngine.start(p,window),window),.5f);
+   }
+   near(ArtworkGeometry.reflectionEnd(500,500,1300,100),1000);
+   near(ArtworkGeometry.reflectionEnd(500,500,1300,50),750);
    System.out.println("RebuildEngineTest: timeline, seek cancellation, and navigation geometry passed");
  }
 }
