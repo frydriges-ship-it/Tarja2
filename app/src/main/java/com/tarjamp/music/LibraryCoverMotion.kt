@@ -50,16 +50,17 @@ class LibraryCoverMotion @JvmOverloads constructor(
             // Never fade the shared bitmap into a second differently-sized
             // bitmap. Both endpoints remain masked until the atomic handoff.
             paint.alpha=(opacity*255).toInt()
-            val topRadius=min(r,if(reverse)endRadius*p else startRadius*(1f-p))
+            val topRadius=min(r,mix(if(sourceCrop==0f)0f else startRadius,if(targetCrop==0f)0f else endRadius,p))
             for(i in 0..3)radii[i]=topRadius
             for(i in 4..7)radii[i]=r
             path.reset();path.addRoundRect(rect,radii,Path.Direction.CW)
             canvas.drawPath(path,paint)
-            val dark=if(reverse)1f-p else p
+            val d=if(reverse)1f-p else p
+            val dark=if(sourceCrop==0f||targetCrop==0f){val v=((d-.48f)/.52f).coerceIn(0f,1f);v*v*(3f-2f*v)}else 0f
             shadeMatrix.setScale(1f,rect.height());shadeMatrix.postTranslate(0f,rect.top)
             gradient.setLocalMatrix(shadeMatrix)
             shade.shader=gradient
-            shade.alpha=0
+            shade.alpha=(dark*opacity*255).toInt()
             canvas.drawPath(path,shade)
         }
         override fun setAlpha(alpha:Int){paint.alpha=alpha}

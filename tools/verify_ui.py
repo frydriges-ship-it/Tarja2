@@ -277,14 +277,14 @@ try:
     time.sleep(1.3)
     alive()
     player_after_eq = dump("06a-player-return")
-    if not has_label(player_after_eq, "Сейчас играет"):
+    if not has_label(player_after_eq, "Обложка плеера"):
         raise AssertionError("Back from EQ did not return to the player")
     adb("shell", "input", "keyevent", "4")
     time.sleep(1.3)
     alive()
     shot("07-return")
     returned = dump("07-return")
-    if has_label(returned, "Сейчас играет") or has_label(returned, "BASS · параметры звука") or has_label(returned, "Графический EQ · Android") or not has_label(returned, "Треки"):
+    if has_label(returned, "Обложка плеера") or has_label(returned, "BASS · параметры звука") or has_label(returned, "Графический EQ · Android") or not has_label(returned, "Треки"):
         raise AssertionError("Back from player returned to EQ or stayed in player")
     tap_label(returned, "Настройки")
     alive()

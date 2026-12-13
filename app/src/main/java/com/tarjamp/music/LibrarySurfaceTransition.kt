@@ -79,7 +79,7 @@ class LibrarySurfaceTransition(
         return RectF(x,y,x+v.width,y+v.height)
     }
     private fun visible(r:RectF?)=r!=null&&r.width()>1&&r.height()>1&&r.top>=0&&r.bottom<=host.height
-    private fun heroBounds(image:ImageView?,hero:View?):RectF?{val r=bounds(image)?:return bounds(hero);val h=bounds(hero);if(h!=null&&!r.intersect(h))return null;return r}
+    private fun heroBounds(image:ImageView?,hero:View?):RectF?{val r=bounds(image)?:return bounds(hero);val h=bounds(hero);if(h!=null&&image is MainActivity.HeroImage&&abs(r.height()-h.height())>2f)return null;if(h!=null&&!r.intersect(h))return null;return r}
     fun start(){
         preparedAt=android.os.SystemClock.uptimeMillis()
         incoming.alpha=0f;outgoing.alpha=1f
@@ -131,6 +131,9 @@ class LibrarySurfaceTransition(
             maskedImageVisibility=maskedImage?.visibility?:View.VISIBLE
             maskedImageAlpha=maskedImage?.alpha?:1f
             maskedImage?.visibility=View.INVISIBLE
+            childHero=if(reverse)oldHero else newHero
+            heroChrome=(childHero as? FrameLayout)?.let{if(it.childCount>=3)it.getChildAt(it.childCount-1) else null}
+            chromeAlpha=heroChrome?.alpha?:1f
             val startTitle=if(reverse)LibrarySharedTitle.anchor(host,oldTitle) else row?.title
             val endTitle=if(reverse)row?.title else LibrarySharedTitle.anchor(host,newTitle)
             if(startTitle!=null&&endTitle!=null&&startTitle.text==endTitle.text){
@@ -150,7 +153,8 @@ class LibrarySurfaceTransition(
         progress=if(value.isFinite())NavigationMotion.clamp(value) else progress
         if(!ready||ended)return
         frames++
-        val p=progress
+        val raw=progress
+        val p=if(cover!=null)(raw/.88f).coerceIn(0f,1f) else raw
         val reverse=direction<0
         // Both directions use the same normalized transition, reversed on back.
         // The shared artwork is a separate overlay in window coordinates.
@@ -162,11 +166,11 @@ class LibrarySurfaceTransition(
         val inScale=if(mode==1)1f else if(reverse).945f+.055f*p else 1.055f-.055f*p
         outgoing.scaleX=outScale;outgoing.scaleY=outScale
         incoming.scaleX=inScale;incoming.scaleY=inScale
-        if(mode==0){blur(outgoing,p,true);blur(incoming,1f-p,false)}
+        if(mode==0){blur(outgoing,0f,true);blur(incoming,if(p<.34f)(1f-p/.34f)*.65f else 0f,false)}
         cover?.let{art->
-            val landing=((p-.86f)/.14f).coerceIn(0f,1f)
-            if(!reverse){maskedImage?.visibility=View.INVISIBLE;art.opacity(1f)}
-            else {val reveal=landing>=.99f;if(reveal!=revealedRow){revealedRow=reveal;sharedList?.hideSharedRow(sharedKey,!reveal,!reveal&&title!=null)};art.opacity(if(reveal)0f else 1f)}
+            val reveal=raw>=.88f
+            if(!reverse){maskedImage?.visibility=if(reveal)maskedImageVisibility else View.INVISIBLE;art.opacity(if(reveal)0f else 1f);heroChrome?.alpha=chromeAlpha*smooth((raw-.88f)/.12f)}
+            else {heroChrome?.alpha=chromeAlpha*(1f-smooth(raw/.18f));if(reveal!=revealedRow){revealedRow=reveal;sharedList?.hideSharedRow(sharedKey,!reveal,!reveal&&title!=null)};art.opacity(if(reveal)0f else 1f)}
             art.frame(p)
         };title?.frame(p)
         if(!motionLogged&&p in 0.12f..0.88f){motionLogged=true;android.util.Log.i("TarjaMotion","libraryShared active=true reverse="+reverse+" artwork="+(cover!=null))}

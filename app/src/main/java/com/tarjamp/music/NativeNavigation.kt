@@ -43,6 +43,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         var sourceAlpha=1f
         var end:View?=null
         var endAlpha=1f
+        var heroChrome:View?=null
+        var heroChromeAlpha=1f
         var oldBackground:Drawable?=null
         var isolated=false
         var stableChrome=false
@@ -204,7 +206,11 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             if(art.from.width()>1&&art.from.height()>1&&to.width()>1&&to.height()>1){
                 val morph=MainActivity.MorphArt(bitmap,art.from,to,art.radius,host.sharedRadius(target))
                 morph.startCrop=if(art.source is MainActivity.HeroImage)0f else .5f
+                morph.startHero=art.source is MainActivity.HeroImage
                 morph.endCrop=if(target is MainActivity.HeroImage)0f else .5f
+                morph.endHero=target is MainActivity.HeroImage
+                val hero=(if(morph.endHero)target.parent else if(morph.startHero)art.source?.parent else null) as? FrameLayout
+                s.heroChrome=hero?.let{if(it.childCount>=3)it.getChildAt(it.childCount-1) else null};s.heroChromeAlpha=s.heroChrome?.alpha?:1f
                 morph.setBounds(0,0,container.width,container.height)
                 s.morph=morph;container.overlay.add(morph)
                 s.source=art.source;s.sourceAlpha=art.source?.alpha?:1f;art.source?.alpha=0f
@@ -251,18 +257,19 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val f=s.frame
         val artist=s.art?.destination==2||s.art?.destination==5
         if(artist){
-            val p=s.progress
+            val raw=s.progress
+            val p=if(s.morph!=null)(raw/.88f).coerceIn(0f,1f) else raw
             old.alpha=1f-smooth(p);current.alpha=smooth(p)
             val a=if(s.back)1f+.045f*p else 1f-.045f*p
             val b=if(s.back).955f+.045f*p else 1.045f-.045f*p
             old.scaleX=a;old.scaleY=a;current.scaleX=b;current.scaleY=b
             if(Build.VERSION.SDK_INT>=31){
-                val ob=(p*4).toInt().coerceIn(0,4);val nb=((1-p)*4).toInt().coerceIn(0,4)
+                val ob=0;val nb=if(p<.34f)((1f-p/.34f)*2).toInt().coerceIn(0,2) else 0
                 fun effect(k:Int):RenderEffect?=if(k==0)null else s.blurCache.getOrPut(k){val radius=host.dp(k*2f).toFloat();RenderEffect.createBlurEffect(radius,radius,Shader.TileMode.CLAMP)}
                 if(ob!=s.oldBlur){s.oldBlur=ob;old.setRenderEffect(effect(ob))}
                 if(nb!=s.newBlur){s.newBlur=nb;current.setRenderEffect(effect(nb))}
             }
-            s.morph?.let{it.progress=p;it.invalidateSelf()}
+            s.morph?.let{it.progress=p;val reveal=raw>=.88f;it.setAlpha(if(reveal)0 else 255);s.end?.alpha=if(reveal)s.endAlpha else 0f;s.heroChrome?.alpha=s.heroChromeAlpha*(if(s.back)1f-smooth(raw/.18f) else smooth((raw-.88f)/.12f));it.invalidateSelf()}
             return
         }
         if(s.vertical)NavigationMotion.player(f,s.progress,container.height.toFloat(),s.back)
@@ -288,7 +295,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         active=null
         s.motion?.cancel()
         s.preDraw?.let{if(container.viewTreeObserver.isAlive)container.viewTreeObserver.removeOnPreDrawListener(it)}
-        s.source?.alpha=s.sourceAlpha;s.end?.alpha=s.endAlpha
+        s.source?.alpha=s.sourceAlpha;s.end?.alpha=s.endAlpha;s.heroChrome?.alpha=s.heroChromeAlpha
         s.morph?.let{container.overlay.remove(it)}
         reset(s.incomingList);reset(s.outgoingList)
         reset(s.incoming);reset(s.outgoing);reset(s.old);reset(s.current)
