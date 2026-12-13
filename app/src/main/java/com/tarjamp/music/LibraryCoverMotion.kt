@@ -15,7 +15,9 @@ class LibraryCoverMotion(
     to:RectF,
     private val startRadius:Float,
     private val endRadius:Float,
-    private val reverse:Boolean
+    private val reverse:Boolean,
+    private val sourceCrop:Float=if(reverse)0f else .5f,
+    private val targetCrop:Float=if(reverse).5f else 0f
 ) {
     private val start=RectF(from)
     private val end=RectF(to)
@@ -41,7 +43,7 @@ class LibraryCoverMotion(
             if(rect.width()<=0||rect.height()<=0)return
             val scale=max(rect.width()/bitmap.width,rect.height()/bitmap.height)
             val h=bitmap.height*scale
-            val top=rect.top+(rect.height()-h)*(if(reverse)p*.5f else (1-p)*.5f)
+            val top=rect.top+(rect.height()-h)*mix(sourceCrop,targetCrop,p)
             matrix.setScale(scale,scale);matrix.postTranslate(rect.centerX()-bitmap.width*scale*.5f,top);shader.setLocalMatrix(matrix)
             val r=min(min(rect.width(),rect.height())*.5f,mix(startRadius,endRadius,p))
             // Never fade the shared bitmap into a second differently-sized
