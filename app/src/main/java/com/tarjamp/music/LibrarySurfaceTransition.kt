@@ -77,6 +77,7 @@ class LibrarySurfaceTransition(
         return RectF(x,y,x+v.width,y+v.height)
     }
     private fun visible(r:RectF?)=r!=null&&r.width()>1&&r.height()>1&&r.top>=0&&r.bottom<=host.height
+    private fun heroBounds(image:ImageView?,hero:View?):RectF?{val r=bounds(image)?:return bounds(hero);val h=bounds(hero);if(h!=null&&!r.intersect(h))return null;return r}
     fun start(){
         preparedAt=android.os.SystemClock.uptimeMillis()
         incoming.alpha=0f;outgoing.alpha=1f
@@ -116,11 +117,11 @@ class LibrarySurfaceTransition(
         if(mode!=0)return
         val reverse=direction<0
         val row=if(reverse)newList?.sharedRow(returnKey) else oldList?.sharedRow(selectedKey)
-        val from=if(reverse)bounds(oldImage)?:previousBounds else row?.art?:selectedBounds
-        val to=if(reverse)row?.art?:returnBounds else bounds(newImage)?:bounds(newHero)
+        val from=if(reverse)heroBounds(oldImage,oldHero)?:previousBounds else row?.art?:selectedBounds
+        val to=if(reverse)row?.art?:returnBounds else heroBounds(newImage,newHero)
         val bitmap=if(reverse)previous?:row?.bitmap else selected?:row?.bitmap
         if(bitmap!=null&&!bitmap.isRecycled&&visible(from)&&visible(to)){
-            cover=LibraryCoverMotion(host,bitmap,from!!,to!!,if(reverse)heroRadius else rowRadius,if(reverse)rowRadius else heroRadius,reverse)
+            cover=LibraryCoverMotion(host,bitmap,from!!,to!!,if(reverse)heroRadius else rowRadius,if(reverse)rowRadius else heroRadius,reverse,if(reverse&&oldImage is MainActivity.HeroImage)0f else .5f,if(!reverse&&newImage is MainActivity.HeroImage)0f else .5f)
             sharedList=if(reverse)newList else oldList
             sharedKey=if(reverse)returnKey else selectedKey
             sharedList?.hideSharedRow(sharedKey,true,false)
