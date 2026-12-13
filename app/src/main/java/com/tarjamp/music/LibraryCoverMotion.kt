@@ -8,7 +8,7 @@ import kotlin.math.min
 
 /** A single artwork sprite. Timing is supplied exclusively by the live native
  * library transition. No screenshots, no new window, no second list. */
-class LibraryCoverMotion(
+class LibraryCoverMotion @JvmOverloads constructor(
     private val host:FrameLayout,
     private val bitmap:Bitmap,
     from:RectF,
