@@ -51,6 +51,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         var clippedViewport:View?=null
         var previousClip:Rect?=null
         var sharedVertical=false
+        var playerReveal=false
+        var revealAnchor=0f
         var oldBlur=-1;var newBlur=-1
         val blurCache=HashMap<Int,RenderEffect>()
         val hiddenChrome=mutableListOf<Pair<View,Int>>()
@@ -197,7 +199,9 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
     private fun prepare(s:Scene) {
         s.incoming=content(s.current);s.outgoing=content(s.old)
         // Keep equal-sized docks stationary. No morph sprites or page shrinking.
-        if(dock(s.old,s.outgoing)!=null&&dock(s.current,s.incoming)!=null)stableChrome(s)
+        s.playerReveal=s.vertical&&(host.page=="player"||s.outgoing?.let{it is LinearLayout&&it.childCount>0&&it.getChildAt(0) is MainActivity.PlayerColumn}==true)
+        if(s.playerReveal){val base=if(s.back)s.current else s.old;val content=if(s.back)s.incoming else s.outgoing;val dock=dock(base,content);val loc=IntArray(2);val origin=IntArray(2);container.getLocationOnScreen(origin);val mini=(dock as? ViewGroup)?.getChildAt(0);if(mini!=null&&mini.visibility==View.VISIBLE){mini.getLocationOnScreen(loc);s.revealAnchor=(loc[1]-origin[1]).toFloat()}else{s.revealAnchor=container.height-host.dp(100f).toFloat()};s.revealAnchor=s.revealAnchor.coerceIn(0f,container.height.toFloat());s.current.alpha=1f;s.old.alpha=1f}
+        else if(dock(s.old,s.outgoing)!=null&&dock(s.current,s.incoming)!=null)stableChrome(s)
         val art=s.art
         val target=s.target
         val bitmap=art?.bitmap
@@ -255,6 +259,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val old:View=if(s.stableChrome)s.outgoing?:s.old else s.old
         val current:View=if(s.stableChrome)s.incoming?:s.current else s.current
         val f=s.frame
+        if(s.playerReveal){val p=s.progress;val expanded=if(s.back)1f-p else p;val pane=if(s.back)s.old else s.current;val content=if(s.back)s.outgoing else s.incoming;val h=container.height.toFloat();val top=s.revealAnchor*(1f-expanded);val bottom=s.revealAnchor+(h-s.revealAnchor)*expanded;pane.clipBounds=Rect(0,top.toInt(),container.width,bottom.toInt().coerceAtLeast(top.toInt()));content?.translationY=top;pane.alpha=1f;s.morph?.let{it.progress=p;it.invalidateSelf()};return}
         val artist=s.art?.destination==2||s.art?.destination==5
         if(artist){
             val raw=s.progress
@@ -289,7 +294,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val update=Consumer<Float>{if(active===s)apply(s,it)}
         val done=Runnable{if(active===s)complete(s,r.commit,true)}
         if(s.interactive) s.motion=NativeMotion.settleGesture(s.progress,end,r.velocity,update,done)
-        else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.vertical)s.duration.coerceIn(300,600) else if(s.library)s.duration.coerceIn(280,520) else s.duration.coerceIn(300,550),update,done)
+        else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.playerReveal)s.duration.coerceIn(480,700) else if(s.vertical)s.duration.coerceIn(300,600) else if(s.library)s.duration.coerceIn(280,520) else s.duration.coerceIn(300,550),update,done)
     }
     private fun complete(s:Scene,commit:Boolean,notify:Boolean) {
         if(active!==s)return
