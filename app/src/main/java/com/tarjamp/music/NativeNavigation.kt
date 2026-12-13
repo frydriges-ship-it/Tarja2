@@ -191,6 +191,19 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         s.incoming=content(s.current);s.outgoing=content(s.old)
         // Keep equal-sized docks stationary. No morph sprites or page shrinking.
         if(!s.vertical)stableChrome(s)
+        val art=s.art
+        val target=s.target
+        val bitmap=art?.bitmap
+        if(s.mode==0&&art!=null&&bitmap!=null&&!bitmap.isRecycled&&target!=null&&target.width>1&&target.height>1){
+            val to=host.screenRect(target)
+            if(art.from.width()>1&&art.from.height()>1&&to.width()>1&&to.height()>1){
+                val morph=MainActivity.MorphArt(bitmap,art.from,to,art.radius,host.sharedRadius(target))
+                morph.setBounds(0,0,container.width,container.height)
+                s.morph=morph;container.overlay.add(morph)
+                s.source=art.source;s.sourceAlpha=art.source?.alpha?:1f;art.source?.alpha=0f
+                s.end=target;s.endAlpha=target.alpha;target.alpha=0f
+            }
+        }
         s.ready=true
         if(s.vertical&&!s.back)s.current.bringToFront()
         else if(s.vertical)s.old.bringToFront()
@@ -234,6 +247,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         old.alpha=f.oldAlpha;current.alpha=f.newAlpha
         old.translationX=f.oldX;old.translationY=f.oldY
         current.translationX=f.newX;current.translationY=f.newY
+        s.morph?.let{it.progress=s.progress;it.invalidateSelf()}
     }
 
     private fun settle(s:Scene,r:Release) {
