@@ -10,7 +10,7 @@ final class WaveSeek extends SeekBar{
  final Paint paint=new Paint(3);final Path path=new Path();final int active,inactive;
  int playedColor,futureColor,barWidth=60,reflection=47,splitGap=2,windowSeconds=45,seekSensitivity=100,seekGesture=0,thumbSize=4;
  boolean overview=true,showThumb=true,waveStyle=true,pending=false,animate=true,tracking=false,playing=false,relative=false,moved=false;
- int behavior=-1,animationStrength=65;boolean previewClock=false;int mode=5,detail=120,scale=100,playDuration=0,startProgress=0;final PlaybackClock clock=new PlaybackClock();long playbackId=-2;float[] peaks,previousPeaks;float peakBlend=1;NativeMotion.Handle peakMotion;float playPos,playSpeed=1,touchX;long playAt;float reveal=1;NativeMotion.Handle revealMotion;
+ int behavior=-1,animationStrength=65;boolean previewClock=false;int mode=5,detail=120,scale=100,playDuration=0,startProgress=0;final SeekEngine timeline=new SeekEngine();long playbackId=-2;float[] peaks,previousPeaks;float peakBlend=1;NativeMotion.Handle peakMotion;float playPos,playSpeed=1,touchX;long playAt;float reveal=1;NativeMotion.Handle revealMotion;
  OnSeekBarChangeListener callback;Runnable cancelCallback;float touchWindow=1,touchStart=0,touchBase=0;boolean fullTouch;long seekHoldUntil;int seekTarget;
  WaveSeek(Context c,int a,int b){super(c);active=a;inactive=b;playedColor=a;futureColor=b;setPadding(0,0,0,0);setThumb(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));setProgressDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));setSplitTrack(false);setBackground(null);setContentDescription("Позиция воспроизведения");setMax(100000);}
  @Override public void setOnSeekBarChangeListener(OnSeekBarChangeListener l){callback=l;super.setOnSeekBarChangeListener(l);}
@@ -18,18 +18,16 @@ final class WaveSeek extends SeekBar{
  void configureDesign(int style,int motionMode){mode=SeekDesign.renderer(style);behavior=SeekDesign.clamp(motionMode,2);waveStyle=true;invalidate();}
  boolean floating(){return behavior>=0?behavior==1:waveStyle&&(mode==4||mode==5||mode==8||mode==10);}
  boolean needsPeaks(){return waveStyle&&mode!=3&&mode!=6&&mode!=9;}
- @Override protected void onDetachedFromWindow(){if(tracking){tracking=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);if(cancelCallback!=null)cancelCallback.run();}if(revealMotion!=null){revealMotion.cancel();revealMotion=null;}if(peakMotion!=null){peakMotion.cancel();peakMotion=null;}previousPeaks=null;peakBlend=1;super.onDetachedFromWindow();}
+ @Override protected void onDetachedFromWindow(){if(tracking){tracking=false;timeline.cancel();if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);if(cancelCallback!=null)cancelCallback.run();}if(revealMotion!=null){revealMotion.cancel();revealMotion=null;}if(peakMotion!=null){peakMotion.cancel();peakMotion=null;}previousPeaks=null;peakBlend=1;super.onDetachedFromWindow();}
  void setPlayback(int position,int duration,boolean active,float speed){setPlayback(position,duration,active,speed,0);}
  void setPlayback(int position,int duration,boolean active,float speed,long id){
    long now=android.os.SystemClock.uptimeMillis();boolean changed=playbackId!=id||playDuration!=duration;
    if(!changed&&!active&&!playing&&!tracking&&playPos==position&&playSpeed==speed)return;
-   boolean cancelled=changed&&tracking;
-   if(changed){seekHoldUntil=0;tracking=false;moved=false;}
-   if(!changed&&active==playing&&now<seekHoldUntil&&Math.abs(position-seekTarget)>350)return;
-   seekHoldUntil=0;playbackId=id;playPos=position;playDuration=duration;playAt=now;playing=active;playSpeed=speed;
-   if(!tracking){clock.update(id,position,duration,active,speed,now,changed);int value=duration>0?Math.round(position*(float)getMax()/duration):0;if(getProgress()!=value)setProgress(value);}
-   if(cancelled){if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);if(cancelCallback!=null)post(()->{if(!tracking)cancelCallback.run();});}
-   invalidate();
+   boolean cancelled=timeline.update(id,position,duration,active,speed,now);
+   playbackId=id;playDuration=duration;playPos=position;playAt=now;playing=active;playSpeed=speed;
+   if(cancelled){tracking=false;moved=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);if(cancelCallback!=null)cancelCallback.run();}
+   if(!tracking){int value=Math.round(timeline.position(now)*getMax());if(getProgress()!=value)setProgress(value);}
+   postInvalidateOnAnimation();
  }
  float touchFraction(float x){float inset=Math.max(9,thumbSize+3)*getResources().getDisplayMetrics().density;return (x-inset)/Math.max(1,getWidth()-2*inset);}
  float absoluteTouch(float x,float y){return SeekDesign.touch(touchFraction(x),touchStart,touchWindow);}
@@ -40,17 +38,17 @@ final class WaveSeek extends SeekBar{
   if(!isEnabled()||getWidth()<=0||playDuration<=0)return false;int a=e.getActionMasked();float x=e.getX(),span=Math.max(1,getWidth()-2*Math.max(9,thumbSize+3)*getResources().getDisplayMetrics().density);
   switch(a){
    case MotionEvent.ACTION_DOWN:
-    long now=android.os.SystemClock.uptimeMillis();touchBase=clock.fraction(now);startProgress=Math.round(touchBase*getMax());setProgress(startProgress);
-    fullTouch=!floating()||overview&&e.getY()>=getHeight()-18*getResources().getDisplayMetrics().density;touchWindow=fullTouch?1:SeekDesign.window(windowSeconds,playDuration);touchStart=fullTouch?0:SeekDesign.start(touchBase,touchWindow);relative=!fullTouch&&seekGesture!=1;
-    tracking=true;moved=false;lastDetent=(int)(playDuration*(double)startProgress/Math.max(1,getMax())/1000);touchX=x;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);if(callback!=null)callback.onStartTrackingTouch(this);if(!relative)fromTouch(absoluteTouch(x,e.getY()));return true;
+    long now=android.os.SystemClock.uptimeMillis();touchBase=timeline.position(now);startProgress=Math.round(touchBase*getMax());setProgress(startProgress);
+    fullTouch=!floating()||overview&&e.getY()>=getHeight()-18*getResources().getDisplayMetrics().density;touchWindow=fullTouch?1:SeekDesign.window(windowSeconds,playDuration);touchStart=fullTouch?0:SeekDesign.start(touchBase,touchWindow);relative=!fullTouch&&seekGesture!=1;timeline.begin(touchFraction(x),!fullTouch,windowSeconds,now);
+    tracking=true;moved=false;lastDetent=(int)(playDuration*(double)startProgress/Math.max(1,getMax())/1000);touchX=x;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);if(callback!=null)callback.onStartTrackingTouch(this);if(!relative)fromTouch(timeline.drag(touchFraction(x),false,seekSensitivity));return true;
    case MotionEvent.ACTION_MOVE:
     if(!tracking)return false;if(Math.abs(x-touchX)>ViewConfiguration.get(getContext()).getScaledTouchSlop())moved=true;
-    if(relative){if(moved)fromTouch(SeekDesign.drag(touchBase,(touchX-x)/span,touchWindow,seekSensitivity));}else fromTouch(absoluteTouch(x,e.getY()));if(moved)seekDetent();return true;
+    if(relative){if(moved)fromTouch(timeline.drag(touchFraction(x),true,seekSensitivity));}else fromTouch(timeline.drag(touchFraction(x),false,seekSensitivity));if(moved)seekDetent();return true;
    case MotionEvent.ACTION_UP:
-    if(!tracking)return false;if(relative&&moved)fromTouch(SeekDesign.drag(touchBase,(touchX-x)/span,touchWindow,seekSensitivity));else if(!relative||!moved)fromTouch(absoluteTouch(x,e.getY()));
-    playPos=(float)(playDuration*(double)getProgress()/getMax());playAt=android.os.SystemClock.uptimeMillis();seekTarget=Math.round(playPos);seekHoldUntil=playAt+420;clock.update(playbackId,seekTarget,playDuration,playing,playSpeed,playAt,true);tracking=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);if(callback!=null)callback.onStopTrackingTouch(this);if(!moved)performClick();return true;
+    if(!tracking)return false;if(relative&&moved)fromTouch(timeline.drag(touchFraction(x),true,seekSensitivity));else if(!relative||!moved)fromTouch(timeline.drag(touchFraction(x),false,seekSensitivity));
+    playPos=(float)(playDuration*(double)getProgress()/getMax());playAt=android.os.SystemClock.uptimeMillis();seekTarget=Math.round(playPos);seekHoldUntil=playAt+420;timeline.commit(getProgress()/(float)getMax(),playAt);tracking=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);if(callback!=null)callback.onStopTrackingTouch(this);if(!moved)performClick();return true;
    case MotionEvent.ACTION_CANCEL:
-    if(!tracking)return true;tracking=false;seekHoldUntil=0;clock.update(playbackId,(int)Math.round(playDuration*(double)startProgress/getMax()),playDuration,playing,playSpeed,android.os.SystemClock.uptimeMillis(),true);setProgress(startProgress);if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);if(cancelCallback!=null)cancelCallback.run();return true;
+    if(!tracking)return true;tracking=false;seekHoldUntil=0;timeline.cancel();setProgress(startProgress);if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);if(cancelCallback!=null)cancelCallback.run();return true;
    default:return true;
   }
  }
@@ -76,7 +74,7 @@ final class WaveSeek extends SeekBar{
  // Separate low-profile transport rail and a visible pill-shaped cursor.
  void cursor(Canvas c,float x,float y,float density,float height,boolean waveform){float halfWidth=(waveform?Math.max(1.25f,thumbSize*.40f):Math.max(2.4f,thumbSize*.80f))*density;float halfHeight=Math.max(5*density,Math.min(height*.43f,(waveform?13:8)*density));if(tracking){ink(playedColor,38);c.drawRoundRect(x-halfWidth-3*density,y-halfHeight-3*density,x+halfWidth+3*density,y+halfHeight+3*density,6*density,6*density,paint);}ink(glassRail?Color.WHITE:playedColor,255);c.drawRoundRect(x-halfWidth,y-halfHeight,x+halfWidth,y+halfHeight,halfWidth,halfWidth,paint);}
  void rail(Canvas c,float l,float r,float y,float f,float density,boolean capsule,boolean thumb){paint.setStyle(Paint.Style.FILL);float height=(capsule?6:2.5f)*density;float x=l+(r-l)*Math.max(0,Math.min(1,f));ink(futureColor,80);c.drawRoundRect(l,y-height,r,y+height,height,height,paint);if(x>l){ink(playedColor,230);c.drawRoundRect(l,y-height,x,y+height,height,height,paint);if(glassRail&&x-l>2*density){ink(Color.WHITE,75);c.drawRoundRect(l,y-height,x,y-height+density,height,height,paint);}}if(thumb)cursor(c,x,y,density,height*5,false);}
- @Override protected synchronized void onDraw(Canvas c){float density=getResources().getDisplayMetrics().density,w=getWidth(),h=getHeight(),f=getProgress()/(float)Math.max(1,getMax());if(w<=0||h<=0)return;long now=android.os.SystemClock.uptimeMillis();float pos=tracking||playDuration<=0?f:clock.fraction(now);if(previewClock&&!tracking&&playDuration>0){float cycle=(now%28000L)/14000f;pos=.18f+(cycle<=1?cycle:2-cycle)*.60f;}paint.setStrokeCap(Paint.Cap.ROUND);paint.setStyle(Paint.Style.FILL);float left=Math.max(9,thumbSize+3)*density,right=w-left,span=Math.max(1,right-left);
+ @Override protected synchronized void onDraw(Canvas c){float density=getResources().getDisplayMetrics().density,w=getWidth(),h=getHeight(),f=getProgress()/(float)Math.max(1,getMax());if(w<=0||h<=0)return;long now=android.os.SystemClock.uptimeMillis();float pos=tracking||playDuration<=0?f:timeline.position(now);if(previewClock&&!tracking&&playDuration>0){float cycle=(now%28000L)/14000f;pos=.18f+(cycle<=1?cycle:2-cycle)*.60f;}paint.setStrokeCap(Paint.Cap.ROUND);paint.setStyle(Paint.Style.FILL);float left=Math.max(9,thumbSize+3)*density,right=w-left,span=Math.max(1,right-left);
  boolean floatMode=floating();float window=SeekDesign.window(windowSeconds,playDuration),windowStart=floatMode?(tracking&&!relative&&!fullTouch?touchStart:SeekDesign.start(pos,window)):0,cursorFraction=floatMode?SeekDesign.local(pos,windowStart,window):pos;float drawH=floatMode&&overview?Math.max(h*.40f,h-21*density):h,center=drawH*.5f;
  if(!waveStyle||mode==3||mode==6){rail(c,left,right,center,cursorFraction,density,mode==6,showThumb);if(floatMode&&behavior>=0){float interval=span/10f,offset=(windowStart/Math.max(.0001f,window)*span)%interval;for(float x=left-offset;x<right;x+=interval){if(x<left)continue;ink(futureColor,125);paint.setStrokeWidth(density);c.drawLine(x,center-9*density,x,center-6*density,paint);}}}
  else if(mode==9){int n=Math.max(10,Math.min(60,(int)(span/(5*density))));for(int i=0;i<n;i++){float local=i/(float)(n-1),at=floatMode?windowStart+local*window:local;float shift=floatMode&&behavior>=0?((windowStart/window*span)%(span/(n-1))):0,x=left+span*local-shift;if(x<left||x>right)continue;ink(at<=pos?playedColor:futureColor,at<=pos?255:105);float radius=(at<=pos?1.8f:1.15f)*density;if(behavior==2&&animate&&(playing||previewClock)&&!tracking)radius*=1f+animationStrength/100f*.60f*(float)Math.sin(now*.006+i*.3);c.drawCircle(x,center,radius,paint);}if(showThumb)cursor(c,left+span*cursorFraction,center,density,drawH,true);}
