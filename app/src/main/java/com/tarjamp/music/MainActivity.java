@@ -248,7 +248,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         incoming.post(()->{if(destroyed||body!=incoming||editorOutgoing!=old)return;
             final float distance=designInt("screenTransition",0)==1?0:dp(18)*(back?-1:1);incoming.setAlpha(0);old.bringToFront();
             editorSurfaceMotion=NativeMotion.tweenFloat(0,1,motionTime(1f,270,440),p->{
-                float exit=Math.max(0,Math.min(1,p*2)),enter=Math.max(0,Math.min(1,(p-.5f)*2));old.setAlpha(1-MuseMotionCurve.smooth(exit));incoming.setAlpha(MuseMotionCurve.smooth(enter));old.setTranslationX(-distance*exit);incoming.setTranslationX(distance*(1-enter));
+                old.setAlpha(1-p);incoming.setAlpha(1);old.setTranslationX(0);incoming.setTranslationX(distance*.4f*(1-p));
             },()->finishEditorSurface(true));
         });
     }
@@ -321,7 +321,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       void restore(){page=p;filter=f;query=q;folderPath=folder;selectedGroup=group;artistAlbumFilter=album;artistReturnPage=artistReturn;linkedArtistReturn=linked;playerReturnPage=playerReturn;editorReturn=editReturn;eqReturnPage=eqReturn;editorTab=tab;artistAlbums=albums;}
     }
     final java.util.WeakHashMap<View,Runnable> afterSceneTasks=new java.util.WeakHashMap<>();
-    void afterScene(View owner,Runnable task){if(destroyed)return;if(screenAnimating&&owner!=stage&&(owner.getVisibility()!=View.VISIBLE||owner.getAlpha()<.01f)){afterSceneTasks.put(owner,task);return;}task.run();}
+    void afterScene(View owner,Runnable task){if(destroyed)return;if(screenAnimating&&owner!=stage&&owner.getVisibility()!=View.VISIBLE){afterSceneTasks.put(owner,task);return;}task.run();}
     void flushSceneTasks(){if(destroyed){afterSceneTasks.clear();return;}ArrayList<Runnable> tasks=new ArrayList<>(afterSceneTasks.values());afterSceneTasks.clear();for(Runnable task:tasks)task.run();}
     boolean sceneRefreshPending=false;float resumedGestureBase=0;
     void motionFinished(boolean cancelled){
@@ -334,7 +334,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(libraryRenderPending&&libraryList!=null){libraryRenderPending=false;renderLibrary();}
         sceneRefreshPending=false;if(!destroyed)refresh();drainBackAfterMotion();
     }
-    float gestureSpan(){return Math.max(1,gestureKind==1?screenHost.getWidth()*(librarySwipeActive?.58f:.42f):screenHost.getHeight()*.34f);}
+    float gestureSpan(){return Math.max(1,gestureKind==1?screenHost.getWidth():screenHost.getHeight());}
     void driveGesture(float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign;float p=MuseMotionCurve.resume(resumedGestureBase,amount,gestureSpan());if(librarySwipeActive&&liveLibraryTransition!=null){liveLibraryTransition.drag(p);return;}if(composeNavigation!=null)composeNavigation.drag(p);}
     void finishGesture(boolean cancelled,float dx,float dy){float amount=(gestureKind==1?dx:dy)*gestureSign+resumedGestureBase*gestureSpan();float velocity=(gestureKind==1?backVelocityX:backVelocityY)*gestureSign;resumedGestureBase=0;boolean commit=!cancelled&&(amount>gestureSpan()*(librarySwipeActive?.36f:gestureKind==1?.40f:.28f)||(amount>dp(librarySwipeActive?18:28)&&velocity>dp(librarySwipeActive?420:560)));if(librarySwipeActive&&liveLibraryTransition!=null){
         float span=gestureSpan();librarySwipeActive=false;backCandidate=false;backDragging=false;backMoving=null;
