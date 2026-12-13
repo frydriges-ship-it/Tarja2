@@ -224,7 +224,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         s.progress=p
         if(!s.ready)return
         val sign=if(s.sign!=0f) s.sign else 1f
-        val q=if(s.interactive)p else smooth(p)
+        val q=p
         val old:View=if(s.stableChrome)s.outgoing?:s.old else s.old
         val current:View=if(s.stableChrome)s.incoming?:s.current else s.current
         old.scaleX=1f;old.scaleY=1f;current.scaleX=1f;current.scaleY=1f
@@ -240,11 +240,11 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         }else{
             // A short, continuous content handoff, rather than a second full window sliding over the first.
             // Non-overlapping opacity envelopes avoid duplicate text and artwork.
-            val exit=(q/.72f).coerceIn(0f,1f)
-            val enter=((q-.20f)/.80f).coerceIn(0f,1f)
-            val distance=if(s.mode==1)0f else host.dp(if(s.vertical)20f else 10f).toFloat()
+            val exit=q
+            val enter=q
+            val distance=if(s.mode==1)0f else host.dp(if(s.vertical)28f else 18f).toFloat()
             val direction=if(s.back)-1f else 1f
-            old.alpha=1f-smooth(exit);current.alpha=smooth(enter)
+            old.alpha=1f-exit;current.alpha=enter
             old.translationX=if(s.vertical)0f else -direction*distance*exit
             current.translationX=if(s.vertical)0f else direction*distance*(1f-enter)
             old.translationY=if(s.vertical)-direction*distance*exit else 0f
@@ -259,7 +259,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val update=Consumer<Float>{if(active===s)apply(s,it)}
         val done=Runnable{if(active===s)complete(s,r.commit,true)}
         if(s.interactive) s.motion=NativeMotion.settleGesture(s.progress,end,r.velocity,update,done)
-        else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.vertical)s.duration.coerceIn(120,600) else if(s.library)(s.duration*.78f).toInt().coerceIn(100,480) else s.duration.coerceIn(240,550),update,done)
+        else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.vertical)s.duration.coerceIn(300,600) else if(s.library)s.duration.coerceIn(280,520) else s.duration.coerceIn(300,550),update,done)
     }
     private fun complete(s:Scene,commit:Boolean,notify:Boolean) {
         if(active!==s)return
