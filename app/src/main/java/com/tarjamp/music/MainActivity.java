@@ -498,8 +498,8 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?(t==null?"Приме
         LinearLayout names=vertical();TextView name=text("",13,fg),artist=text("",10,muted);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);artist.setSingleLine(true);artist.setEllipsize(TextUtils.TruncateAt.END);add(names,name);add(names,artist);weighted(details,names);
         row.addView(details,new LinearLayout.LayoutParams(0,dp(44),1));details.setVisibility(View.INVISIBLE);details.setAlpha(0f);
         TextView trigger=glyph("next",fg,19,()->{});trigger.setContentDescription("Показать следующий трек");trigger.setBackground(shape(blend(bg,fg,.12f),22));row.addView(trigger,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        final boolean[] expanded={false};final Runnable close=()->{expanded[0]=false;details.animate().cancel();details.animate().alpha(0f).translationX(dp(16)).setDuration(180).withEndAction(()->{if(!expanded[0])details.setVisibility(View.INVISIBLE);}).start();};
-        trigger.setOnClickListener(v->{row.removeCallbacks(close);if(expanded[0]){close.run();return;}expanded[0]=true;details.animate().cancel();details.setVisibility(View.VISIBLE);details.setAlpha(0f);details.setTranslationX(dp(16));details.animate().alpha(1f).translationX(0).setDuration(240).start();row.postDelayed(close,4000);});
+        final boolean[] expanded={false};final Runnable close=()->{expanded[0]=false;NativeMotion.transform(details,dp(16),0,0f,1f,180,()->{if(!expanded[0])details.setVisibility(View.INVISIBLE);});};
+        trigger.setOnClickListener(v->{row.removeCallbacks(close);if(expanded[0]){close.run();return;}expanded[0]=true;NativeMotion.cancelView(details);details.setVisibility(View.VISIBLE);details.setAlpha(0f);details.setTranslationX(dp(16));NativeMotion.transform(details,0,0,1f,1f,240,null);row.postDelayed(close,4000);});
         if(demo){Track t=nextTrack();loadThumb(image,t);name.setText(t==null?"Следующая композиция":t.title);artist.setText(t==null?"Очередь":t.artist);}else{upcomingArt=image;upcomingName=name;upcomingArtist=artist;upcomingBound=Long.MIN_VALUE;}
         return row;
     }
@@ -543,9 +543,9 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?(t==null?"Приме
         final Runnable swap=()->{if(destroyed||generation!=identityGeneration||title!=name)return;swapped[0]=true;name.setText(newName);sub.setText(newSub);sub.setVisibility(newSub.isEmpty()?View.GONE:View.VISIBLE);
             if(changeArtist){avatar.setTag(key);applyArtistPhoto(avatar,photo[0],false);}
         };
-        if(group!=null){group.animate().cancel();NativeMotion.cancelView(group);group.setTranslationY(0);}
+        if(group!=null){NativeMotion.cancelView(group);group.setTranslationY(0);}
         boolean animate=!first&&group!=null&&group.isAttachedToWindow()&&motionFor("trackTextMotion");
-        if(animate){group.animate().alpha(0f).translationY(-dp(4)).setDuration(105).withEndAction(()->{if(generation!=identityGeneration||title!=name)return;swap.run();group.setTranslationY(dp(5));group.animate().alpha(1f).translationY(0f).setDuration(210).start();}).start();}
+        if(animate){NativeMotion.transform(group,0,-dp(4),0f,1f,105,()->{if(generation!=identityGeneration||title!=name)return;swap.run();group.setTranslationY(dp(5));NativeMotion.transform(group,0,0,1f,1f,210,null);});}
         else{if(group!=null){group.setAlpha(1f);group.setTranslationY(0);}swap.run();}
         if(changeArtist&&cached==null&&!key.isEmpty()){
             identityTask=identityArtwork.submit(()->{Bitmap bitmap=customBitmap(key);if(Thread.currentThread().isInterrupted())return;runOnUiThread(()->{if(destroyed||generation!=identityGeneration||title!=name||artistAvatar!=avatar||bitmap==null)return;photo[0]=bitmap;if(swapped[0]&&key.equals(avatar.getTag())){applyArtistPhoto(avatar,bitmap,true);}});});
