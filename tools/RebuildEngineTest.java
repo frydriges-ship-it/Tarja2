@@ -19,10 +19,16 @@ public final class RebuildEngineTest {
    for(float p:new float[]{0,.1f,.5f,.9f,1})for(float sign:new float[]{-1,1}){
      NavigationMotion.drag(f,p,1080,sign);near(Math.abs(f.oldX-f.newX)/1080,1);near(f.oldAlpha,1);near(f.newAlpha,1);
    }
-   NavigationMotion.enter(f,.5f,18,false);near(f.oldAlpha,0);near(f.newX,9);
+   NavigationMotion.enter(f,.5f,18,false);near(f.oldAlpha,0);near(f.newX,9);near(f.newAlpha,.625f);
    check(!NavigationMotion.commit(.9f,4,true),"cancel always wins");
    check(NavigationMotion.commit(.4f,0,false),"distance commit");
    check(NavigationMotion.commit(.1f,1,false),"fast flick");
+   for(float h:new float[]{300,600,1080})for(float w:new float[]{360,1080}){
+     float edge=ArtworkGeometry.imageHeight(w,h,1f);
+     near(ArtworkGeometry.reflectionEnd(edge,edge,h,0),edge);
+     float previous=edge;
+     for(int depth=1;depth<=60;depth++){float end=ArtworkGeometry.reflectionEnd(edge,edge,h,depth);check(end>=previous&&end<=h+.001f,"reflection grows downward only");near(ArtworkGeometry.imageHeight(w,h,1f),edge);previous=end;}
+   }
    System.out.println("RebuildEngineTest: timeline, seek cancellation, and navigation geometry passed");
  }
 }
