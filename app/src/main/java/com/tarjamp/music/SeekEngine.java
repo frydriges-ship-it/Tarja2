@@ -25,7 +25,7 @@ final class SeekEngine {
    anchor=snap||!active?ms:Math.max(predicted,predicted+(ms-predicted)*.18);
    return cancelled;
  }
- void begin(float x,boolean moving,int seconds,long now){dragPosition=position(now);dragBase=dragPosition;dragOrigin=x;dragWindow=moving?window(seconds,duration):1;dragStart=start(dragPosition,dragWindow);dragging=true;}
+ void begin(float x,boolean moving,int seconds,long now){dragPosition=position(now);dragBase=dragPosition;dragOrigin=x;dragWindow=moving?window(seconds,duration):1;dragStart=moving?start(dragPosition,dragWindow):0f;dragging=true;}
  float drag(float x,boolean relative,int sensitivity){if(!dragging)return dragPosition;
    dragPosition=relative?clamp(dragBase+(dragOrigin-x)*dragWindow*Math.max(.25f,Math.min(2,sensitivity/100f))):clamp(dragStart+clamp(x)*dragWindow);
    return dragPosition;
