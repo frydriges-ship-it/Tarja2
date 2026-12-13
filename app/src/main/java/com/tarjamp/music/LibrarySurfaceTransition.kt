@@ -2,6 +2,7 @@ package com.tarjamp.music
 
 import android.graphics.Bitmap
 import android.graphics.RectF
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -82,7 +83,7 @@ class LibrarySurfaceTransition(
                 listener?.let{if(viewport.viewTreeObserver.isAlive)viewport.viewTreeObserver.removeOnPreDrawListener(it)}
                 listener=null
                 horizontalSign=if(direction<0&&interactive&&sign<0f)-1f else 1f
-                if(direction<0||mode==1)outgoing.bringToFront() else incoming.bringToFront()
+                outgoing.bringToFront()
                 ready=true
                 apply(progress)
                 android.util.Log.i("TarjaMotion","libraryLive ready=true interactive="+interactive+" shared="+(cover!=null)+" title="+(title!=null)+" readyMs="+(android.os.SystemClock.uptimeMillis()-preparedAt))
@@ -105,9 +106,16 @@ class LibrarySurfaceTransition(
         outgoing.scaleX=1f;outgoing.scaleY=1f;incoming.scaleX=1f;incoming.scaleY=1f
         outgoing.translationY=0f;incoming.translationY=0f
         incoming.alpha=1f
-        if(mode==1){outgoing.alpha=1f-q;incoming.alpha=1f}
-        else if(interactive){outgoing.alpha=1f;outgoing.translationX=if(back)horizontalSign*w*q else -w*q;incoming.translationX=if(back)-horizontalSign*w*(1f-q) else w*(1f-q)}
-        else {val d=w*(if(back)-1f else 1f);outgoing.alpha=1f;incoming.alpha=1f;outgoing.translationX=if(back)-d*q else -d*.28f*q;incoming.translationX=if(back)d*.28f*(1f-q) else d*(1f-q)}
+        // Fixed viewport; never push rectangular pages across the screen.
+        if(interactive&&mode!=1){
+            val edge=(w*q).toInt().coerceIn(0,outgoing.width)
+            outgoing.alpha=1f;outgoing.translationX=0f
+            outgoing.clipBounds=if(horizontalSign>=0)Rect(edge,0,outgoing.width,outgoing.height) else Rect(0,0,outgoing.width-edge,outgoing.height)
+            incoming.translationX=-horizontalSign*12f*host.resources.displayMetrics.density*(1-q)
+        }else{
+            outgoing.alpha=1f-q;outgoing.translationX=0f
+            incoming.translationX=if(mode==1)0f else (if(back)-1f else 1f)*9f*host.resources.displayMetrics.density*(1-q)
+        }
         if(!motionLogged&&p in 0.12f..0.88f){motionLogged=true;android.util.Log.i("TarjaMotion","librarySlide active=true reverse="+back+" scale="+incoming.scaleX)}
     }
     // Re-grab an already settling interactive scene without recreating either surface.
@@ -131,7 +139,7 @@ class LibrarySurfaceTransition(
         animation=if(interactive)NativeMotion.settleGesture(progress,end,velocity,update,done)
             else NativeMotion.tweenFloat(progress,end,duration,update,done)
     }
-    private fun reset(v:View){v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.pivotX=v.width*.5f;v.pivotY=v.height*.5f}
+    private fun reset(v:View){v.clipBounds=null;v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.pivotX=v.width*.5f;v.pivotY=v.height*.5f}
     private fun finish(commit:Boolean,notify:Boolean){
         if(ended)return
         ended=true
