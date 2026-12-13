@@ -273,8 +273,6 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             s.morph?.let{
                 it.progress=p
                 it.invalidateSelf()
-                val cover=if(s.back)s.source else s.end
-                (cover as? CoverCarousel)?.reflectionLayer?.invalidate()
             }
             return
         }
@@ -318,8 +316,6 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         s.motion?.cancel()
         s.preDraw?.let{if(container.viewTreeObserver.isAlive)container.viewTreeObserver.removeOnPreDrawListener(it)}
         s.source?.alpha=s.sourceAlpha;s.end?.alpha=s.endAlpha;s.heroChrome?.alpha=s.heroChromeAlpha
-        (s.source as? CoverCarousel)?.reflectionLayer?.invalidate()
-        (s.end as? CoverCarousel)?.reflectionLayer?.invalidate()
         s.morph?.let{container.overlay.remove(it)}
         reset(s.incomingList);reset(s.outgoingList)
         reset(s.incoming);reset(s.outgoing);reset(s.old);reset(s.current)
