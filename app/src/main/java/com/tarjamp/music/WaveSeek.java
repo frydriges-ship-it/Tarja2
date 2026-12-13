@@ -55,10 +55,10 @@ final class WaveSeek extends SeekBar{
   }
  }
  @Override public boolean performClick(){super.performClick();return true;}
- void setPending(boolean p){if(p&&pending)return;pending=p;if(p){if(peakMotion!=null){peakMotion.cancel();peakMotion=null;}peaks=null;previousPeaks=null;peakBlend=1;}if(revealMotion!=null){revealMotion.cancel();revealMotion=null;}reveal=1;invalidate();}
+ void setPending(boolean p){if(p&&pending&&peaks==null)return;pending=p;if(p){if(peakMotion!=null){peakMotion.cancel();peakMotion=null;}peaks=null;previousPeaks=null;peakBlend=1;}if(revealMotion!=null){revealMotion.cancel();revealMotion=null;}reveal=1;invalidate();}
  void setPartial(float[] data){if(data==null)return;installPeaks(data,true);pending=true;}
  void setPeaks(float[] data){setPeaks(data,false);}
- void setPeaks(float[] data,boolean anim){pending=false;if(data==peaks)return;installPeaks(data,anim||peaks!=null);}
+ void setPeaks(float[] data,boolean anim){pending=false;if(data==peaks)return;installPeaks(data,anim||peaks!=null||data!=null);}
  void installPeaks(float[] data,boolean transition){
    if(peakMotion!=null){peakMotion.cancel();peakMotion=null;}
    float[] old=peaks;previousPeaks=null;peaks=data;reveal=1;peakBlend=1;
