@@ -17,7 +17,7 @@ final class NavigationMotion {
  }
  /** On tap the new content enters without retaining a duplicate behind it. */
  static void enter(Frame f,float p,float pixels,boolean back){
-   p=clamp(p);f.set(0,0,Math.max(0,pixels)*(back?-1:1)*(1-p),0,0,1);
+   p=clamp(p);f.set(0,0,Math.max(0,pixels)*(back?-1:1)*(1-p),0,0,.25f+.75f*p);
  }
  static boolean commit(float fraction,float velocity,boolean cancelled){
    return !cancelled&&(clamp(fraction)>=.30f||fraction>=.035f&&velocity>=.75f);
