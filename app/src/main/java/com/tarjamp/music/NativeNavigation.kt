@@ -189,9 +189,11 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
     private fun prepare(s:Scene) {
         s.incoming=content(s.current);s.outgoing=content(s.old)
         // Keep equal-sized docks stationary. No morph sprites or page shrinking.
-        stableChrome(s)
+        if(!s.vertical)stableChrome(s)
         s.ready=true
-        if(s.sharedVertical)s.current.bringToFront()
+        if(s.vertical&&!s.back)s.current.bringToFront()
+        else if(s.vertical)s.old.bringToFront()
+        else if(s.sharedVertical)s.current.bringToFront()
         else if(s.isolated || s.stableChrome || s.back || s.mode==1 || !s.interactive)s.old.bringToFront() else s.current.bringToFront()
         metrics.begin()
         apply(s,s.progress)
@@ -229,25 +231,27 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val current:View=if(s.stableChrome)s.incoming?:s.current else s.current
         old.scaleX=1f;old.scaleY=1f;current.scaleX=1f;current.scaleY=1f
         if(s.stableChrome){s.old.alpha=1f;s.current.alpha=1f}
-        // Never translate the entire page (its background and dock are not cards).
-        // A gesture reveals the underlying content using a moving clipping boundary.
-        // On tap, only content fades and settles a few dp in the stationary shell.
-        val extent=if(s.vertical)old.height else old.width
-        val travel=if(s.back)sign else -sign
-        if(s.interactive&&s.stableChrome&&extent>0){
-            val offset=(extent*q).toInt().coerceIn(0,extent)
+        old.clipBounds=null;current.clipBounds=null
+        if(s.vertical){
+            // Player opens from bottom, closes towards bottom; follows the finger.
+            val distance=container.height.toFloat()
             old.alpha=1f;current.alpha=1f
-            old.translationX=0f;old.translationY=0f
-            current.translationX=0f;current.translationY=0f
-            old.clipBounds=if(s.vertical){if(travel>=0)Rect(0,offset,old.width,old.height) else Rect(0,0,old.width,old.height-offset)}else{if(travel>=0)Rect(offset,0,old.width,old.height) else Rect(0,0,old.width-offset,old.height)}
-            val shift=host.dp(12f)*(1-q)*-travel
-            current.translationX=if(s.vertical)0f else shift;current.translationY=if(s.vertical)shift else 0f
+            old.translationX=0f;current.translationX=0f
+            old.translationY=if(s.back)distance*q else 0f
+            current.translationY=if(s.back)0f else distance*(1f-q)
+        }else if(s.interactive&&s.stableChrome){
+            val direction=if(sign<0f)-1f else 1f
+            val distance=container.width.toFloat()
+            old.alpha=1f;current.alpha=1f
+            old.translationX=direction*distance*q
+            current.translationX=-direction*distance*(1f-q)
+            old.translationY=0f;current.translationY=0f
         }else{
-            val d=if(s.mode==1||!s.stableChrome)0f else host.dp(9f).toFloat()*(if(s.back)-1f else 1f)
-            old.alpha=1f-q;current.alpha=1f
+            // A single visible content layer: no ghosted rows or scanning edge.
+            old.alpha=0f;current.alpha=1f
             old.translationX=0f;old.translationY=0f
-            current.translationX=if(s.vertical)0f else d*(1-q)
-            current.translationY=if(s.vertical)d*(1-q) else 0f
+            current.translationX=if(s.mode==1)0f else host.dp(18f)*(1f-q)*(if(s.back)-1f else 1f)
+            current.translationY=0f
         }
     }
 
