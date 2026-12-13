@@ -3,6 +3,9 @@ package com.tarjamp.music
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.graphics.Rect
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -85,6 +88,7 @@ class LibrarySurfaceTransition(
                 listener=null
                 horizontalSign=if(direction<0&&interactive&&sign<0f)-1f else 1f
                 outgoing.bringToFront()
+                prepareShared()
                 ready=true
                 apply(progress)
                 android.util.Log.i("TarjaMotion","libraryLive ready=true interactive="+interactive+" shared="+(cover!=null)+" title="+(title!=null)+" readyMs="+(android.os.SystemClock.uptimeMillis()-preparedAt))
@@ -95,20 +99,69 @@ class LibrarySurfaceTransition(
         viewport.viewTreeObserver.addOnPreDrawListener(listener!!)
         viewport.requestLayout();viewport.invalidate()
     }
+    private val blurCache=HashMap<Int,RenderEffect>()
+    private var oldBlur=-1
+    private var newBlur=-1
+    private fun blur(v:View,amount:Float,old:Boolean){
+        if(Build.VERSION.SDK_INT<31)return
+        val step=(amount*4f).toInt().coerceIn(0,4)
+        if((if(old)oldBlur else newBlur)==step)return
+        if(old)oldBlur=step else newBlur=step
+        v.setRenderEffect(if(step==0)null else blurCache.getOrPut(step){
+            val radius=step*2.5f*host.resources.displayMetrics.density
+            RenderEffect.createBlurEffect(radius,radius,Shader.TileMode.CLAMP)
+        })
+    }
+    private fun prepareShared(){
+        if(mode!=0)return
+        val reverse=direction<0
+        val row=if(reverse)newList?.sharedRow(returnKey) else oldList?.sharedRow(selectedKey)
+        val from=if(reverse)bounds(oldImage)?:previousBounds else row?.art?:selectedBounds
+        val to=if(reverse)row?.art?:returnBounds else bounds(newImage)?:bounds(newHero)
+        val bitmap=if(reverse)previous?:row?.bitmap else selected?:row?.bitmap
+        if(bitmap!=null&&!bitmap.isRecycled&&visible(from)&&visible(to)){
+            cover=LibraryCoverMotion(host,bitmap,from!!,to!!,if(reverse)heroRadius else rowRadius,if(reverse)rowRadius else heroRadius,reverse)
+            sharedList=if(reverse)newList else oldList
+            sharedKey=if(reverse)returnKey else selectedKey
+            sharedList?.hideSharedRow(sharedKey,true,false)
+            maskedImage=if(reverse)oldImage else newImage
+            maskedImageVisibility=maskedImage?.visibility?:View.VISIBLE
+            maskedImage?.visibility=View.INVISIBLE
+            val startTitle=if(reverse)LibrarySharedTitle.anchor(host,oldTitle) else row?.title
+            val endTitle=if(reverse)row?.title else LibrarySharedTitle.anchor(host,newTitle)
+            if(startTitle!=null&&endTitle!=null&&startTitle.text==endTitle.text){
+                title=LibrarySharedTitle(host,startTitle,endTitle)
+                sharedHeaderTitle=if(reverse)oldTitle else newTitle
+                headerTitleAlpha=sharedHeaderTitle?.alpha?:1f
+                sharedHeaderTitle?.alpha=0f
+                sharedList?.hideSharedRow(sharedKey,true,true)
+            }
+        }
+        incoming.bringToFront()
+        outgoing.pivotX=outgoing.width*.5f;outgoing.pivotY=outgoing.height*.35f
+        incoming.pivotX=incoming.width*.5f;incoming.pivotY=incoming.height*.35f
+    }
     private fun smooth(v:Float):Float {val p=v.coerceIn(0f,1f);return p*p*(3f-2f*p)}
     private fun apply(value:Float){
         progress=if(value.isFinite())NavigationMotion.clamp(value) else progress
         if(!ready||ended)return
         frames++
-        if(mode!=1)NavigationMotion.drag(frame,progress,viewport.width.toFloat(),if(interactive)horizontalSign else if(direction<0)1f else -1f)
-        else NavigationMotion.enter(frame,progress,0f,direction<0)
-        outgoing.alpha=frame.oldAlpha
-        outgoing.translationX=frame.oldX;outgoing.translationY=frame.oldY
-        incoming.alpha=frame.newAlpha
-        incoming.translationX=frame.newX;incoming.translationY=frame.newY
-        // Taps animate the actual list, not the rectangular view holding it.
-        // Both content surfaces move together; no secondary list animation.
-        if(!motionLogged&&progress in 0.12f..0.88f){motionLogged=true;android.util.Log.i("TarjaMotion","librarySlide active=true reverse="+(direction<0)+" scale=1.0")}
+        val p=progress
+        val reverse=direction<0
+        // Both directions use the same normalized transition, reversed on back.
+        // The shared artwork is a separate overlay in window coordinates.
+        outgoing.translationX=0f;outgoing.translationY=0f
+        incoming.translationX=0f;incoming.translationY=0f
+        outgoing.alpha=1f-smooth((p/.72f).coerceIn(0f,1f))
+        incoming.alpha=smooth(((p-.10f)/.90f).coerceIn(0f,1f))
+        val outScale=if(mode==1)1f else if(reverse)1f+.055f*p else 1f-.055f*p
+        val inScale=if(mode==1)1f else if(reverse).945f+.055f*p else 1.055f-.055f*p
+        outgoing.scaleX=outScale;outgoing.scaleY=outScale
+        incoming.scaleX=inScale;incoming.scaleY=inScale
+        if(mode==0){blur(outgoing,p,true);blur(incoming,1f-p,false)}
+        cover?.frame(p);title?.frame(p)
+        if(!motionLogged&&p in 0.12f..0.88f){motionLogged=true;android.util.Log.i("TarjaMotion","libraryShared active=true reverse="+reverse+" artwork="+(cover!=null))}
+
     }
     // Re-grab an already settling interactive scene without recreating either surface.
     fun resume():Float {
@@ -131,7 +184,7 @@ class LibrarySurfaceTransition(
         animation=if(interactive)NativeMotion.settleGesture(progress,end,velocity,update,done)
             else NativeMotion.tweenFloat(progress,end,duration,update,done)
     }
-    private fun reset(v:View){v.clipBounds=null;v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.pivotX=v.width*.5f;v.pivotY=v.height*.5f}
+    private fun reset(v:View){if(Build.VERSION.SDK_INT>=31)v.setRenderEffect(null);v.clipBounds=null;v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.pivotX=v.width*.5f;v.pivotY=v.height*.5f}
     private fun finish(commit:Boolean,notify:Boolean){
         if(ended)return
         ended=true
@@ -144,7 +197,7 @@ class LibrarySurfaceTransition(
         val rowList=sharedList
         val headerTitle=sharedHeaderTitle
         newList?.let{reset(it)};oldList?.let{reset(it)}
-        if(commit){reset(incoming);outgoing.alpha=0f}else{reset(outgoing);incoming.alpha=0f}
+        reset(incoming);reset(outgoing);if(commit)outgoing.alpha=0f else incoming.alpha=0f
         for(piece in childPieces){
             val v=piece.view
             reset(v);v.alpha=piece.alpha;v.pivotX=piece.pivotX;v.pivotY=piece.pivotY
