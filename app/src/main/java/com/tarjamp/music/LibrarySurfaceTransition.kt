@@ -164,12 +164,12 @@ class LibrarySurfaceTransition(
         cover?.let{art->
             val reveal=p>=1f
             val expanded=if(reverse)1f-raw else raw
-            val handoff=if(dimmer!=null)smooth((expanded-.48f)/.52f) else if(!reverse&&reveal)1f else 0f
+            val handoff=smooth((expanded-.54f)/.46f)
             dimmer?.alpha=dimAlpha*handoff
             heroChrome?.alpha=chromeAlpha*smooth((expanded-.30f)/.70f)
             if(handoff>0f){
                 maskedImage?.visibility=maskedImageVisibility
-                maskedImage?.alpha=maskedImageAlpha
+                maskedImage?.alpha=maskedImageAlpha*handoff
             }else maskedImage?.visibility=View.INVISIBLE
             if(reverse&&reveal!=revealedRow){
                 revealedRow=reveal

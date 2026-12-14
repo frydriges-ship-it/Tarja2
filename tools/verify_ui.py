@@ -368,7 +368,13 @@ try:
     tap_label(studio,"Классический")
     tap_label(wait_label("08-classic","Куб"),"Куб")
     shot("08-appearance")
-    tap_label(wait_label("08-preview","Отмена"),"Отмена")
+    tap_label(wait_label("08-preview","Применить"),"Применить")
+    tap_label(wait_label("08-applied","Оформление"),"Оформление")
+    saved=wait_label("08-reopened","Куб")
+    for option in ("Классический","Куб"):
+        if not any(label_matches(n,option) and n.get("selected")=="true" for n in saved.iter("node")):
+            raise AssertionError("Lost appearance option "+option)
+    tap_label(saved,"Отмена")
     settings=wait_label("08-settings-return","Звук")
     tap_label(settings,"Звук")
     sound=wait_label("08-sound","Переходы между треками")

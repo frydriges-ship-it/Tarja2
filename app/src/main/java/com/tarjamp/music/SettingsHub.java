@@ -128,7 +128,7 @@ final class SettingsHub {
     void range(String title,String key,int min,int max,int value,String unit){
         h.audioValueSlider(list,title,min,max,Math.max(min,Math.min(max,h.designInt(key,value))),n->n+unit,n->{
             h.prefs.edit().putInt(key,n).apply();
-            h.parkedPlayer=null;
+            h.parkedPlayer=null;h.parkedFolders.clear();
             h.loadDesign();
         });
     }
@@ -138,7 +138,7 @@ final class SettingsHub {
         sw.setMinimumHeight(dp(50));sw.setChecked(h.designFlag(key,initial));
         sw.setOnCheckedChangeListener((v,on)->{
             h.prefs.edit().putBoolean(key,on).apply();
-            h.parkedPlayer=null;h.loadDesign();h.applyWindowBehavior();
+            h.parkedPlayer=null;h.parkedFolders.clear();h.loadDesign();h.applyWindowBehavior();
         });
         h.add(list,sw);
     }
@@ -150,10 +150,12 @@ final class SettingsHub {
                 flag("Предыдущий трек с начала","previousRestart",true);
                 break;
             case 1:
+                h.add(list,h.settingsLink("editor","Вид плеера","Размер, материал и смена обложки",()->new AppearanceStudio(h)));
                 section("Обложка");
                 if(!h.fullBleed())range("Размер обложки","playingArtSize",55,100,86,"%");
-                range("Масштаб на паузе","pausedArtSize",105,112,105,"%");
+                range("Масштаб на паузе","pausedArtSize",101,112,105,"%");
                 range("Смена обложки","artTransitionMs",240,1000,540," мс");
+                if(!h.fullBleed())range("Скругление","radius",0,48,16," dp");
                 section("Отражение");
                 range("Яркость","playerMirrorOpacity",0,100,55,"%");
                 range("Глубина","playerMirrorDepth",0,100,22,"%");
@@ -210,7 +212,7 @@ final class SettingsHub {
     void open(int id){
         h.hubY=0;h.hubGroup=id;
         render();sc.scrollTo(0,0);
-        if(h.motion){list.setTranslationX(dp(20));list.setAlpha(.55f);NativeMotion.transform(list,0,0,1,1,200,null);}
+        if(h.motion){list.setTranslationY(dp(10));list.setScaleX(.98f);list.setScaleY(.98f);list.setAlpha(0f);NativeMotion.transform(list,0,0,1,1,300,null);}
     }
     void render(){
         list.removeAllViews();
@@ -218,8 +220,8 @@ final class SettingsHub {
         boolean inside=q.isEmpty()&&h.hubGroup>=0&&h.hubGroup<groups.size();
         heading.setText(inside?groups.get(h.hubGroup).name:"Настройки");
         search.setVisibility(inside?View.GONE:View.VISIBLE);
-        if(q.isEmpty()&&(!inside||h.hubGroup==1||h.hubGroup==2||h.hubGroup==5)){
-            h.add(list,h.settingsLink("editor","Оформление","Вид плеера, материал, переходы и ЦУНАМИ",()->new AppearanceStudio(h)));
+        if(q.isEmpty()&&!inside){
+            h.add(list,h.settingsLink("editor","Оформление",(h.fullBleed()?"От края до края":"Классический")+"  ·  "+(h.liquid()?"Стекло":"Матовый")+"  ·  "+AppearanceStudio.transitions[Math.max(0,Math.min(8,h.designInt("artTransition",0)))],()->new AppearanceStudio(h)));
             h.gap(list,8);
         }
         if(inside){
@@ -229,13 +231,13 @@ final class SettingsHub {
                 h.add(list,h.settingsLink("forward",e.title,e.detail,e.open));
             direct(id);
             if(id!=0&&id!=3&&id!=4){
-                if(id==1||id==2||id==5){
+                if(id==1){
                     boolean expanded=expandedGroup==id;
                     h.add(list,h.settingsLink("editor",expanded?"Свернуть":"Подробные настройки",g.caption,()->{
-                        expandedGroup=expanded?-1:id;render();
+                        expandedGroup=expanded?-1:id;render();if(h.motion){list.setAlpha(.65f);NativeMotion.transform(list,0,0,1,1,230,null);}
                     }));
                     if(!expanded)return;
-                }else section("Подробные настройки");
+                }else section(id==2?"Выбор музыки и вид волны":id==5?"Стиль и управление":"Система");
                 for(Entry e:g.entries){
                     if(id==2&&e.title.equals("Случайность"))continue;
                     h.add(list,h.settingsLink("forward",e.title,e.detail,e.open));
@@ -245,36 +247,27 @@ final class SettingsHub {
         }
         expandedGroup=-1;
         if(!q.isEmpty()&&"оформление материал стекло матовый куб веер классический цунами".contains(q))
-            h.add(list,h.settingsLink("editor","Оформление","Вид плеера, материал, переходы и ЦУНАМИ",()->new AppearanceStudio(h)));
-        LinearLayout pair=null;
+            h.add(list,h.settingsLink("editor","Оформление",(h.fullBleed()?"От края до края":"Классический")+"  ·  "+(h.liquid()?"Стекло":"Матовый")+"  ·  "+AppearanceStudio.transitions[Math.max(0,Math.min(8,h.designInt("artTransition",0)))],()->new AppearanceStudio(h)));
+        int[] order={1,5,0,2,4,3,6};
+        LinearLayout block=null;
         HashSet<String> seen=new HashSet<>();
-        for(int i=0;i<groups.size();i++){
+        for(int i:order){
             Group g=groups.get(i);
             final int id=i;
             if(q.isEmpty()){
-                if(i==6||h.getResources().getConfiguration().screenWidthDp<320){
-                    h.add(list,h.settingsLink(g.icon,g.name,g.caption,()->open(id)));
-                    continue;
+                if(i==1||i==0||i==4){
+                    section(i==1?"Экран и управление":i==0?"Воспроизведение":"Музыка и приложение");
+                    block=h.vertical();block.setBackground(h.shape(h.panel,19));h.add(list,block);
                 }
-                if(i%2==0){
-                    pair=h.horizontal();pair.setMinimumHeight(dp(122));pair.setBaselineAligned(false);
-                    h.add(list,pair);h.gap(list,10);
-                }else h.gap(pair,10);
-                LinearLayout tile=h.vertical();
-                tile.setPadding(dp(14),dp(12),dp(10),dp(10));
-                tile.setBackground(h.shape(h.panel,20));
-                TextView icon=h.glyph(g.icon,h.accent,22,()->open(id));
-                icon.setClickable(false);icon.setFocusable(false);
-                tile.addView(icon,new LinearLayout.LayoutParams(dp(26),dp(28)));
-                h.gap(tile,6);
-                TextView name=h.text(g.name,17,h.fg);
-                name.setTypeface(FontCatalog.medium(h.fontStyle));h.add(tile,name);
-                TextView detail=h.text(g.caption,12,h.muted);detail.setMaxLines(2);
-                detail.setEllipsize(TextUtils.TruncateAt.END);h.add(tile,detail);
-                tile.setOnClickListener(v->open(id));
-                h.press(tile);
-                pair.addView(tile,new LinearLayout.LayoutParams(0,-2,1f));
-                tile.setMinimumHeight(dp(122));
+                LinearLayout row=h.horizontal();row.setPadding(dp(15),dp(8),dp(12),dp(8));
+                row.setMinimumHeight(dp(58));
+                TextView icon=h.glyph(g.icon,h.accent,21,()->open(id));icon.setClickable(false);icon.setFocusable(false);
+                row.addView(icon,dp(26),dp(32));h.gap(row,12);
+                LinearLayout copy=h.vertical();
+                TextView name=h.text(g.name,16,h.fg);name.setTypeface(FontCatalog.medium(h.fontStyle));h.add(copy,name);
+                TextView detail=h.text(g.caption,12,h.muted);detail.setMaxLines(2);h.add(copy,detail);
+                h.weighted(row,copy);row.addView(h.text("›",22,h.muted));
+                row.setOnClickListener(v->open(id));h.press(row);h.add(block,row);
             }else for(Entry e:g.entries)if((g.name+" "+e.title+" "+e.detail).toLowerCase(Locale.ROOT).contains(q)&&seen.add(e.title))
                 h.add(list,h.settingsLink(g.icon,e.title,g.name,e.open));
         }
