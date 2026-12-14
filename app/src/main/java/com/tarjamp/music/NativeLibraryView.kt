@@ -31,6 +31,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     private val folder=host.leaf(host.folderPath)
     private val layout:LinearLayoutManager=if(grid)GridLayoutManager(host,geometry.count()) else LinearLayoutManager(host)
     private var entries:List<MainActivity.LibraryEntry> = emptyList()
+    private var collapseStart=0
     private var restoring=false
     private var pending:IntArray?=null
     private var hiddenCover:String?=null
@@ -58,7 +59,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         list.addOnScrollListener(object:RecyclerView.OnScrollListener(){
             override fun onScrollStateChanged(recyclerView:RecyclerView,newState:Int){
                 if(newState==RecyclerView.SCROLL_STATE_IDLE&&active()&&!host.screenAnimating&&!restoring){
-                    val h=host.bannerHeight();if(h>0&&h<host.bannerFullHeight)host.setBannerCollapsed(h<host.bannerFullHeight/2,true)
+                    val h=host.bannerHeight();if(h>0&&h<host.bannerFullHeight)host.setBannerCollapsed(h<host.bannerFullHeight*(if(collapseStart>host.bannerFullHeight/2).68f else .32f),true)
                     host.rememberLibraryPosition()
                 }
             }
@@ -86,6 +87,9 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     private fun span(e:MotionEvent)=if(e.pointerCount<2)0f else kotlin.math.hypot((e.getX(1)-e.getX(0)).toDouble(),(e.getY(1)-e.getY(0)).toDouble()).toFloat()
     override fun dispatchTouchEvent(e:MotionEvent):Boolean{
         val action=e.actionMasked
+        if(action==MotionEvent.ACTION_DOWN&&active()&&host.bannerContent!=null){
+            host.cancelBannerMotion();collapseStart=host.bannerHeight()
+        }
         if(!zooming&&action==MotionEvent.ACTION_POINTER_DOWN&&e.pointerCount==2&&active()&&!host.screenAnimating&&!host.selectingTracks){
             zoomStart=span(e)
             if(zoomStart>host.dp(12f)){
@@ -233,6 +237,14 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
                 if(appearance==2)setStroke(host.dp(1f),host.blend(host.bg,host.fg,.16f))
             }
             name.setTextColor(if(current)host.accent else host.fg)
+            if(current&&!selected){
+                box.background=GradientDrawable().apply{
+                    setColor(host.blend(host.bg,host.accent,.20f))
+                    cornerRadius=host.dp(14f).toFloat()
+                    setStroke(host.dp(1f),host.blend(host.bg,host.accent,.52f))
+                }
+            }
+            box.isSelected=current||selected
             mask(id(e))
             art.alpha=1f
             updatePulse()

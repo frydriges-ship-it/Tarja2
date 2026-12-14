@@ -56,7 +56,7 @@ class LibraryCoverMotion @JvmOverloads constructor(
             path.reset();path.addRoundRect(rect,radii,Path.Direction.CW)
             canvas.drawPath(path,paint)
             val d=if(reverse)1f-p else p
-            val dark=if(sourceCrop==0f||targetCrop==0f){val v=((d-.48f)/.52f).coerceIn(0f,1f);v*v*(3f-2f*v)}else 0f
+            val dark=if(sourceCrop==0f||targetCrop==0f){val v=((d-.05f)/.95f).coerceIn(0f,1f);v*v*(3f-2f*v)}else 0f
             shadeMatrix.setScale(1f,rect.height());shadeMatrix.postTranslate(0f,rect.top)
             gradient.setLocalMatrix(shadeMatrix)
             shade.shader=gradient

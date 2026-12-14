@@ -34,8 +34,15 @@ final class CollectionStrip extends RecyclerView {
         if(end!=getPaddingRight())setPadding(0,0,end,0);
         super.onMeasure(width,MeasureSpec.makeMeasureSpec(rowHeight*Math.min(3,songs.size()),MeasureSpec.EXACTLY));
     }
+    void highlight(){
+        for(int i=0;i<getChildCount();i++){
+            Page page=(Page)getChildViewHolder(getChildAt(i));
+            for(Cell cell:page.cells)cell.highlight();
+        }
+    }
     void submit(ArrayList<Track> tracks){
-        songs=tracks;getAdapter().notifyDataSetChanged();requestLayout();
+        boolean changed=!songs.isEmpty()&&!tracks.isEmpty()&&songs.get(0).id!=tracks.get(0).id;
+        songs=tracks;if(changed)manager.scrollToPositionWithOffset(0,0);getAdapter().notifyDataSetChanged();requestLayout();
     }
     final class Page extends ViewHolder{
         final Cell[] cells=new Cell[3];
@@ -61,16 +68,23 @@ final class CollectionStrip extends RecyclerView {
             row.addView(more,h.dp(44),h.dp(48));
             row.setOnClickListener(v->{
                 if(position>=songs.size()||h.service==null)return;
-                h.startService(new Intent(h,PlayerService.class));h.service.setQueue(songs,position,false);h.refresh();
+                h.startService(new Intent(h,PlayerService.class));h.service.setQueue(songs,position,false);CollectionStrip.this.highlight();h.refresh();
             });
             row.setOnLongClickListener(v->{menu();return true;});
+        }
+        void highlight(){
+            if(position>=songs.size())return;
+            boolean selected=h.isPlayingTrack(songs.get(position));
+            name.setTextColor(selected?h.accent:h.fg);
+            row.setBackground(selected?h.shape(h.blend(h.bg,h.accent,.19f),14):null);
+            row.setSelected(selected);
         }
         void menu(){if(position<songs.size())h.trackMenu(songs.get(position));}
         void bind(int index){
             position=index;
             row.setVisibility(index<songs.size()?VISIBLE:INVISIBLE);
             if(index>=songs.size())return;
-            Track t=songs.get(index);name.setText(t.title);artist.setText(t.artist);h.loadThumb(art,t);
+            Track t=songs.get(index);name.setText(t.title);artist.setText(t.artist);h.loadThumb(art,t);highlight();
         }
     }
 }

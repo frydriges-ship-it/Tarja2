@@ -55,6 +55,8 @@ class LibrarySurfaceTransition(
     private var horizontalSign=1f
     private var motionLogged=false
     private var childHero:View?=null
+    private var dimmer:View?=null
+    private var dimAlpha=1f
     private var heroChrome:View?=null
     private var heroAlpha=1f
     private var chromeAlpha=1f
@@ -110,6 +112,8 @@ class LibrarySurfaceTransition(
             heroAlpha=childHero?.alpha?:1f
             heroChrome=(childHero as? FrameLayout)?.let{if(it.childCount>=3)it.getChildAt(it.childCount-1) else null}
             chromeAlpha=heroChrome?.alpha?:1f
+            dimmer=(childHero as? FrameLayout)?.let{if(it.childCount>=3)it.getChildAt(1) else null}
+            dimAlpha=dimmer?.alpha?:1f
             val startTitle=if(reverse)LibrarySharedTitle.anchor(host,oldTitle) else row?.title
             val endTitle=if(reverse)row?.title else LibrarySharedTitle.anchor(host,newTitle)
             if(startTitle!=null&&endTitle!=null&&startTitle.text==endTitle.text){
@@ -154,8 +158,19 @@ class LibrarySurfaceTransition(
         slide(p,reverse)
         cover?.let{art->
             val reveal=p>=1f
-            if(!reverse){maskedImage?.visibility=if(reveal)maskedImageVisibility else View.INVISIBLE;art.opacity(if(reveal)0f else 1f);heroChrome?.alpha=chromeAlpha*smooth((raw-.88f)/.12f)}
-            else {heroChrome?.alpha=chromeAlpha*(1f-smooth(raw/.18f));if(reveal!=revealedRow){revealedRow=reveal;sharedList?.hideSharedRow(sharedKey,!reveal,!reveal&&title!=null)};art.opacity(if(reveal)0f else 1f)}
+            val expanded=if(reverse)1f-raw else raw
+            val handoff=if(dimmer!=null)smooth((expanded-.73f)/.27f) else if(!reverse&&reveal)1f else 0f
+            dimmer?.alpha=dimAlpha*handoff
+            heroChrome?.alpha=chromeAlpha*smooth((expanded-.52f)/.48f)
+            if(handoff>0f){
+                maskedImage?.visibility=maskedImageVisibility
+                maskedImage?.alpha=maskedImageAlpha
+            }else maskedImage?.visibility=View.INVISIBLE
+            if(reverse&&reveal!=revealedRow){
+                revealedRow=reveal
+                sharedList?.hideSharedRow(sharedKey,!reveal,!reveal&&title!=null)
+            }
+            art.opacity(if(reveal&&reverse)0f else 1f-handoff)
             art.frame(p)
         };title?.frame(p)
         if(!motionLogged&&p in 0.12f..0.88f){motionLogged=true;android.util.Log.i("TarjaMotion","libraryShared active=true reverse="+reverse+" artwork="+(cover!=null))}
@@ -201,7 +216,7 @@ class LibrarySurfaceTransition(
         reset(incoming);reset(outgoing);if(commit)outgoing.alpha=0f else incoming.alpha=0f
         outgoing.clipBounds=originalOut
         incoming.clipBounds=originalIn
-        childHero?.let{reset(it);it.alpha=heroAlpha};heroChrome?.alpha=chromeAlpha
+        childHero?.let{reset(it);it.alpha=heroAlpha};heroChrome?.alpha=chromeAlpha;dimmer?.alpha=dimAlpha
         if(notify)completed.accept(commit)
         // These changes happen synchronously before the next draw.
         header?.visibility=maskedImageVisibility;header?.alpha=maskedImageAlpha

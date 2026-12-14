@@ -23,7 +23,7 @@ final class TsunamiDeck {
        int inset=Math.max(dp(26),host.libraryTopInset())+dp(12);
        if(library.getPaddingTop()!=inset)library.setPadding(dp(16),inset,dp(16),dp(24)+host.dockOverlapPx());
        if(height>0&&first.getLayoutParams()!=null)first.getLayoutParams().height=Math.max(dp(180),height);if(height>0&&library.getMinimumHeight()!=height)library.setMinimumHeight(height);super.onMeasure(ws,hs);}};
-   scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{float f=Math.max(0,Math.min(1,y/(float)Math.max(1,first.getHeight())));hero.back.setAlpha(1-f*f*(3-2*f));});scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(true);scroll.setBackgroundColor(Color.TRANSPARENT);
+   scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{float f=Math.max(0,Math.min(1,y/(float)Math.max(1,first.getHeight())));hero.back.setAlpha(1-f*f*(3-2*f));if(light!=null&&f>.75f)light.invalidate();});scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(true);scroll.setBackgroundColor(Color.TRANSPARENT);
    first.addView(hero,new LinearLayout.LayoutParams(-1,0,1));recentSize=host.designInt("tsunamiRecentSize",62);
    if(host.designFlag("tsunamiRecentWheel",true)){
      recentHeading=host.text("Недавние треки",14,Color.WHITE);recentHeading.setPadding(dp(16),0,dp(16),dp(4));recentHeading.setTypeface(FontCatalog.medium(host.fontStyle));host.add(first,recentHeading);
@@ -39,7 +39,7 @@ final class TsunamiDeck {
  void openWave(){scrollSection(false);}
  void scrollSection(boolean showLibrary){if(scroll==null)return;if(scrollMotion!=null){scrollMotion.cancel();scrollMotion=null;}revealPending=showLibrary;scroll.post(()->{if(!scroll.isAttachedToWindow()){revealPending=false;return;}int from=scroll.getScrollY(),to=showLibrary?library.getTop():0;if(!host.motionFor("screenMotion")||Math.abs(to-from)<2){scroll.scrollTo(0,to);revealPending=false;return;}scrollMotion=NativeMotion.tweenFloat(from,to,host.motionTime(.78f,220,330),p->scroll.scrollTo(0,Math.round(p)),()->{scrollMotion=null;revealPending=false;});});}
  void scaleWheel(){if(wheel==null||wheel.getWidth()<=0)return;float center=wheel.getScrollX()+wheel.getWidth()*.5f;float range=Math.max(1,dp(recentSize+12)*2);for(int i=0;i<wheelRow.getChildCount();i++){View v=wheelRow.getChildAt(i);float f=Math.max(0,1-Math.abs(center-(v.getLeft()+v.getRight())*.5f)/range);float scale=.78f+.22f*f;v.setScaleX(scale);v.setScaleY(scale);v.setAlpha(.60f+.40f*f);}}
- CollectionStrip fresh;long latestStamp=Long.MIN_VALUE;
+ CollectionMark light;CollectionStrip fresh;long latestStamp=Long.MIN_VALUE;
  int generation;
  java.util.concurrent.Future<?> pending;
  void count(String name,int n){
@@ -48,7 +48,8 @@ final class TsunamiDeck {
  }
  void refresh(){
    count("Плейлисты",host.playlists.size());count("Избранное",host.favorites.size());
-   Track current=host.service==null?null:host.service.current();long id=current==null?-1:current.id;long next=host.tracks.size()*31L+(host.tracks.isEmpty()?0:host.tracks.get(host.tracks.size()-1).id);if(id==lastTrack&&next==stamp)return;lastTrack=id;stamp=next;
+   Track current=host.service==null?null:host.service.current();long id=current==null?-1:current.id;long next=host.tracks.size()*31L+(host.tracks.isEmpty()?0:host.tracks.get(host.tracks.size()-1).id);if(id!=lastTrack)fresh.highlight();if(id==lastTrack&&next==stamp)return;lastTrack=id;stamp=next;
+   boolean rebuildStrip=latestStamp!=next;
    int request=++generation;
    if(pending!=null)pending.cancel(true);
    ArrayList<Track> snapshot=new ArrayList<>(host.tracks);
@@ -78,10 +79,11 @@ final class TsunamiDeck {
      while(!source.isEmpty()){Track t=source.poll();if(t.id!=id)picks.add(0,t);}
      if(current!=null)picks.add(0,current);
      if(picks.size()>24)picks.remove(24);
+     if(rebuildStrip)snapshot.sort(MainActivity.BY_ADDED.reversed());
      library.post(()->{
        if(host.destroyed||host.mixDeck!=this||generation!=request)return;
        count("Артисты",artists.size());count("Альбомы",albums.size());count("Папки",folders.size());
-       if(latestStamp!=next){latestStamp=next;fresh.submit(snapshot);}
+       if(rebuildStrip){latestStamp=next;fresh.submit(snapshot);}
        if(wheelEnabled)bindPicks(picks,fallback);
      });
    });
@@ -91,10 +93,14 @@ final class TsunamiDeck {
    int side=dp(recentSize),margin=dp(5);for(int i=0;i<picks.size();i++){Track t=picks.get(i);final int index=i;ImageView image=new ImageView(host);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setBackground(host.shape(0xff292936,12));image.setClipToOutline(true);image.setContentDescription(t.title+" · "+t.artist);host.loadThumb(image,t);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(side,side);lp.leftMargin=margin;lp.rightMargin=margin;wheelRow.addView(image,lp);image.setOnClickListener(v->{if(host.service==null)return;host.startService(new Intent(host,PlayerService.class));host.service.setQueue(new ArrayList<>(picks),index,false);host.refresh();});image.setOnLongClickListener(v->{host.trackMenu(t);return true;});}
    wheel.post(()->{if(wheel.getWidth()<=0)return;int pad=Math.max(0,(wheel.getWidth()-side)/2-margin);wheelRow.setPadding(pad,0,pad,0);wheel.post(()->{wheel.scrollTo(0,0);scaleWheel();});});
  }
+ TextView symbol(String icon,int size){
+   TextView v=host.glyph(icon,host.fg,size,()->{});v.setClickable(false);v.setFocusable(false);
+   return v;
+ }
  void buildLibrary(){
    FrameLayout banner=new FrameLayout(host);
    banner.setBackground(host.shape(0xff00ac41,20));banner.setClipToOutline(true);
-   banner.addView(new CollectionMark(host,-1),-1,-1);
+   light=new CollectionMark(host);banner.addView(light,-1,-1);
    LinearLayout message=host.vertical();message.setGravity(Gravity.CENTER);
    message.setPadding(dp(6),dp(10),dp(6),dp(10));
    TextView intro=host.text("Моя волна по коллекции",14,Color.WHITE);
@@ -102,11 +108,13 @@ final class TsunamiDeck {
    TextView start=host.text("▶  ЦУНАМИ",21,Color.WHITE);start.setGravity(Gravity.CENTER);
    start.setTypeface(FontCatalog.medium(host.fontStyle));host.add(message,start);
    banner.addView(message,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
+   android.graphics.drawable.GradientDrawable edge=host.shape(Color.TRANSPARENT,20);
+   edge.setStroke(dp(1),0x51ffffff);banner.setForeground(edge);
    banner.setMinimumHeight(dp(74));banner.setContentDescription("Запустить волну");
    banner.setOnClickListener(v->host.startMix());host.press(banner);host.add(library,banner);
    host.gap(library,20);
    LinearLayout all=host.horizontal();all.setGravity(Gravity.CENTER_VERTICAL);
-   all.addView(new CollectionMark(host,0),dp(68),dp(68));host.gap(all,12);
+   all.addView(symbol("music",34),dp(68),dp(68));host.gap(all,12);
    LinearLayout words=host.vertical();LinearLayout title=host.horizontal();title.setGravity(Gravity.CENTER_VERTICAL);
    TextView name=host.text("Все треки",23,host.fg);name.setTypeface(FontCatalog.medium(host.fontStyle));
    title.addView(name);
@@ -120,7 +128,7 @@ final class TsunamiDeck {
    String[] names={"Папки","Артисты","Альбомы","Плейлисты","Избранное"};
    for(int i=0;i<names.length;i++){
      String section=names[i];LinearLayout row=host.horizontal();row.setGravity(Gravity.CENTER_VERTICAL);
-     row.setPadding(dp(5),dp(6),0,dp(6));row.addView(new CollectionMark(host,i+1),dp(46),dp(46));host.gap(row,16);
+     row.setPadding(dp(5),dp(6),0,dp(6));row.addView(symbol(new String[]{"folder","artist","album","queue","heart"}[i],25),dp(46),dp(46));host.gap(row,16);
      TextView label=host.text(section,18,host.fg);label.setTypeface(FontCatalog.medium(host.fontStyle));host.weighted(row,label);
      TextView count=host.text("",14,host.muted);count.setTag("collection-count:"+section);row.addView(count);
      TextView arrow=host.glyph("forward",host.muted,16,()->{});arrow.setClickable(false);arrow.setFocusable(false);
