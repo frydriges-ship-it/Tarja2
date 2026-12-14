@@ -243,7 +243,7 @@ final class SettingsHub {
                     continue;
                 }
                 if(i%2==0){
-                    pair=h.horizontal();pair.setBaselineAligned(false);
+                    pair=h.horizontal();pair.setMinimumHeight(dp(122));pair.setBaselineAligned(false);
                     h.add(list,pair);h.gap(list,10);
                 }else h.gap(pair,10);
                 LinearLayout tile=h.vertical();
@@ -259,7 +259,7 @@ final class SettingsHub {
                 detail.setEllipsize(TextUtils.TruncateAt.END);h.add(tile,detail);
                 tile.setOnClickListener(v->open(id));
                 h.press(tile);
-                pair.addView(tile,new LinearLayout.LayoutParams(0,-1,1f));
+                pair.addView(tile,new LinearLayout.LayoutParams(0,-2,1f));
                 tile.setMinimumHeight(dp(122));
             }else for(Entry e:g.entries)if((g.name+" "+e.title+" "+e.detail).toLowerCase(Locale.ROOT).contains(q)&&seen.add(e.title))
                 h.add(list,h.settingsLink(g.icon,e.title,g.name,e.open));
