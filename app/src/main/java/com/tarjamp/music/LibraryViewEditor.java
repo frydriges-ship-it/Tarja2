@@ -10,9 +10,9 @@ import android.widget.*;
 final class LibraryViewEditor {
  final MainActivity h;final Dialog dialog;final LinearLayout root,controls,presets;final Preview preview;final TextView modeLabel;
  final int[] style=new int[LibraryStyle.KEYS.length];
- LibraryGeometry draft;boolean applying;
+ LibraryGeometry draft;boolean applying;int heightScale;boolean heightEdited;
  LibraryViewEditor(MainActivity host){
-  h=host;for(int i=0;i<style.length;i++)style[i]=LibraryStyle.get(h,i);draft=LibraryAppearance.read(h);dialog=new Dialog(h);root=h.vertical();root.setPadding(h.dp(16),h.dp(10),h.dp(16),h.dp(12));root.setBackground(h.skin.sheet());
+  h=host;heightScale=LibraryStyle.height(h);for(int i=0;i<style.length;i++)style[i]=LibraryStyle.get(h,i);draft=LibraryAppearance.read(h);dialog=new Dialog(h);root=h.vertical();root.setPadding(h.dp(16),h.dp(10),h.dp(16),h.dp(12));root.setBackground(h.skin.sheet());
   View handle=new View(h);handle.setBackground(h.shape(h.muted,3));LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(h.dp(32),h.dp(4));hp.gravity=Gravity.CENTER;root.addView(handle,hp);h.gap(root,10);
   LinearLayout header=h.horizontal();h.weighted(header,h.text("Вид: "+h.libraryTitle(),21,h.fg));header.addView(h.glyph("close",h.muted,22,()->dialog.dismiss()),new LinearLayout.LayoutParams(h.dp(44),h.dp(44)));h.add(root,header);
   modeLabel=h.text("",12,h.muted);h.add(root,modeLabel);h.gap(root,8);
@@ -20,10 +20,10 @@ final class LibraryViewEditor {
   ScrollView scroll=new ScrollView(h);scroll.setFillViewport(false);LinearLayout content=h.vertical();scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   presets=h.vertical();h.add(content,presets);controls=h.vertical();h.add(content,controls);rebuild();
   LinearLayout bottom=h.horizontal();h.weighted(bottom,h.button("Применить здесь",()->apply(false)));h.gap(bottom,8);h.weighted(bottom,h.button("Вся категория",()->new MuseDialogs.Builder(h).setTitle("Применить ко всей категории?").setMessage("Индивидуальные виды папок и разделов этой категории будут заменены. Сортировка и музыка не изменятся.").setNegativeButton("Отмена",null).setPositiveButton("Применить",(d,k)->apply(true)).show()));h.add(root,bottom);
-  TextView reset=h.text("Сбросить индивидуальный вид",13,h.accent);reset.setGravity(Gravity.CENTER);reset.setPadding(0,h.dp(10),0,0);reset.setOnClickListener(v->{h.rememberLibraryPosition();LibraryStyle.store(h,null,false);LibraryAppearance.reset(h,false);dialog.dismiss();h.build();});h.add(root,reset);
+  TextView reset=h.text("Сбросить индивидуальный вид",13,h.accent);reset.setGravity(Gravity.CENTER);reset.setPadding(0,h.dp(10),0,0);reset.setOnClickListener(v->{h.rememberLibraryPosition();LibraryStyle.setHeight(h,LibraryStyle.headerKind(h),-1,false);LibraryStyle.store(h,null,false);LibraryAppearance.reset(h,false);dialog.dismiss();h.build();});h.add(root,reset);
  }
  void show(){dialog.setContentView(root);Window w=dialog.getWindow();if(w!=null)w.setWindowAnimations(h.motionFor("sheetMotion")?R.style.TarjaSheetMotion:0);dialog.show();w=dialog.getWindow();if(w!=null){w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setGravity(Gravity.BOTTOM);w.setLayout(-1,(int)(h.getResources().getDisplayMetrics().heightPixels*.83f));}}
- void apply(boolean category){if(applying)return;applying=true;h.rememberLibraryPosition();LibraryStyle.store(h,style,category);LibraryAppearance.save(h,draft.free(),category);dialog.dismiss();h.build();}
+ void apply(boolean category){if(applying)return;applying=true;h.rememberLibraryPosition();if(heightEdited)LibraryStyle.setHeight(h,LibraryStyle.headerKind(h),heightScale,category);LibraryStyle.store(h,style,category);LibraryAppearance.save(h,draft.free(),category);dialog.dismiss();h.build();}
  void select(int mode){draft=new LibraryGeometry(mode,h.skin.rowArt,100,h.skin.rowGap,3,0,h.skin.listMetadata?2:1,h.listRadius);rebuild();}
  void update(){modeLabel.setText(LibraryGeometry.NAMES[draft.mode]+(draft.grid()?" · "+draft.count()+" столбцов":" · "+(draft.cover()?draft.artSize(true)+" dp":"без обложек")));preview.invalidate();}
  void options(String label,int key,String... names){
@@ -59,6 +59,7 @@ final class LibraryViewEditor {
    }
    h.add(presets,row);
   }
+  if(LibraryStyle.headerKind(h)!=null)h.audioValueSlider(controls,"Высота шапки",50,135,heightScale,n->n+"%",n->{heightScale=n;heightEdited=true;});
   options("ОФОРМЛЕНИЕ",0,"Чистый","Карточки","Контур");
   if(h.artistProfileRoute()&&h.artistAlbumFilter==null)options("ПРОФИЛЬ АРТИСТА",3,"Портрет","Панорама","Мини");
   if(h.filter.equals("Папки")&&!h.rootFolders())options("ВНУТРИ ПАПКИ",3,"Обложка","Панорама","Мини");

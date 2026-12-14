@@ -5,6 +5,34 @@ import android.content.SharedPreferences;
 /** Appearance independent of row geometry, so pinch zoom preserves it. */
 final class LibraryStyle {
     static final String[] KEYS={"surface","alignment","roundArt","header","travel","tempo"};
+    static final String[] HEADER_KINDS={"Папки","Артисты","Альбомы"};
+    static String headerKind(MainActivity h){
+        if(h.filter.equals("Папки")&&!h.rootFolders())return "Папки";
+        if(h.selectedGroup==null)return null;
+        if(h.filter.equals("Артисты"))return h.artistAlbumFilter==null?"Артисты":"Альбомы";
+        return h.filter.equals("Альбомы")?"Альбомы":null;
+    }
+    static String instance(MainActivity h,String kind){
+        String item=h.filter.equals("Папки")?h.folderPath:h.artistAlbumFilter!=null&&h.filter.equals("Артисты")?
+            AlbumArtKey.group(h.selectedGroup,h.artistAlbumFilter):h.selectedGroup;
+        return "hero."+kind+":"+item;
+    }
+    static int global(MainActivity h,String kind){return h.libraryPrefs().getInt("hero."+kind,100);}
+    static int height(MainActivity h){
+        String kind=headerKind(h);
+        return kind==null?100:h.libraryPrefs().getInt(instance(h,kind),global(h,kind));
+    }
+    static void setHeight(MainActivity h,String kind,int value,boolean all){
+        if(kind==null)return;
+        SharedPreferences p=h.libraryPrefs();SharedPreferences.Editor edit=p.edit();
+        if(all){
+            String key="hero."+kind;
+            for(String old:p.getAll().keySet())if(old.startsWith(key+":"))edit.remove(old);
+            edit.putInt(key,value);
+        }else if(value<0)edit.remove(instance(h,kind));
+        else edit.putInt(instance(h,kind),value);
+        edit.apply();h.parkedFolders.clear();
+    }
     static String scope(MainActivity h,int k){
         if(k==3&&h.filter.equals("Артисты")&&h.selectedGroup!=null)return h.filter+":"+h.selectedGroup;
         String s=h.librarySettingScope();

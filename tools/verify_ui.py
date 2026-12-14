@@ -393,6 +393,13 @@ try:
     time.sleep(.8)
     adb("shell","input","keyevent","4")
     hub=wait_label("08-settings-collapsed","Внешний вид")
+    tap_label(hub,"Медиатека")
+    height_panel=wait_label("08-heights","Высота шапок")
+    for category in ("Артисты","Папки","Альбомы"):
+        if not has_label(height_panel,category): raise AssertionError("Missing height slider "+category)
+    shot("08-heights")
+    adb("shell","input","keyevent","4")
+    hub=wait_label("08-after-heights","Внешний вид")
     tap_label(hub,"Плеер")
     wait_label("08-player-settings","Масштаб на паузе")
     shot("08-player-settings")

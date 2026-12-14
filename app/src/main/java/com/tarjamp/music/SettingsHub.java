@@ -196,6 +196,17 @@ final class SettingsHub {
                 h.add(list,h.settingsLink("folder","Сервисы Murglar","Открыть папки и послушать фрагменты",()->ServiceLibrary.show(h)));
                 break;
             case 4:
+                section("Высота шапок");
+                h.add(list,h.text("100% — исходный размер. Индивидуальная высота настраивается внутри раздела через «Вид списка».",13,h.muted));
+                for(String kind:LibraryStyle.HEADER_KINDS){
+                    h.audioValueSlider(list,kind,50,135,LibraryStyle.global(h,kind),n->n+"%",n->{
+                        h.libraryPrefs().edit().putInt("hero."+kind,n).apply();h.parkedFolders.clear();
+                    });
+                }
+                h.add(list,h.button("Вернуть размеры по умолчанию",()->{
+                    for(String kind:LibraryStyle.HEADER_KINDS)h.libraryPrefs().edit().remove("hero."+kind).apply();
+                    render();
+                }));
                 section("Список");
                 range("Размер названий","listText",12,22,16," sp");
                 range("Скругление обложек","listRadius",0,28,14," dp");
