@@ -167,7 +167,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         override fun getItemCount()=entries.size
         override fun onCreateViewHolder(parent:ViewGroup,viewType:Int)=Row()
         override fun onBindViewHolder(holder:Row,position:Int)=holder.bind(entries[position],position)
-        override fun onViewRecycled(holder:Row){holder.task?.cancel(true);host.thumbs.purge();holder.entry=null;super.onViewRecycled(holder)}
+        override fun onViewRecycled(holder:Row){holder.task?.let{it.cancel(true);(it as? Runnable)?.let{r->host.thumbs.remove(r)}};holder.task=null;holder.entry=null;super.onViewRecycled(holder)}
     }
     private inner class Row:RecyclerView.ViewHolder(LinearLayout(host)){
         private val box=itemView as LinearLayout
@@ -212,7 +212,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             more.setImageDrawable(PlayerIcon(if(track)if(selected)"check" else "more" else "forward",if(selected)host.accent else host.muted,host.dp(20f)));more.contentDescription=if(track)"Действия трека" else "Открыть";more.isClickable=track
         }
         fun bind(e:MainActivity.LibraryEntry,index:Int){
-            task?.cancel(true);host.thumbs.purge();entry=e;val track=e.kind=="track";val artist=e.kind=="group"&&filter=="Артисты"
+            task?.let{it.cancel(true);(it as? Runnable)?.let{r->host.thumbs.remove(r)}};entry=e;val track=e.kind=="track";val artist=e.kind=="group"&&filter=="Артисты"
             val rowGap=host.dp((if(geometry.custom())geometry.gap else host.skin.rowGap).toFloat());box.setPadding(host.dp(2f),rowGap,host.dp(2f),rowGap);if(!grid&&geometry.custom())box.minimumHeight=host.dp(44f)
             if(grid){val lp=box.layoutParams as RecyclerView.LayoutParams;val limit=((host.resources.configuration.screenWidthDp-host.skin.listInset*2)/geometry.count()/3).coerceAtLeast(0);lp.leftMargin=host.dp((if(geometry.custom())geometry.gap.coerceAtMost(limit) else host.skin.gridGap)/2f);lp.rightMargin=lp.leftMargin;box.layoutParams=lp}
             (art.background as? GradientDrawable)?.cornerRadius=host.dp((if(geometry.custom())geometry.radius else host.listRadius).toFloat()).toFloat()
@@ -225,7 +225,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             highlight(e)
             val key=host.entryKey(e)
             art.scaleType=ImageView.ScaleType.CENTER_CROP
-            val hit=if(art.visibility==View.GONE)null else host.customCache.get(key)?:e.track?.let{host.thumbCache.get(it.id)}
+            val hit=if(art.visibility==View.GONE)null else host.customCache.get(key)?:e.track?.let{host.thumbCache.get(it.id)?:host.artCache[it.id]}
             if(hit!=null)art.setImageBitmap(hit)else{art.setImageDrawable(PlayerIcon(if(artist)"artist" else if(e.kind=="folder")"folder" else if(e.kind=="playlist")"queue" else if(e.kind=="group"||e.kind=="artistAlbum")"album" else "music",host.muted,host.dp(28f)));art.scaleType=ImageView.ScaleType.CENTER_INSIDE}
             if(art.visibility!=View.GONE&&hit==null)task=host.thumbs.submit{
                 val bitmap=host.nativeLibraryArtwork(key,e.track,artist)

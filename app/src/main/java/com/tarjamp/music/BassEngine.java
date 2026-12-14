@@ -46,7 +46,8 @@ final class BassEngine{
  boolean switchWithTail(Track t){Source incoming=decode(t);if(incoming==null)return false;setVolume(incoming,0);if(!attach(incoming)){free(incoming);return false;}clearTail();tail=current;current=incoming;return true;}
  void clearTail(){free(tail);tail=null;}
  void master(float overall,float pan){try{call(api,"BASS_ChannelSetAttribute",mixer,flag(api,"BASS_ATTRIB_VOL"),Math.max(0,Math.min(1,overall)));call(api,"BASS_ChannelSetAttribute",mixer,flag(api,"BASS_ATTRIB_PAN"),pan);}catch(Throwable ignored){}}
- void manualVolumes(float overall,float pan,float gain,float f){master(overall,pan);setVolume(current,gain*FadeCurve.in(f));setVolume(tail,tailGain*FadeCurve.out(f));}
+ int fadeProfile;
+ void manualVolumes(float overall,float pan,float gain,float f){master(overall,pan);setVolume(current,gain*FadeCurve.incoming(f,fadeProfile));setVolume(tail,tailGain*FadeCurve.incoming(1-f,fadeProfile));}
  void cancelNext(){Source n=next;next=null;free(n);}
  boolean play(){try{started=bool(api,"BASS_ChannelPlay",mixer,false);return started;}catch(Throwable e){return false;}}
  // Read only the audible mixer buffer, never a decoding source. No microphone or extra decoder.
@@ -66,7 +67,7 @@ final class BassEngine{
  boolean ended(){if(current==null)return false;try{return position()>=Math.max(0,duration()-35)||num(mix,"BASS_Mixer_ChannelIsActive",current.handle)==flag(api,"BASS_ACTIVE_STOPPED");}catch(Throwable e){return position()>=Math.max(0,duration()-35);}}
  boolean seek(int ms){if(current==null)return false;try{int mode=flag(api,"BASS_POS_BYTE");long pos=lng(api,"BASS_ChannelSeconds2Bytes",current.handle,Math.max(0,Math.min(ms,Math.max(0,current.duration-20)))/1000d);if(pos<0)return false;int reset=0x10000;try{reset=flag(mix,"BASS_POS_MIXER_RESET");}catch(Throwable ignored){}boolean ok=bool(mix,"BASS_Mixer_ChannelSetPosition",current.handle,pos,mode|reset);if(!ok){ok=bool(mix,"BASS_Mixer_ChannelSetPosition",current.handle,pos,mode);if(ok)call(api,"BASS_ChannelSetPosition",mixer,0L,mode);}if(!ok){if(current.attached){bool(mix,"BASS_Mixer_ChannelRemove",current.handle);current.attached=false;}ok=bool(api,"BASS_ChannelSetPosition",current.handle,pos,mode);if(!attach(current))return false;if(ok)call(api,"BASS_ChannelSetPosition",mixer,0L,mode);}return ok;}catch(Throwable e){return false;}}
  void setVolume(Source s,float v){if(s!=null)try{call(api,"BASS_ChannelSetAttribute",s.handle,flag(api,"BASS_ATTRIB_VOL"),Math.max(0,Math.min(2,v)));}catch(Throwable ignored){}}
- void volumes(float overall,float pan,float gain,float nextGain,float f,boolean fading){master(overall,pan);float a=fading?FadeCurve.out(f):1,b=fading?FadeCurve.in(f):0;setVolume(current,gain*a);setVolume(next,nextGain*b);}
+ void volumes(float overall,float pan,float gain,float nextGain,float f,boolean fading){master(overall,pan);float a=fading?FadeCurve.incoming(1-f,fadeProfile):1,b=fading?FadeCurve.incoming(f,fadeProfile):0;setVolume(current,gain*a);setVolume(next,nextGain*b);}
  void sourceSpeed(Source s,float speed){if(s!=null&&s.frequency>0)try{call(api,"BASS_ChannelSetAttribute",s.handle,flag(api,"BASS_ATTRIB_FREQ"),s.frequency*speed);}catch(Throwable ignored){}}
  void speed(float speed){sourceSpeed(current,speed);sourceSpeed(next,speed);sourceSpeed(tail,speed);}
  void close(){boolean finish;synchronized(decodeLock){if(closed)return;closed=true;pause();finish=decoding==0;}if(finish)finishClose();}

@@ -25,6 +25,19 @@ def shot(name):
     print("Screenshot: "+name, flush=True)
     (OUT / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p", binary=True))
 
+def check_cover(name, channel):
+    # The fixture has red/green rings. Verify the artwork is in the top
+    # square on screen, even if MediaSession has the correct artwork.
+    frame=subprocess.check_output(["ffmpeg","-v","error","-i",str(OUT/(name+".png")),"-vf","scale=24:48","-pix_fmt","rgb24","-f","rawvideo","-"])
+    def contrast(x,y):
+        off=(y*24+x)*3
+        return frame[off+channel]-frame[off+1-channel]
+    for left,right in [(0,5),(9,15),(19,24)]:
+        values=[contrast(x,y) for x in range(left,right) for y in range(3,16)]
+        if sum(values)/len(values)<18:
+            raise AssertionError("Cover missing or misplaced in "+name+" at "+str(left))
+    print("Artwork visible across the top of "+name)
+
 def dump(name):
     print("Hierarchy: "+name, flush=True)
     error = None
@@ -298,7 +311,17 @@ try:
     adb("shell","input","keyevent","4")
     time.sleep(.8)
     adb("shell","input","keyevent","4")
-    wait_label("08-settings-collapsed","Внешний вид")
+    hub=wait_label("08-settings-collapsed","Внешний вид")
+    tap_label(hub,"Плеер")
+    wait_label("08-player-settings","Масштаб на паузе")
+    shot("08-player-settings")
+    adb("shell","input","keyevent","4")
+    hub=wait_label("08-settings-back","Внешний вид")
+    tap_label(hub,"ЦУНАМИ")
+    wait_label("08-wave-settings","Степень случайности")
+    shot("08-wave-settings")
+    adb("shell","input","keyevent","4")
+    wait_label("08-settings-home","Внешний вид")
     frames = adb("logcat", "-d", "-s", "TarjaMotion:I", "*:S")
     (OUT / "motion-frame-metrics.txt").write_text(frames, encoding="utf-8")
     enters=[int(n) for n in re.findall(r"libraryEnter frames=(\d+)",frames)]
@@ -325,6 +348,7 @@ try:
     tap_label(playing_list,"Открыть плеер")
     time.sleep(1)
     shot("10-playing-art-a")
+    check_cover("10-playing-art-a",0)
     glass = adb("logcat","-d","-s","TarjaGlass:I","*:S")
     (OUT/"glass-renderer.txt").write_text(glass,encoding="utf-8")
     if "Shader unavailable" in glass:
@@ -336,6 +360,7 @@ try:
     position=wait_media("11-pause","TarjaSmokeA",2)
     time.sleep(.6)
     shot("11-paused-art")
+    check_cover("11-paused-art",0)
     paused=wait_label("11-player-art","Обложка плеера")
     for key,choice,tag in [("Перемешивание","Случайные альбомы","order"),("Режим воспроизведения","Текущая папка","scope")]:
         node=next(n for n in paused.iter("node") if label_matches(n,key))
@@ -360,6 +385,7 @@ try:
         wait_audio_log("manual crossfade reused prepared source")
     time.sleep(1)
     shot("13-playing-next")
+    check_cover("13-playing-next",1)
     adb("shell","input","keyevent","4")
     wait_label("13-track-list","TarjaSmokeA")
     alive()
