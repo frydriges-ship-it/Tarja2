@@ -94,6 +94,8 @@ class LibrarySurfaceTransition(
     }
     private fun prepareShared(){
         if(mode!=0)return
+        val hero=(if(direction<0)oldHero else newHero) as? MainActivity.LibraryHeroFrame
+        if(hero!=null&&hero.hidden>0)return
         val reverse=direction<0
         val row=if(reverse)newList?.sharedRow(returnKey) else oldList?.sharedRow(selectedKey)
         val from=if(reverse)heroBounds(oldImage,oldHero)?:previousBounds else row?.art?:selectedBounds
@@ -155,11 +157,13 @@ class LibrarySurfaceTransition(
         val raw=progress
         val p=raw
         val reverse=direction<0
-        slide(p,reverse)
+        if(mode==1||sceneProfile==0){
+            NativeMotion.dissolve(outgoing,incoming,p,reverse,if(mode==1)0f else .055f)
+        }else slide(p,reverse)
         cover?.let{art->
             val reveal=p>=1f
             val expanded=if(reverse)1f-raw else raw
-            val handoff=if(dimmer!=null)smooth((expanded-.73f)/.27f) else if(!reverse&&reveal)1f else 0f
+            val handoff=if(dimmer!=null)smooth((expanded-.64f)/.36f) else if(!reverse&&reveal)1f else 0f
             dimmer?.alpha=dimAlpha*handoff
             heroChrome?.alpha=chromeAlpha*smooth((expanded-.52f)/.48f)
             if(handoff>0f){

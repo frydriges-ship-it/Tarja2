@@ -86,6 +86,17 @@ object NativeMotion {
         return Handle{val stop=Runnable{cancelled=true;anim.cancel()};if(Looper.myLooper()==Looper.getMainLooper())stop.run()else main.post(stop)}
     }
     @JvmStatic fun cancelView(view:View){views.remove(view)?.cancel()}
+    // Keep the chrome outside this pair. Progress is linear under the finger,
+    // already eased during automatic playback; both end poses are exact.
+    @JvmStatic fun dissolve(old:View,current:View,progress:Float,back:Boolean,amount:Float){
+        val p=progress.coerceIn(0f,1f)
+        val dir=if(back)-1f else 1f
+        val out=1f+dir*amount*p
+        val enter=1f-dir*amount*(1f-p)
+        old.scaleX=out;old.scaleY=out
+        current.scaleX=enter;current.scaleY=enter
+        old.alpha=1f-p;current.alpha=p
+    }
     @JvmStatic fun transform(view:View,x:Float,y:Float,alpha:Float,scale:Float,duration:Int,done:Runnable?){
         cancelView(view);val sx=view.translationX;val sy=view.translationY;val sa=view.alpha;val ss=view.scaleX
         val h=tweenFloat(0f,1f,duration,Consumer{p->if(view.isAttachedToWindow){view.translationX=sx+(x-sx)*p;view.translationY=sy+(y-sy)*p;view.alpha=sa+(alpha-sa)*p;view.scaleX=ss+(scale-ss)*p;view.scaleY=view.scaleX}},Runnable{views.remove(view);if(view.isAttachedToWindow)done?.run()})

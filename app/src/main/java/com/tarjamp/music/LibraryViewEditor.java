@@ -64,7 +64,7 @@ final class LibraryViewEditor {
   if(h.filter.equals("Папки")&&!h.rootFolders())options("ВНУТРИ ПАПКИ",3,"Обложка","Панорама","Мини");
   if(draft.grid())options("ПОДПИСИ",1,"Слева","По центру");
   options("ФОРМА ОБЛОЖКИ",2,"По радиусу","Круг");
-  options("ПЕРЕХОД",4,"Глубина","Сдвиг","Шторка");
+  options("ПЕРЕХОД",4,"Зум и затухание","Сдвиг","Шторка");
   options("СКОРОСТЬ",5,"Плавно","Обычно","Быстро");
   h.gap(controls,14);h.add(controls,h.label("РАЗМЕРЫ И ДЕТАЛИ"));
   draft=draft.free();

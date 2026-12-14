@@ -44,7 +44,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             if(dy>0&&h>0||dy<0&&!canScrollVertically(-1)&&h<host.bannerFullHeight){
                 host.cancelBannerMotion();val target=(h-dy).coerceIn(0,host.bannerFullHeight);host.applyBannerHeight(target)
                 if(consumed!=null){consumed[0]=0;consumed[1]=h-target}
-                if(offsetInWindow!=null){offsetInWindow[0]=0;offsetInWindow[1]=0}
+                if(offsetInWindow!=null){offsetInWindow[0]=0;offsetInWindow[1]=target-h}
                 return h!=target
             }
             return super.dispatchNestedPreScroll(dx,dy,consumed,offsetInWindow,type)
@@ -53,13 +53,14 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     private val alphabet=AlphabetRail()
     init{
         list.layoutManager=layout;list.adapter=rows;list.itemAnimator=null
+        if(host.bannerContent!=null)list.overScrollMode=View.OVER_SCROLL_NEVER
         list.setHasFixedSize(true);list.setItemViewCacheSize(20);layout.isItemPrefetchEnabled=true;layout.initialPrefetchItemCount=12;list.clipToPadding=false
         list.setPadding(host.dp(host.skin.listInset.toFloat()),0,host.dp(host.skin.listInset.toFloat()),host.dp(8f)+host.dockOverlapPx())
         list.isVerticalScrollBarEnabled=true
         list.addOnScrollListener(object:RecyclerView.OnScrollListener(){
             override fun onScrollStateChanged(recyclerView:RecyclerView,newState:Int){
                 if(newState==RecyclerView.SCROLL_STATE_IDLE&&active()&&!host.screenAnimating&&!restoring){
-                    val h=host.bannerHeight();if(h>0&&h<host.bannerFullHeight)host.setBannerCollapsed(h<host.bannerFullHeight*(if(collapseStart>host.bannerFullHeight/2).68f else .32f),true)
+                    val h=host.bannerHeight();if(h>0&&h<host.bannerFullHeight&&host.collapseAnimator==null)host.setBannerCollapsed(h<host.bannerFullHeight*(if(collapseStart>host.bannerFullHeight/2).68f else .32f),true)
                     host.rememberLibraryPosition()
                 }
             }
@@ -131,7 +132,16 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             }
             return true
         }
-        return super.dispatchTouchEvent(e)
+        val handled=super.dispatchTouchEvent(e)
+        if((action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)&&active()&&
+           host.bannerContent!=null&&!host.screenAnimating&&host.collapseAnimator==null){
+            val height=host.bannerHeight()
+            if(height in 1 until host.bannerFullHeight){
+                val threshold=if(collapseStart>host.bannerFullHeight/2).68f else .32f
+                host.setBannerCollapsed(height<host.bannerFullHeight*threshold,true)
+            }
+        }
+        return handled
     }
     private fun active()=host.libraryList===this
     private fun id(e:MainActivity.LibraryEntry)=if(e.kind=="track")"track:"+e.track.id else e.kind+":"+e.path

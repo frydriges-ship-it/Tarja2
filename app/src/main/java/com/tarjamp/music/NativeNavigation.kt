@@ -261,26 +261,16 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val artist=s.art?.destination==2||s.art?.destination==5
         if(artist){
             val raw=s.progress
-            val p=if(s.interactive)raw else smooth(raw)
-            old.alpha=1f-smooth(p)
-            current.alpha=smooth(p)
+            val p=raw
+            NativeMotion.dissolve(old,current,p,s.back,if(s.mode==1)0f else .035f)
             s.morph?.let{
                 it.progress=p
                 it.invalidateSelf()
-                s.heroChrome?.alpha=s.heroChromeAlpha*(if(s.back)1f-smooth(raw/.24f) else smooth((raw-.65f)/.35f))
+                s.heroChrome?.alpha=s.heroChromeAlpha*(if(s.back)1f-smooth(raw/.42f) else smooth((raw-.48f)/.52f))
             }
             return
         }
-        if(s.vertical)NavigationMotion.player(f,s.progress,container.height.toFloat(),s.back)
-        else if(s.interactive)NavigationMotion.drag(f,s.progress,container.width.toFloat(),s.sign)
-        else {
-            val p=s.progress
-            val offset=if(s.mode==1)0f else host.dp(36f).toFloat()*(if(s.back)-1f else 1f)
-            f.set(-offset*p*.45f,0f,offset*(1f-p),0f,1f-smooth(p),smooth(p))
-        }
-        old.alpha=f.oldAlpha;current.alpha=f.newAlpha
-        old.translationX=f.oldX;old.translationY=f.oldY
-        current.translationX=f.newX;current.translationY=f.newY
+        NativeMotion.dissolve(old,current,s.progress,s.back,if(s.mode==1)0f else if(s.stableChrome).045f else .032f)
         s.morph?.let{it.progress=s.progress;it.invalidateSelf()}
     }
 
@@ -290,12 +280,12 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val end=if(r.commit)1f else 0f
         val update=Consumer<Float>{if(active===s)apply(s,it)}
         val done=Runnable{if(active===s)complete(s,r.commit,true)}
-        if(s.interactive&&!s.playerReveal){
+        if(s.interactive){
             val remaining=kotlin.math.abs(end-s.progress)
             val speed=kotlin.math.abs(r.velocity).coerceAtMost(4f)
             val ms=(s.duration*(.25f+.48f*remaining)-speed*12f).toInt().coerceIn(85,270)
             s.motion=NativeMotion.tweenFloat(s.progress,end,ms,update,done)
-        }else if(s.interactive) s.motion=NativeMotion.settleGesture(s.progress,end,r.velocity,update,done)
+        }
         else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.playerReveal)s.duration.coerceIn(360,550) else if(s.vertical)s.duration.coerceIn(255,450) else if(s.library)s.duration.coerceIn(280,520) else s.duration.coerceIn(230,390),update,done)
     }
     private fun complete(s:Scene,commit:Boolean,notify:Boolean) {
