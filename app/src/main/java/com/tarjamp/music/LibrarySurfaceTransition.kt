@@ -149,11 +149,11 @@ class LibrarySurfaceTransition(
         if(!ready||ended)return
         frames++
         val raw=progress
-        val p=if(cover!=null)(raw/.88f).coerceIn(0f,1f) else raw
+        val p=if(cover!=null&&!interactive)(raw/.88f).coerceIn(0f,1f) else raw
         val reverse=direction<0
         slide(p,reverse)
         cover?.let{art->
-            val reveal=raw>=.88f
+            val reveal=p>=1f
             if(!reverse){maskedImage?.visibility=if(reveal)maskedImageVisibility else View.INVISIBLE;art.opacity(if(reveal)0f else 1f);heroChrome?.alpha=chromeAlpha*smooth((raw-.88f)/.12f)}
             else {heroChrome?.alpha=chromeAlpha*(1f-smooth(raw/.18f));if(reveal!=revealedRow){revealedRow=reveal;sharedList?.hideSharedRow(sharedKey,!reveal,!reveal&&title!=null)};art.opacity(if(reveal)0f else 1f)}
             art.frame(p)
@@ -162,6 +162,9 @@ class LibrarySurfaceTransition(
 
     }
     // Re-grab an already settling interactive scene without recreating either surface.
+    fun finishForInput(){
+        if(ready&&!ended&&(!interactive||pending!=null))finish(pending?.first?:true,true)
+    }
     fun resume():Float {
         if(!interactive||ended||pending==null)return -1f
         animation?.cancel();animation=null;pending=null
@@ -179,7 +182,7 @@ class LibrarySurfaceTransition(
         val update=Consumer<Float>{apply(it)}
         val done=Runnable{finish(commit,true)}
         animation?.cancel()
-        animation=if(interactive)NativeMotion.settleGesture(progress,end,velocity,update,done)
+        animation=if(interactive)NativeMotion.tweenFloat(progress,end,(105+125*kotlin.math.abs(end-progress)-12*kotlin.math.abs(velocity)).toInt().coerceIn(90,220),update,done)
             else NativeMotion.tweenFloat(progress,end,duration,update,done)
     }
     private fun reset(v:View){v.clipBounds=null;v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.pivotX=v.width*.5f;v.pivotY=v.height*.5f}
