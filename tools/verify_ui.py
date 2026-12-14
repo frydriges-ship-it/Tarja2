@@ -416,7 +416,7 @@ try:
         node=next(n for n in paused.iter("node") if label_matches(n,key))
         l,t,r,b=map(int,re.findall(r"[0-9]+",node.attrib["bounds"]))
         x,y=str((l+r)//2),str((t+b)//2)
-        adb("shell","input","swipe",x,y,x,y,"850")
+        adb("shell","input","swipe",x,y,x,y,"1800")
         wait_label("11-"+tag,choice)
         shot("11-"+tag)
         adb("shell","input","keyevent","4")
