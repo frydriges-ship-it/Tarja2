@@ -135,12 +135,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     LibraryCoverMotion libraryCoverMotion;
     final LinkedHashMap<String,RectF> coverReturnBounds=new LinkedHashMap<>();
     ArtMorph localCoverSeed;boolean localCoverReverse;
-    Bitmap deferredBannerArt;ImageView deferredBannerOwner;
     void clearLocalCoverMotion(){
         if(libraryCoverMotion!=null){libraryCoverMotion.close();libraryCoverMotion=null;}
         localCoverSeed=null;localCoverReverse=false;
-        if(deferredBannerOwner!=null&&deferredBannerOwner==bannerImage&&deferredBannerArt!=null)showBannerBitmap(deferredBannerOwner,deferredBannerArt);
-        deferredBannerArt=null;deferredBannerOwner=null;
     }
     Bitmap heroBitmap(){Drawable d=bannerImage==null?null:bannerImage.getDrawable();return d instanceof BitmapDrawable?((BitmapDrawable)d).getBitmap():null;}
     void prepareLibraryCover(NativeLibraryView owner){
@@ -199,6 +196,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             bannerFullHeight=full;libraryView=view;sortMode=sort;bannerCollapsed=collapsed;gridMode=grid;reverseSort=reverse;libraryVisited=visited;selectingTracks=selecting;selectedTracks.clear();selectedTracks.addAll(selected);
         }
     }
+    void parkFolderForRetry(String route,LinearLayout target){
+        if(body!=target||!route.equals(renderedScreen)||libraryList==null)return;
+        parkFolder(new LibrarySurfaceState());
+    }
     void rebuildLibrarySurface(String nextScreen,int direction){
         rememberLibraryPosition();cancelBannerMotion();ArtMorph selectedCover=pendingMorph;pendingMorph=null;String selectedRow=pendingLibraryRowKey;pendingLibraryRowKey=null;
         LibrarySurfaceState old=new LibrarySurfaceState();Bitmap previousCover=heroBitmap();RectF previousCoverRect=old.group==null?null:screenRect(old.group);
@@ -245,12 +246,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             old.list,libraryList,selectedRow,libraryReturnRows.get(old.route),old.heroTitle,libraryHeroTitle,designInt("libraryScene",0),
             committed->{
                 liveLibraryTransition=null;
-                if(!committed){viewport.removeView(incoming);if(origin!=null)origin.restore();old.restore();applyLibraryStatusBar();bannerArtOwner=null;}
+                if(!committed){viewport.removeView(incoming);if(direction<0)parkFolderForRetry(nextScreen,incoming);if(origin!=null)origin.restore();old.restore();applyLibraryStatusBar();bannerArtOwner=null;}
                 else {viewport.removeView(old.content);if(direction>0)parkFolder(old);}
                 gestureOrigin=null;libraryPreviewBuilding=false;librarySwipeActive=false;
                 finishLocalLibraryMotion();
                 body.post(()->{if(!destroyed&&!screenAnimating)refresh();});
-                if(!committed&&libraryList!=null){if(heroBitmap()==null)renderLibrary();libraryList.refreshRows();}
+                if(!committed&&libraryList!=null&&heroBitmap()==null&&bannerImage!=null)renderLibrary();
                 android.util.Log.i("TarjaMotion","librarySurface committed="+committed+" interactive="+interactive);
             });
         liveLibraryTransition.start();
@@ -612,8 +613,8 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?(t==null?"Приме
         final boolean first=identityOwner!=name;identityOwner=name;identityTrack=id;identityTitle=newName;identitySubtitle=newSub;identityArtist=key;final int generation=++identityGeneration;
         if(identityTask!=null){identityTask.cancel(true);identityTask=null;}
         final View names=(View)name.getParent();final View group=names!=null&&names.getParent() instanceof View?(View)names.getParent():names;
-        final Bitmap cached=key.isEmpty()?null:customCache.get(key);final Bitmap[] photo={cached};final boolean[] swapped={false};
-        final boolean changeArtist=avatar!=null&&(!key.equals(avatar.getTag())||avatar.getDrawable()==null);
+        final Bitmap cached=key.isEmpty()?null:customCache.get(key);final Bitmap[] photo={cached!=null?cached:cachedArtwork(t)};final boolean[] swapped={false};
+        final boolean changeArtist=avatar!=null&&(!key.equals(avatar.getTag())||avatar.getDrawable()==null||first);
         final Runnable swap=()->{if(destroyed||generation!=identityGeneration||title!=name)return;swapped[0]=true;name.setText(newName);sub.setText(newSub);sub.setVisibility(newSub.isEmpty()?View.GONE:View.VISIBLE);
             if(changeArtist){avatar.setTag(key);applyArtistPhoto(avatar,photo[0],false);}
         };
@@ -1117,7 +1118,11 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
     }
     final ExecutorService bannerWorker=Executors.newSingleThreadExecutor();Future<?> bannerArtTask;ImageView bannerArtOwner;String bannerArtKey="";long bannerArtTrack=-2;
     void showBannerBitmap(ImageView owner,Bitmap bitmap){if(owner instanceof HeroImage)((HeroImage)owner).crossfadeArtwork(bitmap);else owner.setImageBitmap(bitmap);}
-    void applyBannerBitmap(ImageView owner,Bitmap bitmap){if(owner!=bannerImage||bitmap==null)return;if(albumSleeve!=null&&owner==albumSleeve.art){albumSleeve.setArtwork(bitmap);return;}if(artistProfileRoute()&&bannerGroup==null){owner.setScaleType(ImageView.ScaleType.CENTER_CROP);owner.setImageBitmap(bitmap);return;}if((pendingMorph!=null&&pendingMorph.destination==2||screenAnimating&&(localCoverSeed!=null||libraryCoverMotion!=null||liveLibraryTransition!=null||owner instanceof HeroImage))&&owner.getDrawable()!=null){deferredBannerOwner=owner;deferredBannerArt=bitmap;}else showBannerBitmap(owner,bitmap);}
+    void applyBannerBitmap(ImageView owner,Bitmap bitmap){if(owner!=bannerImage||bitmap==null)return;if(albumSleeve!=null&&owner==albumSleeve.art){albumSleeve.setArtwork(bitmap);return;}if(artistProfileRoute()&&bannerGroup==null){owner.setScaleType(ImageView.ScaleType.CENTER_CROP);owner.setImageBitmap(bitmap);return;}if(screenAnimating||!owner.isAttachedToWindow()){
+            // A shared image is masked until handoff. Bind the real bitmap underneath
+            // immediately so that the first unmasked frame is already complete.
+            owner.setImageBitmap(bitmap);
+        }else showBannerBitmap(owner,bitmap);}
     final LinkedHashMap<String,Long> folderArtTracks=new LinkedHashMap<String,Long>(64,.75f,true){protected boolean removeEldestEntry(Map.Entry<String,Long> e){return size()>96;}};
     void updateBanner(List<Track> all){
         final ImageView owner=bannerImage;final String key=bannerKey;if(owner==null||key==null)return;
@@ -1126,7 +1131,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         if(bannerArtTask!=null)bannerArtTask.cancel(true);bannerArtOwner=owner;bannerArtKey=key;bannerArtTrack=id;
         Bitmap chosen=customCache.get(key);if(chosen!=null){applyBannerBitmap(owner,chosen);return;}
 
-        if(track!=null){Bitmap hit=customCache.get(AlbumArtKey.key(track));if(hit==null)hit=artCache.get(id);if(hit==null)hit=thumbCache.get(id);if(hit==null)for(Track candidate:all){hit=cachedArtwork(candidate);if(hit!=null)break;}if(hit!=null)applyBannerBitmap(owner,hit);}
+        if(track!=null){Bitmap hit=customCache.get(AlbumArtKey.key(track));if(hit==null)hit=artCache.get(id);if(hit==null)hit=thumbCache.get(id);if(hit==null)for(int j=0;j<Math.min(32,all.size())&&hit==null;j++)hit=cachedArtwork(all.get(j));if(hit!=null)applyBannerBitmap(owner,hit);}
         bannerArtTask=bannerWorker.submit(()->{
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             Bitmap picture=customBitmap(key);if(picture==null&&track!=null){picture=customBitmap(AlbumArtKey.key(track));if(picture==null)picture=artCache.get(id);if(picture==null){picture=decodeArtwork(track);if(picture!=null)artCache.put(id,picture);else noThumbs.add(id);}if(picture==null)picture=thumbCache.get(id);}
@@ -1227,7 +1232,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
     private Future<?> warming;
     private void warmPlayer(Track t,ImageView miniView){
         prefetchArtistIdentity(t.artist);
-        if(warming!=null)warming.cancel(true);
+        if(warming!=null&&!warming.isDone())warming.cancel(false);
         if(artCache.get(t.id)!=null)return;
         warming=foregroundArtwork.submit(()->{
             Bitmap custom=customBitmap(AlbumArtKey.key(t));
@@ -1304,7 +1309,29 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         if(Build.VERSION.SDK_INT>=29)try{return getContentResolver().loadThumbnail(t.uri,new android.util.Size(960,960),null);}catch(Exception ignored){}
         return thumbCache.get(t.id);
     }
-    Bitmap decodeArtwork(Track t){if(MurglarFeed.remote(t)){Bitmap cached=MurglarFeed.ART.get(t.uri.toString());if(cached!=null)return cached;try{Bitmap b=getContentResolver().loadThumbnail(t.uri,new android.util.Size(300,300),null);MurglarFeed.ART.put(t.uri.toString(),b);return b;}catch(Exception e){return null;}}android.media.MediaMetadataRetriever mmr=new android.media.MediaMetadataRetriever();try{mmr.setDataSource(this,t.uri);byte[] bytes=mmr.getEmbeddedPicture();if(bytes==null)return mediaThumbnail(t);BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);int sample=1;while(Math.max(o.outWidth,o.outHeight)/sample>1200)sample*=2;o.inJustDecodeBounds=false;o.inSampleSize=sample;return BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);}catch(Exception e){return null;}finally{try{mmr.release();}catch(Exception ignored){}}}
+    private final ConcurrentHashMap<Uri,FutureTask<Bitmap>> decoding=new ConcurrentHashMap<>();
+    Bitmap decodeArtwork(Track t){
+        if(t==null||Thread.currentThread().isInterrupted())return null;
+        Bitmap cached=artCache.get(t.id);
+        if(cached!=null&&!cached.isRecycled())return cached;
+        FutureTask<Bitmap> mine=new FutureTask<>(()->{
+            Bitmap result=readArtwork(t);
+            if(result!=null&&!result.isRecycled()){
+                result.prepareToDraw();
+                artCache.put(t.id,result);
+            }
+            return result;
+        });
+        FutureTask<Bitmap> job=decoding.putIfAbsent(t.uri,mine);
+        if(job==null){job=mine;job.run();}
+        try{return job.get();}
+        catch(InterruptedException stopped){Thread.currentThread().interrupt();return null;}
+        catch(ExecutionException failed){
+            if(failed.getCause() instanceof Error)throw (Error)failed.getCause();
+            return thumbCache.get(t.id);
+        }finally{if(job==mine)decoding.remove(t.uri,mine);}
+    }
+    private Bitmap readArtwork(Track t){if(MurglarFeed.remote(t)){Bitmap cached=MurglarFeed.ART.get(t.uri.toString());if(cached!=null)return cached;try{Bitmap b=getContentResolver().loadThumbnail(t.uri,new android.util.Size(300,300),null);MurglarFeed.ART.put(t.uri.toString(),b);return b;}catch(Exception e){return null;}}android.media.MediaMetadataRetriever mmr=new android.media.MediaMetadataRetriever();try{mmr.setDataSource(this,t.uri);byte[] bytes=mmr.getEmbeddedPicture();if(bytes==null)return mediaThumbnail(t);BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);int sample=1;while(Math.max(o.outWidth,o.outHeight)/sample>1200)sample*=2;o.inJustDecodeBounds=false;o.inSampleSize=sample;return BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);}catch(Exception e){return null;}finally{try{mmr.release();}catch(Exception ignored){}}}
     int artTransition(){
         if(!motion)return 0;
         switch(designInt("artTransition",0)){
@@ -1316,15 +1343,25 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
     }
     CoverCarousel carousel(){CoverCarousel v=new CoverCarousel(this);v.corner=dp(radius);v.opacity=artAlpha/100f;v.spacing=dp(coverGap);v.shadow=coverShadow;v.animationEnabled=motion;v.gestureStyle=artTransition();v.strength=designInt("coverStrength",65)/100f;v.depth=designInt("coverDepth",50)/100f;v.mirrorOpacity=designInt("playerMirrorOpacity",55);v.mirrorDepth=designInt("playerMirrorDepth",22);v.mirrorDiffusion=designInt("playerMirrorDiffusion",70);v.mirrorBlur=dp(designInt("playerMirrorBlur",0));v.setContentDescription("Обложка альбома");return v;}
     void attachCoverSwipe(ImageView image,Runnable tap){if(!(image instanceof CoverCarousel)){image.setOnClickListener(v->tap.run());return;}CoverCarousel v=(CoverCarousel)image;v.navigation=new CoverCarousel.Navigation(){public CoverCarousel.Item adjacent(int dir){Track t=neighbor(dir);if(t==null)return null;Bitmap b=image==mixArt?customCache.get("artist:"+t.artist):cachedArtwork(t);if(b==null&&image==mixArt)b=cachedArtwork(t);return new CoverCarousel.Item(t.id,b==null?(image==mixArt?waveArtistPlaceholder():placeholder()):b);}public boolean commit(long from,long to,int dir){if(service==null||service.current()==null||service.current().id!=from)return false;coverDirection=dir;previousCoverIndex=-1;return service.swipeTo(to,dir);}public void tap(){tap.run();}public void vertical(int dir){if(image==cover){if(dir<0){if(designFlag("lyricsSwipe",true))openLyrics();}else go(playerReturnPage);}}};}
+    void useAlbumPortrait(CoverCarousel carousel){
+        if(artistAvatar==null||service==null||service.current()==null)return;
+        Track t=service.current();
+        String key="artist:"+t.artist;
+        Bitmap b=carousel.currentBitmap();
+        if(b==null||b==emptyArtwork||!Long.valueOf(t.id).equals(carousel.getTag()))return;
+        if(key.equals(artistAvatar.getTag())&&customCache.get(key)==null)
+            applyArtistPhoto(artistAvatar,b,false);
+    }
     void syncCoverTint(CoverCarousel carousel){Bitmap b=carousel.currentBitmap();if(b==null||carousel!=cover)return;if(accentArtwork!=b){accentArtwork=b;artworkAccent=artTint(b);}applyPlayerAccent(playerLayout,artworkAccent);artBackground(b);}
-    void applyCover(ImageView v,Bitmap b,Drawable previous){if(v instanceof CoverCarousel){long id=v.getTag() instanceof Long?(Long)v.getTag():-1L;CoverCarousel carousel=(CoverCarousel)v;carousel.onLanded=()->{if(v==cover&&v.isAttachedToWindow())syncCoverTint(carousel);};carousel.present(id,b,coverDirection,artTransition(),designInt("artTransitionMs",540));if(v==cover&&carousel.currentBitmap()==b)syncCoverTint(carousel);return;}v.setImageBitmap(b);}
+    void applyCover(ImageView v,Bitmap b,Drawable previous){if(v instanceof CoverCarousel){long id=v.getTag() instanceof Long?(Long)v.getTag():-1L;CoverCarousel carousel=(CoverCarousel)v;carousel.onLanded=()->{if(v==cover&&v.isAttachedToWindow()){syncCoverTint(carousel);useAlbumPortrait(carousel);}};carousel.present(id,b,coverDirection,artTransition(),designInt("artTransitionMs",540));if(v==cover&&carousel.currentBitmap()==b)syncCoverTint(carousel);return;}v.setImageBitmap(b);}
     void loadArt(ImageView view,Track t){
         if(view==null)return;final boolean primary=view==cover;final int request=primary?++foregroundArtGeneration:0;if(primary&&foregroundArtTask!=null){foregroundArtTask.cancel(true);foregroundArtTask=null;}view.setTag(t==null?-1L:t.id);Drawable previous=view.getDrawable();
         if(t==null){applyCover(view,placeholder(),previous);return;}
         String key=AlbumArtKey.key(t);Bitmap custom=customCache.get(key),hit=custom!=null?custom:artCache.get(t.id);
         if(hit!=null){applyCover(view,hit,previous);return;}
         Bitmap seed=thumbCache.get(t.id);
-        if(seed==null&&view==cover&&pendingMorph!=null&&pendingMorph.destination==1)seed=pendingMorph.bitmap;
+        if(seed==null&&view==cover&&pendingMorph!=null&&pendingMorph.destination==1
+            &&pendingMorph.source!=null&&Long.valueOf(t.id).equals(pendingMorph.source.getTag()))seed=pendingMorph.bitmap;
         if(seed!=null)applyCover(view,seed,previous);else if(!(view instanceof CoverCarousel)||((CoverCarousel)view).currentBitmap()==null||((missingArtwork.contains(t.id)||noThumbs.contains(t.id))&&!coverFile(key).exists()))applyCover(view,placeholder(),previous);
         if(!primary&&missingArtwork.contains(t.id)&&!coverFile(key).exists())return;
         Runnable task=()->{Bitmap picture=customBitmap(key);if(picture==null)picture=artCache.get(t.id);if(picture==null)picture=decodeArtwork(t);

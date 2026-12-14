@@ -138,7 +138,18 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     fun restorePosition(index:Int,top:Int){restoring=true;scrollToEntry(index,top)}
     fun restoringPosition()=restoring
     fun cancelNavigationMotion(){list.stopScroll();NativeMotion.cancelView(list);list.scaleX=1f;list.scaleY=1f;zooming=false;zoomLabel.visibility=View.GONE}
-    fun hideSharedRow(key:String?,art:Boolean,title:Boolean){hiddenCover=if(art)key else null;hiddenTitle=if(title)key else null;refreshRows()}
+    fun hideSharedRow(key:String?,art:Boolean,title:Boolean){
+        val before=hiddenCover
+        val previousTitle=hiddenTitle
+        hiddenCover=if(art)key else null
+        hiddenTitle=if(title)key else null
+        if(before==hiddenCover&&previousTitle==hiddenTitle)return
+        for(i in 0 until list.childCount){
+            val row=list.getChildViewHolder(list.getChildAt(i)) as? Row?:continue
+            val rowKey=row.entry?.let{id(it)}?:continue
+            if(rowKey==key||rowKey==before||rowKey==previousTitle)row.mask(rowKey)
+        }
+    }
     fun sharedCoverHidden(key:String?):Boolean {
         if(key==null||hiddenCover!=key)return false
         for(i in 0 until list.childCount){
@@ -202,11 +213,14 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             more.setOnClickListener{val e=entry;if(active()&&e!=null&&e.kind=="track"){if(host.selectingTracks)host.toggleSelected(e.track)else host.trackMenu(e.track)}}
         }
         fun updatePulse(){val e=entry?:return;val current=e.kind=="track"&&host.isPlayingTrack(e.track);val playing=current&&host.service?.isPlaying()==true;val label=if(current)(if(playing)"▶  " else "Ⅱ  ")+e.name else e.name;if(name.text.toString()!=label&&hiddenTitle!=id(e))name.text=label;pulse.bind(if(current&&!grid)e.track else null)}
+        fun mask(key:String){
+            name.alpha=if(hiddenTitle==key)0f else 1f
+            art.visibility=if(!geometry.cover())View.GONE else if(hiddenCover==key)View.INVISIBLE else View.VISIBLE
+        }
         fun highlight(e:MainActivity.LibraryEntry){
             val track=e.kind=="track";val current=track&&host.isPlayingTrack(e.track);val selected=track&&host.selectingTracks&&host.selectedTracks.contains(e.track.id)
             box.background=if(selected||current)host.skin.row(selected,current) else host.skin.libraryCard(grid);name.setTextColor(if(current)host.accent else host.fg)
-            name.alpha=if(hiddenTitle==id(e))0f else 1f
-            art.visibility=if(!geometry.cover())View.GONE else if(hiddenCover==id(e))View.INVISIBLE else View.VISIBLE
+            mask(id(e))
             art.alpha=1f
             updatePulse()
             more.setImageDrawable(PlayerIcon(if(track)if(selected)"check" else "more" else "forward",if(selected)host.accent else host.muted,host.dp(20f)));more.contentDescription=if(track)"Действия трека" else "Открыть";more.isClickable=track

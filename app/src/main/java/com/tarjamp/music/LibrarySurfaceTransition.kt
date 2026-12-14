@@ -3,11 +3,7 @@ package com.tarjamp.music
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.graphics.Rect
-import android.graphics.RenderEffect
-import android.graphics.Shader
-import android.os.Build
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -35,7 +31,6 @@ class LibrarySurfaceTransition(
     private val oldTitle:TextView?,private val newTitle:TextView?,private val sceneProfile:Int,
     private val completed:Consumer<Boolean>
 ) {
-    private val frame=NavigationMotion.Frame()
     private var ready=false
     private var ended=false
     private var progress=0f
@@ -53,25 +48,18 @@ class LibrarySurfaceTransition(
     private var maskedImageAlpha=1f
     private var revealedRow=false
     private var frames=0
-    private var layoutAttempts=0
-    private var parentPivotX=0f
-    private var parentPivotY=0f
-    private var childPivotX=0f
-    private var childPivotY=0f
+    private val outClip=Rect()
+    private val inClip=Rect()
+    private val originalOut=outgoing.clipBounds
+    private val originalIn=incoming.clipBounds
     private var horizontalSign=1f
     private var motionLogged=false
-    private data class Piece(val view:View,val alpha:Float,val pivotX:Float,val pivotY:Float)
-    private val childPieces=mutableListOf<Piece>()
     private var childHero:View?=null
     private var heroChrome:View?=null
     private var heroAlpha=1f
     private var chromeAlpha=1f
-    private var sharedLanded=false
-    private val landing=.90f
-    private var sourceAnchor:RectF?=null
     private var preparedAt=0L
-    // Scene geometry is chosen once; all layers still follow the same gesture fraction.
-    private val scene=when(sceneProfile){1->floatArrayOf(.16f,.22f,.84f,.44f,.56f);2->floatArrayOf(.08f,.52f,.94f,.78f,.72f);else->floatArrayOf(.30f,.36f,.68f,.58f,.88f)}
+    private val parallax=when(sceneProfile){1->.08f;2->.26f;else->.16f}
     private fun bounds(v:View?):RectF? {
         if(v==null||v.width<2||v.height<2)return null
         val root=IntArray(2);val here=IntArray(2);host.getLocationOnScreen(root);v.getLocationOnScreen(here)
@@ -102,19 +90,6 @@ class LibrarySurfaceTransition(
         viewport.viewTreeObserver.addOnPreDrawListener(listener!!)
         viewport.requestLayout();viewport.invalidate()
     }
-    private val blurCache=HashMap<Int,RenderEffect>()
-    private var oldBlur=-1
-    private var newBlur=-1
-    private fun blur(v:View,amount:Float,old:Boolean){
-        if(Build.VERSION.SDK_INT<31)return
-        val step=(amount*4f).toInt().coerceIn(0,4)
-        if((if(old)oldBlur else newBlur)==step)return
-        if(old)oldBlur=step else newBlur=step
-        v.setRenderEffect(if(step==0)null else blurCache.getOrPut(step){
-            val radius=step*2.5f*host.resources.displayMetrics.density
-            RenderEffect.createBlurEffect(radius,radius,Shader.TileMode.CLAMP)
-        })
-    }
     private fun prepareShared(){
         if(mode!=0)return
         val reverse=direction<0
@@ -132,6 +107,7 @@ class LibrarySurfaceTransition(
             maskedImageAlpha=maskedImage?.alpha?:1f
             maskedImage?.visibility=View.INVISIBLE
             childHero=if(reverse)oldHero else newHero
+            heroAlpha=childHero?.alpha?:1f
             heroChrome=(childHero as? FrameLayout)?.let{if(it.childCount>=3)it.getChildAt(it.childCount-1) else null}
             chromeAlpha=heroChrome?.alpha?:1f
             val startTitle=if(reverse)LibrarySharedTitle.anchor(host,oldTitle) else row?.title
@@ -145,8 +121,27 @@ class LibrarySurfaceTransition(
             }
         }
         incoming.bringToFront()
-        outgoing.pivotX=outgoing.width*.5f;outgoing.pivotY=outgoing.height*.35f
-        incoming.pivotX=incoming.width*.5f;incoming.pivotY=incoming.height*.35f
+    }
+    // Clip both views in their own coordinates to one shared, integer-pixel seam.
+    // The full-screen layers no longer need to be blurred or blended together.
+    private fun slide(p:Float,reverse:Boolean){
+        val width=viewport.width
+        val shifted=(width*p+.5f).toInt().coerceIn(0,width)
+        val right=if(reverse)horizontalSign>0f else false
+        val seam=if(right)shifted else width-shifted
+        val depth=if(mode==1)0f else parallax
+        val outDistance=if(reverse)shifted else (depth*shifted).toInt()
+        val inDistance=if(reverse)(depth*(width-shifted)).toInt() else width-shifted
+        val dx=if(right)outDistance else -outDistance
+        val nx=if(right)-inDistance else inDistance
+        outgoing.translationX=dx.toFloat()
+        incoming.translationX=nx.toFloat()
+        outClip.set(if(right)seam-dx else 0,0,if(right)width-dx else seam-dx,outgoing.height)
+        inClip.set(if(right)0 else seam-nx,0,if(right)seam-nx else width-nx,incoming.height)
+        outgoing.clipBounds=outClip
+        incoming.clipBounds=inClip
+        outgoing.alpha=1f
+        incoming.alpha=1f
     }
     private fun smooth(v:Float):Float {val p=v.coerceIn(0f,1f);return p*p*(3f-2f*p)}
     private fun apply(value:Float){
@@ -156,17 +151,7 @@ class LibrarySurfaceTransition(
         val raw=progress
         val p=if(cover!=null)(raw/.88f).coerceIn(0f,1f) else raw
         val reverse=direction<0
-        // Both directions use the same normalized transition, reversed on back.
-        // The shared artwork is a separate overlay in window coordinates.
-        outgoing.translationX=0f;outgoing.translationY=0f
-        incoming.translationX=0f;incoming.translationY=0f
-        outgoing.alpha=1f-smooth((p/.72f).coerceIn(0f,1f))
-        incoming.alpha=smooth(((p-.10f)/.90f).coerceIn(0f,1f))
-        val outScale=if(mode==1)1f else if(reverse)1f+.055f*p else 1f-.055f*p
-        val inScale=if(mode==1)1f else if(reverse).945f+.055f*p else 1.055f-.055f*p
-        outgoing.scaleX=outScale;outgoing.scaleY=outScale
-        incoming.scaleX=inScale;incoming.scaleY=inScale
-        if(mode==0){blur(outgoing,0f,true);blur(incoming,if(p<.34f)(1f-p/.34f)*.65f else 0f,false)}
+        slide(p,reverse)
         cover?.let{art->
             val reveal=raw>=.88f
             if(!reverse){maskedImage?.visibility=if(reveal)maskedImageVisibility else View.INVISIBLE;art.opacity(if(reveal)0f else 1f);heroChrome?.alpha=chromeAlpha*smooth((raw-.88f)/.12f)}
@@ -197,7 +182,7 @@ class LibrarySurfaceTransition(
         animation=if(interactive)NativeMotion.settleGesture(progress,end,velocity,update,done)
             else NativeMotion.tweenFloat(progress,end,duration,update,done)
     }
-    private fun reset(v:View){if(Build.VERSION.SDK_INT>=31)v.setRenderEffect(null);v.clipBounds=null;v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.pivotX=v.width*.5f;v.pivotY=v.height*.5f}
+    private fun reset(v:View){v.clipBounds=null;v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.pivotX=v.width*.5f;v.pivotY=v.height*.5f}
     private fun finish(commit:Boolean,notify:Boolean){
         if(ended)return
         ended=true
@@ -211,10 +196,8 @@ class LibrarySurfaceTransition(
         val headerTitle=sharedHeaderTitle
         newList?.let{reset(it)};oldList?.let{reset(it)}
         reset(incoming);reset(outgoing);if(commit)outgoing.alpha=0f else incoming.alpha=0f
-        for(piece in childPieces){
-            val v=piece.view
-            reset(v);v.alpha=piece.alpha;v.pivotX=piece.pivotX;v.pivotY=piece.pivotY
-        }
+        outgoing.clipBounds=originalOut
+        incoming.clipBounds=originalIn
         childHero?.let{reset(it);it.alpha=heroAlpha};heroChrome?.alpha=chromeAlpha
         if(notify)completed.accept(commit)
         // These changes happen synchronously before the next draw.
