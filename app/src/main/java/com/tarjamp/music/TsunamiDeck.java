@@ -39,6 +39,7 @@ final class TsunamiDeck {
  void openWave(){scrollSection(false);}
  void scrollSection(boolean showLibrary){if(scroll==null)return;if(scrollMotion!=null){scrollMotion.cancel();scrollMotion=null;}revealPending=showLibrary;scroll.post(()->{if(!scroll.isAttachedToWindow()){revealPending=false;return;}int from=scroll.getScrollY(),to=showLibrary?library.getTop():0;if(!host.motionFor("screenMotion")||Math.abs(to-from)<2){scroll.scrollTo(0,to);revealPending=false;return;}scrollMotion=NativeMotion.tweenFloat(from,to,host.motionTime(.78f,220,330),p->scroll.scrollTo(0,Math.round(p)),()->{scrollMotion=null;revealPending=false;});});}
  void scaleWheel(){if(wheel==null||wheel.getWidth()<=0)return;float center=wheel.getScrollX()+wheel.getWidth()*.5f;float range=Math.max(1,dp(recentSize+12)*2);for(int i=0;i<wheelRow.getChildCount();i++){View v=wheelRow.getChildAt(i);float f=Math.max(0,1-Math.abs(center-(v.getLeft()+v.getRight())*.5f)/range);float scale=.78f+.22f*f;v.setScaleX(scale);v.setScaleY(scale);v.setAlpha(.60f+.40f*f);}}
+ LinearLayout fresh;long latestStamp=Long.MIN_VALUE;
  int generation;
  java.util.concurrent.Future<?> pending;
  void count(String name,int n){
@@ -63,12 +64,15 @@ final class TsunamiDeck {
      for(Track t:snapshot){
        if(Thread.currentThread().isInterrupted())return;
        artists.add(WaveSelection.artistKey(t.artist));albums.add(AlbumArtKey.group(t.artist,t.album));folders.add(t.folder);
+       added.offer(t);if(added.size()>24)added.poll();
        if(!wheelEnabled)continue;
        Object time=times.get("last:"+t.id);
        if(time instanceof Long&&(Long)time>0){
          played.put(t.id,(Long)time);recent.offer(t);if(recent.size()>24)recent.poll();
-       }else if(recent.isEmpty()){added.offer(t);if(added.size()>24)added.poll();}
+       }
      }
+     ArrayList<Track> newest=new ArrayList<>(added);
+     newest.sort((l,r)->Long.compare(r.addedAt,l.addedAt));
      boolean fallback=recent.isEmpty();
      PriorityQueue<Track> source=fallback?added:recent;
      ArrayList<Track> picks=new ArrayList<>();
@@ -78,6 +82,7 @@ final class TsunamiDeck {
      library.post(()->{
        if(host.destroyed||host.mixDeck!=this||generation!=request)return;
        count("Артисты",artists.size());count("Альбомы",albums.size());count("Папки",folders.size());
+       if(latestStamp!=next){latestStamp=next;bindFresh(newest);}
        if(wheelEnabled)bindPicks(picks,fallback);
      });
    });
@@ -86,6 +91,22 @@ final class TsunamiDeck {
    recentHeading.setText(fallback?"Последние добавленные":"Недавние треки");wheelRow.removeAllViews();if(picks.isEmpty()){TextView empty=host.text("Здесь появятся обложки треков",12,0xffa5a4b4);wheelRow.addView(empty,new LinearLayout.LayoutParams(-2,-1));return;}
    int side=dp(recentSize),margin=dp(5);for(int i=0;i<picks.size();i++){Track t=picks.get(i);final int index=i;ImageView image=new ImageView(host);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setBackground(host.shape(0xff292936,12));image.setClipToOutline(true);image.setContentDescription(t.title+" · "+t.artist);host.loadThumb(image,t);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(side,side);lp.leftMargin=margin;lp.rightMargin=margin;wheelRow.addView(image,lp);image.setOnClickListener(v->{if(host.service==null)return;host.startService(new Intent(host,PlayerService.class));host.service.setQueue(new ArrayList<>(picks),index,false);host.refresh();});image.setOnLongClickListener(v->{host.trackMenu(t);return true;});}
    wheel.post(()->{if(wheel.getWidth()<=0)return;int pad=Math.max(0,(wheel.getWidth()-side)/2-margin);wheelRow.setPadding(pad,0,pad,0);wheel.post(()->{wheel.scrollTo(0,0);scaleWheel();});});
+ }
+ void bindFresh(ArrayList<Track> tracks){
+   fresh.removeAllViews();
+   if(tracks.isEmpty())return;
+   TextView heading=host.text("Недавно добавлено",20,host.fg);
+   heading.setTypeface(FontCatalog.medium(host.fontStyle));host.add(fresh,heading);host.gap(fresh,12);
+   RecordShelf shelf=new RecordShelf(host,fresh,false);
+   for(int i=0;i<Math.min(10,tracks.size());i++){
+     int pos=i;Track t=tracks.get(i);
+     ImageView art=new ImageView(host);art.setScaleType(ImageView.ScaleType.CENTER_CROP);host.loadThumb(art,t);
+     Runnable start=()->{if(host.service==null)return;host.startService(new Intent(host,PlayerService.class));host.service.setQueue(new ArrayList<>(tracks),pos,false);host.refresh();};
+     shelf.add(art,t.title,t.artist,"","",start,null);
+     View cell=shelf.line.getChildAt(shelf.line.getChildCount()-1);
+     cell.setOnLongClickListener(v->{host.trackMenu(t);return true;});
+   }
+   host.gap(fresh,22);
  }
  void buildLibrary(){
    LinearLayout top=host.horizontal();top.setGravity(Gravity.CENTER_VERTICAL);
@@ -96,25 +117,24 @@ final class TsunamiDeck {
    host.add(library,top);host.gap(library,12);
    String[] names={"Треки","Папки","Артисты","Альбомы","Плейлисты","Избранное"};
    String[] icons={"music","folder","artist","album","queue","heart"};
-   int[] tones={0xff90bcff,0xffffc480,0xffc7a6ff,0xff77ded3,0xffaebaff,0xffff99ae};
+   LinearLayout groups=host.vertical();
+   groups.setBackground(host.shape(host.blend(host.panel,host.accent,.055f),24));
+   groups.setPadding(dp(4),dp(8),dp(4),dp(8));host.add(library,groups);
    LinearLayout row=null;
    for(int i=0;i<names.length;i++){
-     if(i%2==0){row=host.horizontal();host.add(library,row);if(i>0)((LinearLayout.LayoutParams)row.getLayoutParams()).topMargin=dp(10);}
-     String name=names[i];int tint=tones[i];
-     LinearLayout tile=host.vertical();tile.setPadding(dp(15),dp(9),dp(15),dp(13));
-     android.graphics.drawable.GradientDrawable surface=new android.graphics.drawable.GradientDrawable(
-       android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{host.blend(host.panel,tint,.19f),host.blend(host.panel,tint,.04f)});
-     surface.setCornerRadius(dp(20));tile.setBackground(surface);
-     LinearLayout meta=host.horizontal();meta.setGravity(Gravity.CENTER_VERTICAL);
-     TextView icon=host.glyph(icons[i],tint,24,()->{});icon.setClickable(false);icon.setFocusable(false);
-     meta.addView(icon,dp(30),dp(36));
-     TextView count=host.text("",14,host.fg);count.setGravity(Gravity.END);count.setTag("collection-count:"+name);
-     host.weighted(meta,count);host.add(tile,meta);host.gap(tile,7);
-     TextView label=host.text(name,17,host.fg);label.setTypeface(FontCatalog.medium(host.fontStyle));host.add(tile,label);
-     tile.setOnClickListener(v->host.openCategory(name));host.press(tile);
-     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);if(i%2==1)lp.leftMargin=dp(10);row.addView(tile,lp);
+     if(i%3==0){row=host.horizontal();host.add(groups,row);}
+     String name=names[i];
+     LinearLayout tile=host.vertical();tile.setGravity(Gravity.CENTER_HORIZONTAL);
+     tile.setPadding(dp(2),dp(8),dp(2),dp(8));
+     TextView icon=host.glyph(icons[i],host.accent,24,()->{});icon.setClickable(false);icon.setFocusable(false);
+     tile.addView(icon,dp(40),dp(34));
+     TextView label=host.text(name,14,host.fg);label.setGravity(Gravity.CENTER);
+     label.setTypeface(FontCatalog.medium(host.fontStyle));host.add(tile,label);
+     TextView count=host.text("",11,host.muted);count.setGravity(Gravity.CENTER);count.setTag("collection-count:"+name);
+     count.setMinLines(1);host.add(tile,count);
+     tile.setOnClickListener(v->host.openCategory(name));host.press(tile);host.weighted(row,tile);
    }
-   host.gap(library,20);
+   host.gap(library,22);fresh=host.vertical();host.add(library,fresh);
    LinearLayout stats=host.horizontal();stats.setBackground(host.shape(host.panel,18));
    String[] labels={"История","Частое","Статистика"};
    for(int i=0;i<3;i++){

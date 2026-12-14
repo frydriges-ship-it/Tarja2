@@ -39,12 +39,27 @@ final class TsunaDiscovery {
  }
  void showSaved(){reset("Сохранённые композиции");JSONArray data=TsunaCatalog.read(host,"saved");for(int i=0;i<data.length();i++){JSONObject x=data.optJSONObject(i);if(x!=null)trackRow(x);}if(data.length()==0)status.setText("Пока ничего не сохранено");}
  void releaseRows(){
-   reset("Новые релизы · iTunes");host.add(rows,host.text("iTunes · дополнительные релизы",18,host.fg));Set<String> artists=initial==null?TsunaCatalog.followed(host):Collections.singleton(initial);
-   if(initial==null){ArrayList<String> names=new ArrayList<>(artists);Collections.sort(names);for(String a:names){LinearLayout r=host.horizontal();LinearLayout words=host.vertical();host.add(words,host.text(a,16,host.fg));host.add(words,host.text(TsunaCatalog.releaseStatus(host,a),11,host.muted));host.weighted(r,words);r.setOnClickListener(v->{dialog.dismiss();showArtistReleases(host,a);});host.add(rows,r);}}
-   host.add(rows,host.button("Проверить новинки",()->{if(!TsunaCatalog.enabled(host)){status.setText("Включи сетевые функции для проверки");return;}for(String a:artists)TsunaReleaseJob.refreshArtist(host,a);status.setText("Проверяем каталог…");}));host.gap(rows,12);
+   reset("Новые релизы · iTunes");Set<String> artists=initial==null?TsunaCatalog.followed(host):Collections.singleton(initial);
+   if(initial==null&&!artists.isEmpty()){
+     ArrayList<String> names=new ArrayList<>(artists);Collections.sort(names);
+     HorizontalScrollView scroll=new HorizontalScrollView(host);scroll.setHorizontalScrollBarEnabled(false);
+     LinearLayout strip=host.horizontal();scroll.addView(strip);
+     for(String a:names){TextView chip=host.button(a,()->{dialog.dismiss();showArtistReleases(host,a);});
+       chip.setBackground(host.shape(host.panel,22));strip.addView(chip);host.gap(strip,8);}
+     host.add(rows,scroll);host.gap(rows,12);
+   }
    status.setText(!TsunaCatalog.enabled(host)?"Сеть отключена · сохранённые релизы":initial!=null?TsunaCatalog.releaseStatus(host,initial):artists.isEmpty()?"Нет избранных исполнителей":"Избранные исполнители · "+artists.size());
    JSONArray data=TsunaCatalog.read(host,"releases");ArrayList<JSONObject> items=new ArrayList<>();Set<String> keys=new HashSet<>();for(String a:artists)keys.add(WaveSelection.artistKey(a));for(int i=0;i<data.length();i++){JSONObject x=data.optJSONObject(i);if(x!=null&&keys.contains(WaveSelection.artistKey(x.optString("artistName"))))items.add(x);}
-   items.sort((a,b)->Long.compare(TsunaCatalog.releaseTime(b),TsunaCatalog.releaseTime(a)));int shown=0;for(JSONObject x:items){if(shown++>=24)break;LinearLayout r=host.horizontal();r.setGravity(Gravity.CENTER_VERTICAL);ImageView image=new ImageView(host);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setBackground(host.shape(host.panel,9));image.setClipToOutline(true);r.addView(image,new LinearLayout.LayoutParams(host.dp(58),host.dp(58)));thumbnail(image,x.optString("artworkUrl100"));host.gap(r,10);LinearLayout words=host.vertical();String date=x.optString("releaseDate"),title=x.optString("collectionName");host.add(words,host.text(title,16,host.fg));host.add(words,host.text(x.optString("artistName")+" · "+date.substring(0,Math.min(10,date.length()))+(TsunaCatalog.releaseTime(x)>System.currentTimeMillis()?" · Скоро":""),12,host.muted));host.weighted(r,words);r.setOnClickListener(v->{stopPreview(true);AlbumTracks.show(host,x);});host.add(rows,r);host.gap(rows,10);}
+   items.sort((a,b)->Long.compare(TsunaCatalog.releaseTime(b),TsunaCatalog.releaseTime(a)));
+   RecordShelf shelf=new RecordShelf(host,rows,true);
+   for(JSONObject x:items){
+     if(shelf.index>=24)break;
+     ImageView image=new ImageView(host);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+     thumbnail(image,x.optString("artworkUrl100").replace("100x100bb","400x400bb"));
+     shelf.add(image,x.optString("collectionName"),initial==null?x.optString("artistName"):"",x.optString("releaseDate"),
+       TsunaCatalog.releaseTime(x)>System.currentTimeMillis()?"Скоро":"",()->{stopPreview(true);AlbumTracks.show(host,x);},null);
+   }
+   host.add(rows,host.button("Проверить новинки",()->{if(!TsunaCatalog.enabled(host)){status.setText("Включи сетевые функции для проверки");return;}for(String a:artists)TsunaReleaseJob.refreshArtist(host,a);status.setText("Проверяем каталог…");}));host.gap(rows,12);
    if(items.isEmpty())host.add(rows,host.text("Пока нет сохранённых релизов. Проверь каталог.",13,host.muted));
  }
  void thumbnail(ImageView image,String url){if(!TsunaCatalog.enabled(host)||!url.startsWith("https://"))return;image.setTag(url);android.graphics.Bitmap cached=covers.get(url);if(cached!=null){image.setImageBitmap(cached);return;}int token=generation;artwork.execute(()->{try{java.net.URL u=new java.net.URL(url);if(!u.getHost().endsWith(".mzstatic.com"))return;java.net.HttpURLConnection conn=(java.net.HttpURLConnection)u.openConnection();conn.setConnectTimeout(6000);conn.setReadTimeout(6000);try{if(conn.getResponseCode()!=200)return;try(java.io.InputStream in=conn.getInputStream();java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted()||out.size()+n>400000)return;out.write(b,0,n);}byte[] data=out.toByteArray();android.graphics.Bitmap bmp=android.graphics.BitmapFactory.decodeByteArray(data,0,data.length);if(bmp!=null){covers.put(url,bmp);host.runOnUiThread(()->{if(!closed&&generation==token&&url.equals(image.getTag()))image.setImageBitmap(bmp);});}}}finally{conn.disconnect();}}catch(Exception ignored){}});}

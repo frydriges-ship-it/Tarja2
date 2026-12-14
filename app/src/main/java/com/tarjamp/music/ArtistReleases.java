@@ -52,7 +52,10 @@ final class ArtistReleases extends LinearLayout implements SharedPreferences.OnS
         items.sort((a,b)->Long.compare(TsunaCatalog.releaseTime(b),TsunaCatalog.releaseTime(a)));
         if(items.isEmpty())h.add(this,h.text(TsunaCatalog.releaseStatus(h,artist),13,h.muted));
         if(!items.isEmpty())h.add(this,h.text("Последние релизы",18,h.fg));
-        for(int i=0;i<Math.min(3,items.size());i++)row(items.get(i),albums);
+        if(!items.isEmpty()){
+            h.gap(this,10);RecordShelf latest=new RecordShelf(h,this,false);
+            for(int i=0;i<Math.min(8,items.size());i++)row(latest,items.get(i),albums);
+        }
         String key=Discography.key(artist);
         JSONArray data=TsunaCatalog.read(h,key);
         h.gap(this,14);
@@ -69,7 +72,8 @@ final class ArtistReleases extends LinearLayout implements SharedPreferences.OnS
             h.gap(this,10);
             h.add(this,h.text(Discography.types[type]+" · "+section.size(),17,h.fg));
             int limit=expanded.contains(type)?section.size():type==0?6:3;
-            for(int j=0;j<Math.min(limit,section.size());j++)row(section.get(j),albums);
+            h.gap(this,10);RecordShelf shelf=new RecordShelf(h,this,false);
+            for(int j=0;j<Math.min(limit,section.size());j++)row(shelf,section.get(j),albums);
             if(section.size()>(type==0?6:3))h.add(this,h.button(expanded.contains(type)?"Свернуть":"Показать все",()->{
                 if(!expanded.add(type))expanded.remove(type);render();
             }));
@@ -77,21 +81,18 @@ final class ArtistReleases extends LinearLayout implements SharedPreferences.OnS
         h.add(this,h.text("Apple Music · MusicBrainz",12,h.muted));
         h.gap(this,12);
     }
-    void row(JSONObject x,Set<String> albums){
+    void row(RecordShelf shelf,JSONObject x,Set<String> albums){
         String name=x.optString("collectionName"),date=x.optString("releaseDate");
         long age=System.currentTimeMillis()-TsunaCatalog.releaseTime(x);
         String state=albums.contains(TsunaCatalog.normalize(name))?"В медиатеке":age<0?"Скоро":age<2592000000L?"Новый релиз":x.optLong("collectionId")>0?"Треки":"MusicBrainz";
-        LinearLayout link=h.settingsLink("album",name,state+" · "+date.substring(0,Math.min(10,date.length())),()->{
+        ImageView image=new ImageView(h);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        shelf.add(image,name,"",date,state.equals("Треки")||state.equals("MusicBrainz")?"":state,()->{
             if(x.optLong("collectionId")>0)AlbumTracks.show(h,x);
             else MurglarFeed.searchSource(h,artist+" "+name);
-        });
-        String url=x.optString("artworkUrl100");
-        if(url.startsWith("https://")&&link.getChildCount()>0){
-            ImageView image=new ImageView(h);
-            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackground(h.shape(h.panel,9));image.setClipToOutline(true);
-            link.removeViewAt(0);
-            link.addView(image,0,new LinearLayout.LayoutParams(h.dp(46),h.dp(46)));
+        },null);
+        String url=x.optString("artworkUrl100").replace("100x100bb","400x400bb");
+        if(url.startsWith("https://")){
             android.graphics.Bitmap cached=OnlineDiscovery.IMAGES.get(url);
             if(cached!=null)image.setImageBitmap(cached);
             else if(TsunaCatalog.enabled(h))OnlineDiscovery.ART.execute(()->{
@@ -104,6 +105,6 @@ final class ArtistReleases extends LinearLayout implements SharedPreferences.OnS
                 }catch(Exception ignored){}
             });
         }
-        h.add(this,link);
+
     }
 }
