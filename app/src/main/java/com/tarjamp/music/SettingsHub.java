@@ -155,7 +155,7 @@ final class SettingsHub {
                 if(!h.fullBleed())range("Размер обложки","playingArtSize",55,100,86,"%");
                 range("Масштаб на паузе","pausedArtSize",101,112,105,"%");
                 range("Смена обложки","artTransitionMs",240,1000,540," мс");
-                if(!h.fullBleed())range("Скругление","radius",0,48,16," dp");
+                if(!h.fullBleed())range("Скругление","radius",0,60,16," dp");
                 section("Отражение");
                 range("Яркость","playerMirrorOpacity",0,100,55,"%");
                 range("Глубина","playerMirrorDepth",0,100,22,"%");

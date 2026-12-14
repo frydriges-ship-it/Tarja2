@@ -72,10 +72,16 @@ final class AppearanceStudio {
         group(2,"СМЕНА ОБЛОЖКИ",transitions);group(3,"ФОРМА ЦУНАМИ",forms);h.gap(rows,12);
         }
         updateChoices();
-        if(h.motion){preview.animate().cancel();preview.setAlpha(.65f);preview.animate().alpha(1).setDuration(240).start();}
+        if(h.motion){NativeMotion.cancelView(preview);preview.setAlpha(.65f);NativeMotion.transform(preview,0,0,1,1,240,null);}
         CoverCarousel art=h.carousel();art.fullBleed=choices[0]==0;art.tileFraction=art.fullBleed?1f:h.designInt("playingArtSize",86)/100f;
-        art.corner=art.fullBleed?0:h.dp(h.radius)*.36f;art.mirrorOpacity=0;art.shadow=false;
-        int side=Math.min(h.dp(142),(h.getResources().getDisplayMetrics().widthPixels-h.dp(46))/2);preview.addView(art,new FrameLayout.LayoutParams(side,side,Gravity.START|Gravity.CENTER_VERTICAL));
+        art.corner=art.fullBleed?0:h.dp(h.radius)*.36f;art.externalReflection=true;art.shadow=false;
+        int side=Math.min(h.dp(142),(h.getResources().getDisplayMetrics().widthPixels-h.dp(46))/2);int coverSide=Math.min(side,h.dp(118));
+        View reflection=new View(h){
+            @Override protected void onDraw(Canvas c){art.drawReflection(c,getHeight());}
+        };
+        art.reflectionLayer=reflection;
+        preview.addView(reflection,new FrameLayout.LayoutParams(coverSide,-1,Gravity.START|Gravity.TOP));
+        preview.addView(art,new FrameLayout.LayoutParams(coverSide,coverSide,Gravity.START|Gravity.TOP));
         WaveOrb orb=new WaveOrb(h,h.accent,h.motion);orb.form=choices[3];orb.glass=choices[1]==0;orb.glowEnabled=false;
         preview.addView(orb,new FrameLayout.LayoutParams(side,side,Gravity.END|Gravity.CENTER_VERTICAL));
         art.present(page,samples[page%2],1,0,0);orb.setPortrait(samples[page%2]);orb.showArtist(true);
