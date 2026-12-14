@@ -52,7 +52,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         var previousClip:Rect?=null
         var sharedVertical=false
         var playerReveal=false
-        var revealAnchor=0f
+        var expansion:PlayerExpansion?=null
         var oldBlur=-1;var newBlur=-1
         val blurCache=HashMap<Int,RenderEffect>()
         val hiddenChrome=mutableListOf<Pair<View,Int>>()
@@ -198,9 +198,17 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
     }
     private fun prepare(s:Scene) {
         s.incoming=content(s.current);s.outgoing=content(s.old)
-        // Keep equal-sized docks stationary. No morph sprites or page shrinking.
-        s.playerReveal=s.vertical&&(host.page=="player"||s.outgoing?.let{it is LinearLayout&&it.childCount>0&&it.getChildAt(0) is MainActivity.PlayerColumn}==true)
-        if(s.playerReveal){val base=if(s.back)s.current else s.old;val content=if(s.back)s.incoming else s.outgoing;val dock=dock(base,content);val loc=IntArray(2);val origin=IntArray(2);container.getLocationOnScreen(origin);val mini=(dock as? ViewGroup)?.getChildAt(0);if(mini!=null&&mini.visibility==View.VISIBLE){mini.getLocationOnScreen(loc);s.revealAnchor=(loc[1]-origin[1]).toFloat()}else{s.revealAnchor=container.height-host.dp(100f).toFloat()};s.revealAnchor=s.revealAnchor.coerceIn(0f,container.height.toFloat());s.current.alpha=1f;s.old.alpha=1f}
+        s.playerReveal=s.vertical && (s.art?.destination==1 || s.art?.destination==3 ||
+            (s.interactive && (host.gestureKind==2 || host.gestureKind==3)))
+        if(s.playerReveal){
+            val base=if(s.back)s.current else s.old
+            val baseBody=if(s.back)s.incoming else s.outgoing
+            val source=(dock(base,baseBody) as? ViewGroup)?.getChildAt(0)
+            s.expansion=PlayerExpansion(if(s.back)s.old else s.current,
+                if(s.back)s.outgoing else s.incoming,source,container)
+            s.current.alpha=1f
+            s.old.alpha=1f
+        }
         else if(dock(s.old,s.outgoing)!=null&&dock(s.current,s.incoming)!=null)stableChrome(s)
         val art=s.art
         val target=s.target
@@ -262,14 +270,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         if(s.playerReveal){
             val p=s.progress
             val expanded=if(s.back)1f-p else p
-            val pane=if(s.back)s.old else s.current
-            val content=if(s.back)s.outgoing else s.incoming
-            val height=container.height.toFloat()
-            val top=s.revealAnchor*(1f-expanded)
-            val bottom=s.revealAnchor+(height-s.revealAnchor)*expanded
-            pane.clipBounds=Rect(0,top.toInt(),container.width,bottom.toInt().coerceAtLeast(top.toInt()))
-            content?.translationY=top
-            pane.alpha=1f
+            s.expansion?.update(expanded)
             s.morph?.let{
                 it.progress=p
                 it.invalidateSelf()
@@ -281,22 +282,23 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val artist=s.art?.destination==2||s.art?.destination==5
         if(artist){
             val raw=s.progress
-            val p=if(s.morph!=null)(raw/.88f).coerceIn(0f,1f) else raw
-            old.alpha=1f-smooth(p);current.alpha=smooth(p)
-
-            if(Build.VERSION.SDK_INT>=31){
-                val ob=0;val nb=if(p<.34f)((1f-p/.34f)*2).toInt().coerceIn(0,2) else 0
-                fun effect(k:Int):RenderEffect?=if(k==0)null else s.blurCache.getOrPut(k){val radius=host.dp(k*2f).toFloat();RenderEffect.createBlurEffect(radius,radius,Shader.TileMode.CLAMP)}
-                if(ob!=s.oldBlur){s.oldBlur=ob;old.setRenderEffect(effect(ob))}
-                if(nb!=s.newBlur){s.newBlur=nb;current.setRenderEffect(effect(nb))}
+            val p=if(s.interactive)raw else smooth(raw)
+            old.alpha=1f-smooth(p)
+            current.alpha=smooth(p)
+            s.morph?.let{
+                it.progress=p
+                it.invalidateSelf()
+                s.heroChrome?.alpha=s.heroChromeAlpha*(if(s.back)1f-smooth(raw/.24f) else smooth((raw-.65f)/.35f))
             }
-            s.morph?.let{it.progress=p;val reveal=raw>=.88f;it.setAlpha(if(reveal)0 else 255);s.end?.alpha=if(reveal)s.endAlpha else 0f;s.heroChrome?.alpha=s.heroChromeAlpha*(if(s.back)1f-smooth(raw/.18f) else smooth((raw-.88f)/.12f));it.invalidateSelf()}
             return
         }
-        if(s.vertical&&s.stableChrome){val p=smooth(s.progress);f.oldAlpha=1f-p;f.newAlpha=p;f.oldX=0f;f.newX=0f;f.oldY=0f;f.newY=0f;val a=1f-.035f*p;val b=.965f+.035f*p;old.scaleX=a;old.scaleY=a;current.scaleX=b;current.scaleY=b}
-        else if(s.vertical)NavigationMotion.player(f,s.progress,container.height.toFloat(),s.back)
-        else if(s.interactive&&s.stableChrome)NavigationMotion.drag(f,s.progress,container.width.toFloat(),s.sign)
-        else NavigationMotion.enter(f,s.progress,if(s.mode==1)0f else host.dp(64f).toFloat(),s.back)
+        if(s.vertical)NavigationMotion.player(f,s.progress,container.height.toFloat(),s.back)
+        else if(s.interactive)NavigationMotion.drag(f,s.progress,container.width.toFloat(),s.sign)
+        else {
+            val p=s.progress
+            val offset=if(s.mode==1)0f else host.dp(36f).toFloat()*(if(s.back)-1f else 1f)
+            f.set(-offset*p*.45f,0f,offset*(1f-p),0f,1f-smooth(p),smooth(p))
+        }
         old.alpha=f.oldAlpha;current.alpha=f.newAlpha
         old.translationX=f.oldX;old.translationY=f.oldY
         current.translationX=f.newX;current.translationY=f.newY
@@ -317,6 +319,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         active=null
         s.motion?.cancel()
         s.preDraw?.let{if(container.viewTreeObserver.isAlive)container.viewTreeObserver.removeOnPreDrawListener(it)}
+        s.expansion?.clear()
         s.source?.alpha=s.sourceAlpha;s.end?.alpha=s.endAlpha;s.heroChrome?.alpha=s.heroChromeAlpha
         (s.source as? CoverCarousel)?.reflectionLayer?.invalidate()
         (s.end as? CoverCarousel)?.reflectionLayer?.invalidate()

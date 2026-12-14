@@ -9,7 +9,49 @@ final class EqFaders extends View{
  EqFaders(Context c,AudioTuning t,int a,int f,int m,int b,int band){super(c);this.t=t;accent=a;fg=f;muted=m;panel=b;selected=band;density=getResources().getDisplayMetrics().density;setContentDescription("Десять полос усиления. Точные значения доступны ниже.");setClickable(true);}
  float top(){return 23*density;}float bottom(){return Math.max(top()+1,getHeight()-26*density);}float center(){return (top()+bottom())/2;}
  String freq(int hz){return hz>=1000?(hz%1000==0?""+(hz/1000):String.format(java.util.Locale.ROOT,"%.1f",hz/1000f))+"k":""+hz;}
- @Override protected void onDraw(Canvas c){super.onDraw(c);float step=getWidth()/10f,zero=center();p.setTextAlign(Paint.Align.CENTER);p.setTextSize(Math.min(10*density,step*.29f));for(int i=0;i<10;i++){float x=(i+.5f)*step,y=zero-t.gain[i]/150f*(bottom()-top())/2;boolean sel=selected==i;p.setColor(sel?SkinUi.mix(panel,accent,.13f):Color.TRANSPARENT);c.drawRoundRect(i*step+1,0,(i+1)*step-1,getHeight(),6*density,6*density,p);p.setColor(SkinUi.mix(panel,muted,.35f));c.drawRoundRect(x-2*density,top(),x+2*density,bottom(),2*density,2*density,p);p.setColor(HUES[i]);p.setAlpha(t.enabled?220:90);if(glass){p.setAlpha(t.enabled?38:14);c.drawRoundRect(x-5*density,y,x+5*density,bottom(),5*density,5*density,p);p.setAlpha(t.enabled?220:90);c.drawRoundRect(x-2*density,y,x+2*density,bottom(),2*density,2*density,p);}else c.drawRoundRect(x-2*density,Math.min(y,zero),x+2*density,Math.max(y,zero),2*density,2*density,p);p.setAlpha(255);p.setColor(muted);c.drawRect(x-4*density,zero-.5f*density,x+4*density,zero+.5f*density,p);p.setColor(sel?accent:fg);float hw=Math.min(step*.32f,7*density);if(glass){p.setColor(accent);p.setAlpha(75);c.drawCircle(x,y,6*density,p);p.setAlpha(255);p.setColor(0xfff4fbff);c.drawCircle(x,y,3.8f*density,p);}else c.drawRoundRect(x-hw,y-4*density,x+hw,y+4*density,3*density,3*density,p);p.setColor(sel?accent:muted);c.drawText(String.format(java.util.Locale.ROOT,"%+.1f",t.gain[i]/10f),x,13*density,p);c.drawText(freq(t.hz[i]),x,getHeight()-8*density,p);}}
+ private final String[] gains=new String[10],labels=new String[10];
+ private final int[] oldGain=new int[10],oldHz=new int[10];
+ @Override protected void onDraw(Canvas c){
+   super.onDraw(c);
+   float step=getWidth()/10f,zero=center(),d=density;
+   p.setTextAlign(Paint.Align.CENTER);
+   p.setStrokeCap(Paint.Cap.ROUND);
+   for(int tick=-3;tick<=3;tick++){
+      float y=zero+tick*(bottom()-top())/6;
+      p.setColor(SkinUi.mix(panel,muted,tick==0?.32f:.10f));
+      p.setStrokeWidth(d*.65f);
+      c.drawLine(step*.4f,y,getWidth()-step*.4f,y,p);
+   }
+   for(int i=0;i<10;i++){
+      float x=(i+.5f)*step,y=zero-t.gain[i]/150f*(bottom()-top())*.5f;
+      boolean focus=selected==i||active==i;
+      if(focus){
+         p.setColor(SkinUi.mix(panel,accent,.11f));
+         c.drawRoundRect(i*step+d,0,(i+1)*step-d,getHeight(),9*d,9*d,p);
+      }
+      p.setStrokeWidth(5*d);
+      p.setColor(SkinUi.mix(panel,muted,.2f));
+      c.drawLine(x,top(),x,bottom(),p);
+      p.setColor(focus?accent:SkinUi.mix(fg,accent,.45f));
+      if(Math.abs(y-zero)>d)c.drawLine(x,zero,x,y,p);
+      float r=Math.min(step*.36f,10*d);
+      p.setColor(0x48000000);
+      c.drawRoundRect(x-r,y-4*d,x+r,y+7*d,5*d,5*d,p);
+      p.setColor(focus?accent:fg);
+      c.drawRoundRect(x-r,y-5*d,x+r,y+5*d,5*d,5*d,p);
+      p.setColor(panel);p.setStrokeWidth(d);
+      c.drawLine(x-r*.5f,y,x+r*.5f,y,p);
+      if(gains[i]==null||oldGain[i]!=t.gain[i]){
+          oldGain[i]=t.gain[i];gains[i]=String.format(java.util.Locale.ROOT,"%+.1f",t.gain[i]/10f);
+      }
+      if(labels[i]==null||oldHz[i]!=t.hz[i]){oldHz[i]=t.hz[i];labels[i]=freq(t.hz[i]);}
+      p.setColor(focus?accent:fg);
+      p.setTextSize(Math.min(11*d,step*.31f));
+      c.drawText(gains[i],x,14*d,p);
+      p.setColor(focus?fg:muted);p.setTextSize(Math.min(12*d,step*.37f));
+      c.drawText(labels[i],x,getHeight()-7*d,p);
+   }
+ }
  void update(float y,boolean done){if(active<0)return;int n=Math.max(-150,Math.min(150,Math.round((center()-y)*300/(bottom()-top()))));if(Math.abs(n)<=2)n=0;int before=t.gain[active];boolean changed=before!=n;t.gain[active]=n;if(changed&&(n==0||before/10!=n/10)&&getContext() instanceof MainActivity)((MainActivity)getContext()).haptic(this);invalidate();long now=android.os.SystemClock.uptimeMillis();if(listener!=null&&(done||changed&&now-lastUpdate>=32)){lastUpdate=now;listener.changed(active,done);}}
  @Override public boolean onTouchEvent(MotionEvent e){switch(e.getActionMasked()){case MotionEvent.ACTION_DOWN:active=Math.max(0,Math.min(9,(int)(e.getX()*10/Math.max(1,getWidth()))));selected=active;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);update(e.getY(),false);return true;case MotionEvent.ACTION_MOVE:update(e.getY(),false);return true;case MotionEvent.ACTION_UP:update(e.getY(),true);active=-1;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);performClick();return true;case MotionEvent.ACTION_CANCEL:if(active>=0&&listener!=null)listener.changed(active,true);active=-1;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);return true;default:return true;}}
  @Override public boolean performClick(){super.performClick();return true;}
