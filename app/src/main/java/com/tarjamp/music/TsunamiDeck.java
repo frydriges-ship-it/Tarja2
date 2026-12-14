@@ -39,12 +39,12 @@ final class TsunamiDeck {
  void openWave(){scrollSection(false);}
  void scrollSection(boolean showLibrary){if(scroll==null)return;if(scrollMotion!=null){scrollMotion.cancel();scrollMotion=null;}revealPending=showLibrary;scroll.post(()->{if(!scroll.isAttachedToWindow()){revealPending=false;return;}int from=scroll.getScrollY(),to=showLibrary?library.getTop():0;if(!host.motionFor("screenMotion")||Math.abs(to-from)<2){scroll.scrollTo(0,to);revealPending=false;return;}scrollMotion=NativeMotion.tweenFloat(from,to,host.motionTime(.78f,220,330),p->scroll.scrollTo(0,Math.round(p)),()->{scrollMotion=null;revealPending=false;});});}
  void scaleWheel(){if(wheel==null||wheel.getWidth()<=0)return;float center=wheel.getScrollX()+wheel.getWidth()*.5f;float range=Math.max(1,dp(recentSize+12)*2);for(int i=0;i<wheelRow.getChildCount();i++){View v=wheelRow.getChildAt(i);float f=Math.max(0,1-Math.abs(center-(v.getLeft()+v.getRight())*.5f)/range);float scale=.78f+.22f*f;v.setScaleX(scale);v.setScaleY(scale);v.setAlpha(.60f+.40f*f);}}
- LinearLayout fresh;long latestStamp=Long.MIN_VALUE;
+ CollectionStrip fresh;long latestStamp=Long.MIN_VALUE;
  int generation;
  java.util.concurrent.Future<?> pending;
  void count(String name,int n){
    TextView label=library.findViewWithTag("collection-count:"+name);
-   if(label!=null)label.setText(String.valueOf(n));
+   if(label!=null)label.setText(name.equals("Треки")?host.trackCount(n):String.valueOf(n));
  }
  void refresh(){
    count("Плейлисты",host.playlists.size());count("Избранное",host.favorites.size());
@@ -71,8 +71,7 @@ final class TsunamiDeck {
          played.put(t.id,(Long)time);recent.offer(t);if(recent.size()>24)recent.poll();
        }
      }
-     ArrayList<Track> newest=new ArrayList<>(added);
-     newest.sort((l,r)->Long.compare(r.addedAt,l.addedAt));
+
      boolean fallback=recent.isEmpty();
      PriorityQueue<Track> source=fallback?added:recent;
      ArrayList<Track> picks=new ArrayList<>();
@@ -82,7 +81,7 @@ final class TsunamiDeck {
      library.post(()->{
        if(host.destroyed||host.mixDeck!=this||generation!=request)return;
        count("Артисты",artists.size());count("Альбомы",albums.size());count("Папки",folders.size());
-       if(latestStamp!=next){latestStamp=next;bindFresh(newest);}
+       if(latestStamp!=next){latestStamp=next;fresh.submit(snapshot);}
        if(wheelEnabled)bindPicks(picks,fallback);
      });
    });
@@ -92,49 +91,42 @@ final class TsunamiDeck {
    int side=dp(recentSize),margin=dp(5);for(int i=0;i<picks.size();i++){Track t=picks.get(i);final int index=i;ImageView image=new ImageView(host);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setBackground(host.shape(0xff292936,12));image.setClipToOutline(true);image.setContentDescription(t.title+" · "+t.artist);host.loadThumb(image,t);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(side,side);lp.leftMargin=margin;lp.rightMargin=margin;wheelRow.addView(image,lp);image.setOnClickListener(v->{if(host.service==null)return;host.startService(new Intent(host,PlayerService.class));host.service.setQueue(new ArrayList<>(picks),index,false);host.refresh();});image.setOnLongClickListener(v->{host.trackMenu(t);return true;});}
    wheel.post(()->{if(wheel.getWidth()<=0)return;int pad=Math.max(0,(wheel.getWidth()-side)/2-margin);wheelRow.setPadding(pad,0,pad,0);wheel.post(()->{wheel.scrollTo(0,0);scaleWheel();});});
  }
- void bindFresh(ArrayList<Track> tracks){
-   fresh.removeAllViews();
-   if(tracks.isEmpty())return;
-   TextView heading=host.text("Недавно добавлено",20,host.fg);
-   heading.setTypeface(FontCatalog.medium(host.fontStyle));host.add(fresh,heading);host.gap(fresh,12);
-   RecordShelf shelf=new RecordShelf(host,fresh,false);
-   for(int i=0;i<Math.min(10,tracks.size());i++){
-     int pos=i;Track t=tracks.get(i);
-     ImageView art=new ImageView(host);art.setScaleType(ImageView.ScaleType.CENTER_CROP);host.loadThumb(art,t);
-     Runnable start=()->{if(host.service==null)return;host.startService(new Intent(host,PlayerService.class));host.service.setQueue(new ArrayList<>(tracks),pos,false);host.refresh();};
-     shelf.add(art,t.title,t.artist,"","",start,null);
-     View cell=shelf.line.getChildAt(shelf.line.getChildCount()-1);
-     cell.setOnLongClickListener(v->{host.trackMenu(t);return true;});
-   }
-   host.gap(fresh,22);
- }
  void buildLibrary(){
-   LinearLayout top=host.horizontal();top.setGravity(Gravity.CENTER_VERTICAL);
-   TextView title=host.text("Медиатека",27,host.fg);
-   title.setTypeface(FontCatalog.medium(host.fontStyle));host.weighted(top,title);
-   TextView search=host.glyph("search",host.fg,23,host::globalSearch);
-   search.setContentDescription("Поиск по медиатеке");top.addView(search,dp(48),dp(48));
-   host.add(library,top);host.gap(library,12);
-   String[] names={"Треки","Папки","Артисты","Альбомы","Плейлисты","Избранное"};
-   String[] icons={"music","folder","artist","album","queue","heart"};
-   LinearLayout groups=host.vertical();
-   groups.setBackground(host.shape(host.blend(host.panel,host.accent,.055f),24));
-   groups.setPadding(dp(4),dp(8),dp(4),dp(8));host.add(library,groups);
-   LinearLayout row=null;
+   FrameLayout banner=new FrameLayout(host);
+   banner.setBackground(host.shape(0xff00ac41,20));banner.setClipToOutline(true);
+   banner.addView(new CollectionMark(host,-1),-1,-1);
+   LinearLayout message=host.vertical();message.setGravity(Gravity.CENTER);
+   message.setPadding(dp(6),dp(10),dp(6),dp(10));
+   TextView intro=host.text("Моя волна по коллекции",14,Color.WHITE);
+   intro.setGravity(Gravity.CENTER);host.add(message,intro);
+   TextView start=host.text("▶  ЦУНАМИ",21,Color.WHITE);start.setGravity(Gravity.CENTER);
+   start.setTypeface(FontCatalog.medium(host.fontStyle));host.add(message,start);
+   banner.addView(message,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
+   banner.setMinimumHeight(dp(74));banner.setContentDescription("Запустить волну");
+   banner.setOnClickListener(v->host.startMix());host.press(banner);host.add(library,banner);
+   host.gap(library,20);
+   LinearLayout all=host.horizontal();all.setGravity(Gravity.CENTER_VERTICAL);
+   all.addView(new CollectionMark(host,0),dp(68),dp(68));host.gap(all,12);
+   LinearLayout words=host.vertical();LinearLayout title=host.horizontal();title.setGravity(Gravity.CENTER_VERTICAL);
+   TextView name=host.text("Все треки",23,host.fg);name.setTypeface(FontCatalog.medium(host.fontStyle));
+   title.addView(name);
+   TextView next=host.glyph("forward",host.fg,17,()->{});next.setClickable(false);next.setFocusable(false);
+   title.addView(next,dp(30),dp(34));host.add(words,title);
+   TextView total=host.text("",14,host.muted);total.setTag("collection-count:Треки");host.add(words,total);
+   host.weighted(all,words);all.setOnClickListener(v->host.openCategory("Треки"));host.press(all);
+   TextView search=host.glyph("search",host.fg,22,host::globalSearch);search.setContentDescription("Поиск по медиатеке");
+   all.addView(search,dp(44),dp(48));host.add(library,all);host.gap(library,9);
+   fresh=new CollectionStrip(host);host.add(library,fresh);host.gap(library,16);
+   String[] names={"Папки","Артисты","Альбомы","Плейлисты","Избранное"};
    for(int i=0;i<names.length;i++){
-     if(i%3==0){row=host.horizontal();host.add(groups,row);}
-     String name=names[i];
-     LinearLayout tile=host.vertical();tile.setGravity(Gravity.CENTER_HORIZONTAL);
-     tile.setPadding(dp(2),dp(8),dp(2),dp(8));
-     TextView icon=host.glyph(icons[i],host.accent,24,()->{});icon.setClickable(false);icon.setFocusable(false);
-     tile.addView(icon,dp(40),dp(34));
-     TextView label=host.text(name,14,host.fg);label.setGravity(Gravity.CENTER);
-     label.setTypeface(FontCatalog.medium(host.fontStyle));host.add(tile,label);
-     TextView count=host.text("",11,host.muted);count.setGravity(Gravity.CENTER);count.setTag("collection-count:"+name);
-     count.setMinLines(1);host.add(tile,count);
-     tile.setOnClickListener(v->host.openCategory(name));host.press(tile);host.weighted(row,tile);
+     String section=names[i];LinearLayout row=host.horizontal();row.setGravity(Gravity.CENTER_VERTICAL);
+     row.setPadding(dp(5),dp(6),0,dp(6));row.addView(new CollectionMark(host,i+1),dp(46),dp(46));host.gap(row,16);
+     TextView label=host.text(section,18,host.fg);label.setTypeface(FontCatalog.medium(host.fontStyle));host.weighted(row,label);
+     TextView count=host.text("",14,host.muted);count.setTag("collection-count:"+section);row.addView(count);
+     TextView arrow=host.glyph("forward",host.muted,16,()->{});arrow.setClickable(false);arrow.setFocusable(false);
+     row.addView(arrow,dp(35),dp(42));row.setOnClickListener(v->host.openCategory(section));host.press(row);host.add(library,row);
    }
-   host.gap(library,22);fresh=host.vertical();host.add(library,fresh);
+   host.gap(library,18);
    LinearLayout stats=host.horizontal();stats.setBackground(host.shape(host.panel,18));
    String[] labels={"История","Частое","Статистика"};
    for(int i=0;i<3;i++){

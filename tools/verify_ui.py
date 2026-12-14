@@ -90,7 +90,7 @@ def dismiss_immersive(root):
 def seed_music():
     # Real MediaStore files: exercise a populated nested folder tree, not
     # only the empty-state screen. The short WAVs are generated for this test.
-    fixture = [("AlbumA","TarjaSmokeA.mp3"),("AlbumA/Nested","TarjaSmokeNested.wav"),("AlbumB","TarjaSmokeB.mp3")]
+    fixture = [("AlbumA","TarjaSmokeA.mp3"),("AlbumA/Nested","TarjaSmokeNested.wav"),("AlbumB","TarjaSmokeB.mp3"),("AlbumB","TarjaSmokeZ.mp3")]
     with tempfile.TemporaryDirectory() as temp:
         for index, (folder, name) in enumerate(fixture):
             local = pathlib.Path(temp)/name
@@ -123,7 +123,7 @@ def seed_music():
         rows=adb("shell","content","query","--uri","content://media/external/audio/media","--projection","_display_name")
         primary=adb("shell","content","query","--uri","content://media/external_primary/audio/media","--projection","_display_name")
         if all(name in rows and name in primary for _,name in fixture):
-            print("MediaStore fixture: three tracks in nested folders")
+            print("MediaStore fixture: four tracks in nested folders")
             return
         time.sleep(2)
     raise AssertionError("Fixture not indexed in MediaStore")
@@ -246,6 +246,21 @@ try:
     expected_dock=dock_bounds(library)
     if has_label(library,"0 треков"):
         print("Initial library still loading; requesting indexed refresh")
+    screen_width=int(re.findall(r"(\d+)x",adb("shell","wm","size"))[-1])
+    def visible_tracks(tree):
+        return [n for n in tree.iter("node") if n.get("text","").startswith("TarjaSmoke") and int(re.findall(r"\d+",n.get("bounds"))[0])<screen_width*.45]
+    library=wait_label("02-ready","4 трека")
+    initial=visible_tracks(library)
+    if len(initial)!=3: raise AssertionError("Expected three visible songs per page")
+    bounds=list(map(int,re.findall(r"\d+",initial[1].get("bounds"))))
+    y=str((bounds[1]+bounds[3])//2)
+    width=int(re.findall(r"(\d+)x",adb("shell","wm","size"))[-1])
+    adb("shell","input","swipe",str(int(width*.78)),y,str(int(width*.10)),y,"540")
+    time.sleep(2)
+    library=dump("02-carousel")
+    shot("02-carousel")
+    if not visible_tracks(library) or visible_tracks(library)[0].get("text")==initial[0].get("text"):
+        raise AssertionError("Horizontal swipe did not change tracks")
     tap_label(library, "Папки")
     alive()
     shot("02a-folders")
@@ -269,8 +284,8 @@ try:
         adb("shell", "input", "keyevent", "4")
         time.sleep(.8)
         alive()
-    library = wait_label("02b-library-return","Треки")
-    tap_label(library, "Треки")
+    library = wait_label("02b-library-return","Все треки")
+    tap_label(library, "Все треки")
     alive()
     shot("03-tracks")
     tracks=wait_label("03-tracks","Вид списка")
@@ -313,7 +328,7 @@ try:
     alive()
     shot("07-return")
     returned = dump("07-return")
-    if has_label(returned, "Обложка плеера") or has_label(returned, "BASS · параметры звука") or has_label(returned, "Графический EQ · Android") or not has_label(returned, "Треки"):
+    if has_label(returned, "Обложка плеера") or has_label(returned, "BASS · параметры звука") or has_label(returned, "Графический EQ · Android") or not has_label(returned, "Все треки"):
         raise AssertionError("Back from player returned to EQ or stayed in player")
     tap_label(returned, "Настройки")
     alive()
@@ -355,8 +370,8 @@ try:
         raise AssertionError("Native motion timing not recorded")
     # Exercise actual local media transport in addition to the navigation-only assertions.
     adb("shell","input","keyevent","4")
-    home=wait_label("09-playback-home","Треки")
-    tap_label(home,"Треки")
+    home=wait_label("09-playback-home","Все треки")
+    tap_label(home,"Все треки")
     songs=wait_label("09-playback-library","TarjaSmokeA")
     tap_label(songs,"TarjaSmokeA")
     wait_media("10-play","TarjaSmokeA",3,require_art=True)
