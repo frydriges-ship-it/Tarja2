@@ -1,9 +1,6 @@
 package com.tarjamp.music
 
-import android.graphics.RectF
 import android.graphics.Rect
-import android.graphics.RenderEffect
-import android.graphics.Shader
 import android.os.Build
 import android.graphics.drawable.Drawable
 import android.os.Handler
@@ -28,9 +25,11 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
     private class Scene(
         val current:FrameLayout,val old:FrameLayout,val back:Boolean,val vertical:Boolean,
         val mode:Int,val duration:Int,val art:MainActivity.ArtMorph?,val target:View?,
-        val interactive:Boolean,val sign:Float,val library:Boolean
+        var interactive:Boolean,val sign:Float,val library:Boolean
     ) {
         val frame=NavigationMotion.Frame()
+        val cached=ArrayList<View>(2)
+        var layerBytes=0L
         var progress=0f
         var ready=false
         var release:Release?=null
@@ -46,18 +45,12 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         var heroChrome:View?=null
         var heroChromeAlpha=1f
         var oldBackground:Drawable?=null
-        var isolated=false
         var stableChrome=false
         var clippedViewport:View?=null
         var previousClip:Rect?=null
-        var sharedVertical=false
         var playerReveal=false
         var expansion:PlayerExpansion?=null
-        var oldBlur=-1;var newBlur=-1
-        val blurCache=HashMap<Int,RenderEffect>()
         val hiddenChrome=mutableListOf<Pair<View,Int>>()
-        var incomingList:View?=null
-        var outgoingList:View?=null
     }
     private var active:Scene?=null
     private val metrics=FrameProbe(host)
@@ -117,54 +110,17 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         if(Build.VERSION.SDK_INT>=31)v.setRenderEffect(null);v.clipBounds=null;v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f
         v.pivotX=v.width*.5f;v.pivotY=v.height*.5f
     }
-    private fun anchor(v:View?,rect:RectF?) {
-        if(v==null)return
-        v.pivotX=v.width*.5f;v.pivotY=v.height*.45f
-        if(rect!=null) {
-            val root=IntArray(2);val here=IntArray(2)
-            container.getLocationOnScreen(root);v.getLocationOnScreen(here)
-            v.pivotX=(rect.centerX()+root[0]-here[0]).coerceIn(0f,v.width.toFloat())
-            v.pivotY=(rect.centerY()+root[1]-here[1]).coerceIn(0f,v.height.toFloat())
-        }
+    // Retain GPU layers only for the lifetime of a gesture. A changing player
+    // surface stays live so artwork and its mirror can move independently.
+    private fun cache(s:Scene,view:View?){
+        val v=view?:return
+        if(!v.isHardwareAccelerated||v.layerType!=View.LAYER_TYPE_NONE||v.width<1||v.height<1)return
+        val bytes=v.width.toLong()*v.height*4
+        if(bytes+s.layerBytes>24L*1024*1024)return
+        s.layerBytes+=bytes
+        s.cached.add(v)
+        v.setLayerType(View.LAYER_TYPE_HARDWARE,null)
     }
-    // The library has one stationary background and dock. Only the list
-    // moves; header and banner stay in their own fixed coordinate system.
-    private fun listContent(body:View?):View? {
-        val column=body as? LinearLayout ?: return null
-        for(i in column.childCount-1 downTo 0) {
-            val child=column.getChildAt(i)
-            val lp=child.layoutParams as? LinearLayout.LayoutParams
-            if(lp!=null && lp.weight>0f)return child
-        }
-        return null
-    }
-    private fun isolateLibrary(s:Scene) {
-        s.isolated=true
-        s.oldBackground=s.old.background
-        s.old.background=null
-        val root=(s.outgoing?.parent as? View)?.parent as? LinearLayout
-        if(root!=null) {
-            val viewport=s.outgoing?.parent
-            for(i in 0 until root.childCount) {
-                val child=root.getChildAt(i)
-                if(child!==viewport) {
-                    s.hiddenChrome.add(child to child.visibility)
-                    child.visibility=View.INVISIBLE
-                }
-            }
-        }
-        s.incomingList=listContent(s.incoming)
-        s.outgoingList=listContent(s.outgoing)
-        val focus=s.art?.takeIf{it.destination==2}?.from
-        anchor(s.outgoingList,if(s.back)null else focus)
-        anchor(s.incomingList,if(s.back)focus else null)
-        s.current.alpha=1f
-        s.old.alpha=1f
-        s.old.bringToFront()
-    }
-    // Only keep the dock stationary when both pages actually have a dock
-    // of identical measured size and position. Never touch shared art or
-    // the dedicated library transition.
     private fun dock(page:FrameLayout,body:View?):View? {
         val viewport=body?.parent as? View ?: return null
         val root=viewport.parent as? LinearLayout ?: return null
@@ -233,15 +189,29 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         if(s.art?.destination==2||s.art?.destination==5)s.current.bringToFront()
         else if(s.vertical&&!s.back)s.current.bringToFront()
         else if(s.vertical)s.old.bringToFront()
-        else if(s.sharedVertical)s.current.bringToFront()
-        else if(s.isolated || s.stableChrome || s.back || s.mode==1 || !s.interactive)s.old.bringToFront() else s.current.bringToFront()
+        else if(s.stableChrome || s.back || s.mode==1 || !s.interactive)s.old.bringToFront() else s.current.bringToFront()
+        if(s.playerReveal){
+            cache(s,if(s.back)s.current else s.old)
+            cache(s,if(s.back)s.outgoing else s.incoming)
+        }else if(s.stableChrome){
+            cache(s,s.outgoing)
+            cache(s,s.incoming)
+        }else{
+            cache(s,s.old)
+            cache(s,s.current)
+        }
         metrics.begin()
         apply(s,s.progress)
         if(!s.interactive) settle(s,Release(true,0f)) else s.release?.let{settle(s,it)}
     }
     fun resume():Float {
         val s=active?:return -1f
-        if(!s.interactive||s.release==null)return -1f
+        if(!s.interactive){
+            if(!s.ready||!s.playerReveal||host.gestureOrigin==null)return -1f
+            s.interactive=true
+            host.gestureKind=if(s.back)3 else 2
+            host.gestureSign=if(s.back)1f else -1f
+        }else if(s.release==null)return -1f
         s.motion?.cancel();s.motion=null;s.release=null
         return s.progress
     }
@@ -256,6 +226,9 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         Log.i("TarjaMotion","gestureRelease fraction="+s.progress+" commit="+commit+" velocity="+r.velocity)
         s.release=r
         if(s.ready)settle(s,r)
+    }
+    private fun contentOffset(s:Scene):Float{
+        return (if(s.back)s.outgoing else s.incoming)?.translationY?:0f
     }
     private fun smooth(v:Float):Float {
         val p=v.coerceIn(0f,1f)
@@ -275,7 +248,10 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
                 it.progress=p
                 it.invalidateSelf()
                 val cover=if(s.back)s.source else s.end
-                (cover as? CoverCarousel)?.reflectionLayer?.invalidate()
+                (cover as? CoverCarousel)?.reflectionLayer?.let{layer->
+                    layer.translationY=contentOffset(s)
+                    layer.alpha=smooth((expanded-.22f)/.78f)
+                }
             }
             return
         }
@@ -319,15 +295,17 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         active=null
         s.motion?.cancel()
         s.preDraw?.let{if(container.viewTreeObserver.isAlive)container.viewTreeObserver.removeOnPreDrawListener(it)}
+        s.cached.forEach{it.setLayerType(View.LAYER_TYPE_NONE,null)}
+        s.cached.clear()
         s.expansion?.clear()
         s.source?.alpha=s.sourceAlpha;s.end?.alpha=s.endAlpha;s.heroChrome?.alpha=s.heroChromeAlpha
-        (s.source as? CoverCarousel)?.reflectionLayer?.invalidate()
-        (s.end as? CoverCarousel)?.reflectionLayer?.invalidate()
+        for(view in arrayOf(s.source,s.end)){
+            (view as? CoverCarousel)?.reflectionLayer?.let{it.translationY=0f;it.alpha=1f;it.invalidate()}
+        }
         s.morph?.let{container.overlay.remove(it)}
-        reset(s.incomingList);reset(s.outgoingList)
         reset(s.incoming);reset(s.outgoing);reset(s.old);reset(s.current)
         s.clippedViewport?.clipBounds=s.previousClip
-        if(s.isolated||s.stableChrome) {
+        if(s.stableChrome) {
             s.old.background=s.oldBackground
             s.hiddenChrome.forEach{(view,visibility)->view.visibility=visibility}
         }

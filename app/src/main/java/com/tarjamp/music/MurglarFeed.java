@@ -107,7 +107,11 @@ final class MurglarFeed {
  static final android.util.LruCache<String,JSONArray> ARTIST_RESULTS=new android.util.LruCache<>(32);
  static void artistShelf(MainActivity h,LinearLayout target,String artist,Runnable close){
    ArrayList<String> sources=artistSources(h);h.add(target,h.text("Новинки · Murglar",19,h.fg));if(sources.isEmpty()){h.add(target,h.button("Подключить музыкальные сервисы",()->settings(h)));return;}String key=WaveSelection.artistKey(artist)+"|"+new JSONArray(sources);TextView info=h.text("Новые релизы текущего года",12,h.muted);h.add(target,info);LinearLayout rows=h.vertical();h.add(target,rows);
-   final CancellationSignal[] active={null};final java.util.function.Consumer<JSONArray> render=items->{rows.removeAllViews();int count=0;for(int i=0;i<items.length()&&count<12;i++){JSONObject x=items.optJSONObject(i);if(x==null)continue;LinearLayout row=h.horizontal();row.setGravity(Gravity.CENTER_VERTICAL);ImageView art=new ImageView(h);art.setScaleType(ImageView.ScaleType.CENTER_CROP);art.setBackground(h.shape(h.panel,10));art.setClipToOutline(true);String uri=x.optString("uri");Bitmap hit=ART.get(uri);if(hit!=null)art.setImageBitmap(hit);else if(x.optBoolean("thumbnail")&&TsunaCatalog.enabled(h))COVERS.execute(()->{try{Bitmap b=h.getContentResolver().loadThumbnail(Uri.parse(uri),new Size(120,120),null);ART.put(uri,b);h.runOnUiThread(()->{if(!h.destroyed&&art.isAttachedToWindow())art.setImageBitmap(b);});}catch(Exception ignored){}});row.addView(art,new LinearLayout.LayoutParams(h.dp(50),h.dp(50)));h.gap(row,10);LinearLayout words=h.vertical();h.add(words,h.text(x.optString("title"),15,h.fg));h.add(words,h.text(x.optString("artist").replace(";",", ")+" · "+x.optString("date"),12,h.muted));h.weighted(row,words);row.addView(h.glyph("play",h.accent,22,()->{if(!TsunaCatalog.enabled(h)||h.service==null)return;close.run();h.playFromList(Collections.singletonList(track(x)),0,false);}),new LinearLayout.LayoutParams(h.dp(42),h.dp(44)));h.add(rows,row);h.gap(rows,7);count++;}info.setText(count>0?"Murglar · "+count+" релизов":"Нет подтверждённых новинок текущего года. "+prefs(h).getString("artist-diagnostic:"+WaveSelection.artistKey(artist),"")+"\nДля поиска подключи корень сервиса.");};
+   final CancellationSignal[] active={null};final java.util.function.Consumer<JSONArray> render=items->{rows.removeAllViews();int count=0;for(int i=0;i<items.length()&&count<12;i++){JSONObject x=items.optJSONObject(i);if(x==null)continue;LinearLayout row=h.horizontal();row.setGravity(Gravity.CENTER_VERTICAL);ImageView art=new ImageView(h);art.setScaleType(ImageView.ScaleType.CENTER_CROP);art.setBackground(h.shape(h.panel,10));art.setClipToOutline(true);String uri=x.optString("uri");Bitmap hit=ART.get(uri);if(hit!=null)art.setImageBitmap(hit);else if(x.optBoolean("thumbnail")&&TsunaCatalog.enabled(h))COVERS.execute(()->{try{Bitmap b=h.getContentResolver().loadThumbnail(Uri.parse(uri),new Size(120,120),null);ART.put(uri,b);h.runOnUiThread(()->{if(!h.destroyed&&art.isAttachedToWindow())art.setImageBitmap(b);});}catch(Exception ignored){}});row.addView(art,new LinearLayout.LayoutParams(h.dp(50),h.dp(50)));h.gap(row,10);LinearLayout words=h.vertical();h.add(words,h.text(x.optString("title"),15,h.fg));h.add(words,h.text(x.optString("artist").replace(";",", ")+" · "+x.optString("date"),12,h.muted));h.weighted(row,words);row.addView(h.glyph("play",h.accent,22,()->{if(!TsunaCatalog.enabled(h)||h.service==null)return;String label=x.optString("trackTitle",x.optString("title"));
+       h.actionSheet(label,artist,new String[]{"Послушать фрагмент","Открыть в Murglar"},new String[]{"play","search"},choice->{
+         if(choice==1)ServicePicker.open(h,track(x).uri,artist+" "+label);
+         else LocalSample.show(h,x);
+       });}),new LinearLayout.LayoutParams(h.dp(42),h.dp(44)));h.add(rows,row);h.gap(rows,7);count++;}info.setText(count>0?"Murglar · "+count+" релизов":"Нет подтверждённых новинок текущего года. "+prefs(h).getString("artist-diagnostic:"+WaveSelection.artistKey(artist),"")+"\nДля поиска подключи корень сервиса.");};
    Runnable refresh=()->{if(active[0]!=null||!TsunaCatalog.enabled(h))return;CancellationSignal signal=new CancellationSignal();active[0]=signal;info.setText("Проверяем подключённые сервисы…");ARTIST_IO.execute(()->{try{JSONArray result=searchArtist(h,artist,sources,signal);if(signal.isCanceled())return;ARTIST_RESULTS.put(key,result);h.runOnUiThread(()->{if(active[0]!=signal||!target.isAttachedToWindow()||h.destroyed)return;active[0]=null;render.accept(result);});}catch(Exception e){h.runOnUiThread(()->{if(active[0]==signal){active[0]=null;info.setText("Не удалось проверить Murglar");}});}});};
    h.add(target,h.button("Проверить Murglar",refresh));h.add(target,h.button("Источники поиска",()->settings(h)));target.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){public void onViewAttachedToWindow(View v){}public void onViewDetachedFromWindow(View v){if(active[0]!=null)active[0].cancel();active[0]=null;}});JSONArray cached=ARTIST_RESULTS.get(key);render.accept(cached==null?cachedArtist(h,artist):cached);if(cached==null)target.post(refresh);
  }
@@ -116,92 +120,29 @@ final class MurglarFeed {
  void refresh(boolean force){if(!attached||h.destroyed)return;for(int i=0;i<2;i++){final int type=i;String raw=source(h,i);boolean sourceChanged=!raw.equals(loadedSource[i]);if(sourceChanged){loadedSource[i]=raw;requested[i]=0;if(active[i]!=null)active[i].cancel();active[i]=null;try{data[i]=prefs(h).getInt("schema:"+KEYS[i],0)==5?new JSONArray(prefs(h).getString("cache:"+KEYS[i],"[]")):new JSONArray();}catch(Exception ignored){data[i]=new JSONArray();}}if(raw.equals("[]")){shelves[i].removeAllViews();fallback[i].setVisibility(View.VISIBLE);continue;}if(sourceChanged||renderedLibrarySize[i]!=h.tracks.size()||status[i]==null){renderedLibrarySize[i]=h.tracks.size();render(i);}if(!TsunaCatalog.enabled(h)||active[i]!=null)continue;long now=System.currentTimeMillis();if(!force&&(now-requested[i]<60000||now-prefs(h).getLong("time:"+KEYS[i],0)<3600000&&prefs(h).getInt("schema:"+KEYS[i],0)==5))continue;requested[i]=now;CancellationSignal signal=new CancellationSignal();active[i]=signal;status[i].setText("Murglar · обновляем метаданные…");IO.execute(()->{try{ArrayList<JSONArray> batches=new ArrayList<>();StringBuilder diagnostic=new StringBuilder();JSONArray src=new JSONArray(raw);int successes=0;for(int j=0;j<src.length();j++){signal.throwIfCanceled();try{Scan scan=query(h,src.getString(j),type,signal,force);batches.add(scan.items);successes++;diagnostic.append("Источник ").append(j+1).append(": ").append(scan.summary()).append("\n");}catch(Exception e){signal.throwIfCanceled();diagnostic.append("Источник ").append(j+1).append(": недоступен\n");}}if(successes==0)throw new IllegalStateException("Нет доступных источников");JSONArray found=new JSONArray();Set<String> seen=new HashSet<>();for(int k=0;k<120&&found.length()<240;k++)for(JSONArray batch:batches){JSONObject item=batch.optJSONObject(k);if(item!=null&&seen.add(creditKey(item.optString("artist"),item.optString("title"))))found.put(item);}final String report=diagnostic.toString();h.runOnUiThread(()->{if(!attached||h.destroyed||active[type]!=signal||!raw.equals(source(h,type)))return;active[type]=null;data[type]=found;prefs(h).edit().putString("cache:"+KEYS[type],found.toString()).putLong("time:"+KEYS[type],System.currentTimeMillis()).putInt("schema:"+KEYS[type],5).putString("diagnostic:"+KEYS[type],report).apply();render(type);});}catch(Exception e){h.runOnUiThread(()->{if(!attached||active[type]!=signal)return;active[type]=null;status[type].setText("Murglar недоступен · сохранённые данные или iTunes");});}});}}
 
  void artwork(ImageView art,JSONObject x,int size){String key=x.optString("uri");art.setTag(key);art.setScaleType(ImageView.ScaleType.CENTER_CROP);art.setBackground(h.shape(h.panel,10));art.setClipToOutline(true);Bitmap hit=ART.get(key);if(hit!=null){art.setImageBitmap(hit);return;}art.setImageDrawable(new PlayerIcon("album",h.muted,h.dp(24),0));if(!x.optBoolean("thumbnail")||!TsunaCatalog.enabled(h))return;COVERS.execute(()->{try{Bitmap b=h.getContentResolver().loadThumbnail(Uri.parse(key),new Size(size,size),null);ART.put(key,b);h.runOnUiThread(()->{if(attached&&art.isAttachedToWindow()&&key.equals(art.getTag()))art.setImageBitmap(b);});}catch(Exception ignored){}});}
- private volatile android.media.MediaPlayer sample;
- private PlayerService paused;
- private long pausedId;
- private Uri activeUri;
- private final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
- private final Runnable timeout=()->stopSample(true);
- void onLocalPlayback(){
-   if(sample!=null&&paused!=null&&h.service!=null&&h.service.playWhenReady){
-     paused=null;stopSample(false);
-   }
- }
- private void stopSample(boolean resume){
-   timer.removeCallbacks(timeout);
-   android.media.MediaPlayer old=sample;
-   sample=null;
-   activeUri=null;
-   if(old!=null)java.util.concurrent.ForkJoinPool.commonPool().execute(()->{synchronized(old){old.release();}});
-   if(resume&&paused!=null){
-     PlayerService previous=paused;
-     paused=null;
-     if(h.service==previous&&previous.current()!=null&&previous.current().id==pausedId&&!previous.playWhenReady&&!h.destroyed)previous.resume();
-   }
+ private LocalSample samplePlayer;
+ void onLocalPlayback(){if(samplePlayer!=null)samplePlayer.onLocalPlayback();}
+ private void stopSample(boolean resume){if(samplePlayer!=null)samplePlayer.stopSample(resume);}
+ void play(JSONObject x,List<JSONObject> visible,int type){
+   if(!attached)return;
+   if(samplePlayer==null)samplePlayer=new LocalSample(h);
+   samplePlayer.play(x,()->actions(x,type,visible));
  }
  private void openSource(JSONObject x){
    stopSample(false);
-   paused=null;
-   Uri uri=track(x).uri;
-   if(AUTHORITY.equals(uri.getAuthority())){
-     try{
-       android.content.pm.ProviderInfo provider=h.getPackageManager().resolveContentProvider(AUTHORITY,0);
-       if(provider!=null){
-         Intent view=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"audio/*").setPackage(provider.packageName);
-         h.startActivity(view);
-         return;
-       }
-     }catch(RuntimeException ignored){}
-   }
-   String query=x.optString("artist")+" "+x.optString("trackTitle",x.optString("title"));
-   searchSource(h,query);
+   samplePlayer=null;
+   ServicePicker.open(h,track(x).uri,x.optString("artist")+" "+x.optString("trackTitle",x.optString("title")));
  }
  static void searchSource(MainActivity h,String query){
-   TsunaDiscovery.copy(h,query);
    try{
      Intent search=new Intent(Intent.ACTION_SEARCH).setPackage("com.badmanners.murglar").putExtra(android.app.SearchManager.QUERY,query);
      h.startActivity(search);
    }catch(RuntimeException noSearch){
+     TsunaDiscovery.copy(h,query);
      Intent app=h.getPackageManager().getLaunchIntentForPackage("com.badmanners.murglar");
      if(app!=null){try{h.startActivity(app);}catch(RuntimeException ignored){}}
      else Toast.makeText(h,"Скопировано для поиска в Murglar",Toast.LENGTH_SHORT).show();
    }
- }
- void play(JSONObject x,List<JSONObject> visible,int type){
-   if(!attached||h.service==null||!TsunaCatalog.enabled(h))return;
-   Uri uri=track(x).uri;
-   if(uri.equals(activeUri)){stopSample(true);return;}
-   stopSample(false);
-   activeUri=uri;
-   android.media.MediaPlayer p=new android.media.MediaPlayer();
-   sample=p;
-   p.setOnErrorListener((mp,what,extra)->{
-     if(sample==mp){stopSample(true);actions(x,type,visible);}
-     return true;
-   });
-   p.setOnCompletionListener(mp->{if(mp==sample)stopSample(true);});
-   p.setOnPreparedListener(mp->{
-     if(mp!=sample)return;
-     if(!attached||h.service==null||h.destroyed||!TsunaCatalog.enabled(h)){stopSample(true);return;}
-     if(h.service.isPlaying()&&h.service.current()!=null){
-       paused=h.service;
-       pausedId=paused.current().id;
-       paused.pause();
-     }
-     timer.removeCallbacks(timeout);
-     mp.start();
-     timer.postDelayed(timeout,30000);
-   });
-   timer.postDelayed(timeout,15000);
-   java.util.concurrent.ForkJoinPool.commonPool().execute(()->{
-     try{
-       try(android.content.res.AssetFileDescriptor fd=h.getContentResolver().openAssetFileDescriptor(uri,"r")){
-         if(fd==null)throw new java.io.IOException();
-         synchronized(p){if(sample!=p)return;p.setDataSource(fd);}
-       }
-       timer.post(()->{if(sample==p)try{p.prepareAsync();}catch(RuntimeException e){stopSample(true);actions(x,type,visible);}});
-     }catch(Exception e){timer.post(()->{if(sample==p){stopSample(true);actions(x,type,visible);}});}
-   });
  }
  void actions(JSONObject x,int type,List<JSONObject> visible){String artist=x.optString("artist"),title=x.optString("title");h.actionSheet(title,artist.replace(";",", "),new String[]{"Фрагмент · до 30 с","Открыть в Murglar","Копировать артист — название","Не рекомендовать"},new String[]{"play","search","edit","close"},i->{if(i==0)play(x,visible,type);else if(i==1)openSource(x);else if(i==2)TsunaDiscovery.copy(h,artist.replace(";",", ")+" — "+title);else{Set<String> hidden=new HashSet<>(TsunaCatalog.prefs(h).getStringSet("remoteHidden",Collections.emptySet()));hidden.add(creditKey(artist,title));TsunaCatalog.prefs(h).edit().putStringSet("remoteHidden",hidden).apply();render(type);}});}
  void render(int type){

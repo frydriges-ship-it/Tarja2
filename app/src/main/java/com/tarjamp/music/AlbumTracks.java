@@ -59,12 +59,12 @@ final class AlbumTracks {
             JSONObject x=tracks.optJSONObject(i);if(x==null)continue;
             String name=x.optString("trackName"),artist=x.optString("artistName"),url=x.optString("previewUrl");
             boolean available=TsunaCatalog.enabled(h)&&url.startsWith("https://")&&String.valueOf(Uri.parse(url).getHost()).endsWith(".itunes.apple.com");
-            String query=artist+" "+name;
+
             LinearLayout row=h.horizontal();
             h.weighted(row,h.settingsLink(available?"play":"search",name,available?"Послушать фрагмент":"Найти в Murglar",()->{
-                if(available)play(url,name);else{stop();MurglarFeed.searchSource(h,query);}
+                if(available)play(url,name);else{stop();ServicePicker.find(h,artist,name);}
             }));
-            TextView open=h.glyph("more",h.muted,20,()->{stop();MurglarFeed.searchSource(h,query);});
+            TextView open=h.glyph("more",h.muted,20,()->{stop();ServicePicker.find(h,artist,name);});
             open.setContentDescription("Найти в Murglar · "+name);
             row.addView(open,new LinearLayout.LayoutParams(h.dp(44),h.dp(56)));
             h.add(rows,row);

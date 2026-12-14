@@ -1,0 +1,84 @@
+package com.tarjamp.music;
+
+import android.app.Dialog;
+import android.net.Uri;
+import android.widget.LinearLayout;
+import android.widget.Toast;
+import org.json.JSONObject;
+
+final class LocalSample {
+ final MainActivity h;
+ Runnable finished;
+ LocalSample(MainActivity host){h=host;}
+ static void show(MainActivity host,JSONObject x){
+   LocalSample player=new LocalSample(host);
+   LinearLayout box=host.vertical();
+   box.setPadding(host.dp(18),host.dp(18),host.dp(18),host.dp(12));
+   host.add(box,host.text(x.optString("trackTitle",x.optString("title")),19,host.fg));
+   host.add(box,host.text("Фрагмент Murglar · до 30 секунд",14,host.muted));
+   Dialog d=host.showControls(box);
+   player.finished=d::dismiss;
+   d.setOnDismissListener(ignored->{player.finished=null;player.stopSample(true);});
+   player.play(x,()->Toast.makeText(host,"Фрагмент недоступен",Toast.LENGTH_SHORT).show());
+ }
+ private volatile android.media.MediaPlayer sample;
+ private PlayerService paused;
+ private long pausedId;
+ private Uri activeUri;
+ private final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
+ private final Runnable timeout=()->stopSample(true);
+ void onLocalPlayback(){
+   if(sample!=null&&paused!=null&&h.service!=null&&h.service.playWhenReady){
+     paused=null;stopSample(false);
+   }
+ }
+ void stopSample(boolean resume){
+   timer.removeCallbacks(timeout);
+   android.media.MediaPlayer old=sample;
+   sample=null;
+   activeUri=null;
+   if(old!=null)java.util.concurrent.ForkJoinPool.commonPool().execute(()->{synchronized(old){old.release();}});
+   if(resume&&finished!=null)finished.run();
+   if(resume&&paused!=null){
+     PlayerService previous=paused;
+     paused=null;
+     if(h.service==previous&&previous.current()!=null&&previous.current().id==pausedId&&!previous.playWhenReady&&!h.destroyed)previous.resume();
+   }
+ }
+ void play(JSONObject x,Runnable failure){
+   if(h.service==null||!TsunaCatalog.enabled(h))return;
+   Uri uri=MurglarFeed.track(x).uri;
+   if(uri.equals(activeUri)){stopSample(true);return;}
+   stopSample(false);
+   activeUri=uri;
+   android.media.MediaPlayer p=new android.media.MediaPlayer();
+   sample=p;
+   p.setOnErrorListener((mp,what,extra)->{
+     if(sample==mp){stopSample(true);failure.run();}
+     return true;
+   });
+   p.setOnCompletionListener(mp->{if(mp==sample)stopSample(true);});
+   p.setOnPreparedListener(mp->{
+     if(mp!=sample)return;
+     if(h.service==null||h.destroyed||!TsunaCatalog.enabled(h)){stopSample(true);return;}
+     if(h.service.isPlaying()&&h.service.current()!=null){
+       paused=h.service;
+       pausedId=paused.current().id;
+       paused.pause();
+     }
+     timer.removeCallbacks(timeout);
+     try{mp.start();}catch(RuntimeException e){stopSample(true);failure.run();return;}
+     timer.postDelayed(timeout,30000);
+   });
+   timer.postDelayed(timeout,15000);
+   java.util.concurrent.ForkJoinPool.commonPool().execute(()->{
+     try{
+       try(android.content.res.AssetFileDescriptor fd=h.getContentResolver().openAssetFileDescriptor(uri,"r")){
+         if(fd==null)throw new java.io.IOException();
+         synchronized(p){if(sample!=p)return;p.setDataSource(fd);}
+       }
+       timer.post(()->{if(sample==p)try{p.prepareAsync();}catch(RuntimeException e){stopSample(true);failure.run();}});
+     }catch(Exception e){timer.post(()->{if(sample==p){stopSample(true);failure.run();}});}
+   });
+ }
+}
