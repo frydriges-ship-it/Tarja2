@@ -446,6 +446,7 @@ try:
     shot("11-paused-art")
     check_cover("11-paused-art",0)
     paused=wait_label("11-player-art","Обложка плеера")
+    if not has_label(paused,"Папка") and not has_label(paused,"folder"): raise AssertionError("Missing folder shortcut")
     for key,choice,tag in [("Перемешивание","Случайные альбомы","order"),("Режим воспроизведения","Текущая папка","scope")]:
         node=next(n for n in paused.iter("node") if label_matches(n,key))
         l,t,r,b=map(int,re.findall(r"[0-9]+",node.attrib["bounds"]))

@@ -39,8 +39,8 @@ final class TagEditor {
  void chooseArt(ArtDraft a){artDraft=a;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);host.startActivityForResult(i,PICK_ART);}
  void previewArt(ArtDraft a,byte[] bytes){if(bytes==null||bytes.length==0){a.preview.setImageDrawable(null);return;}android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();o.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);int sample=1;while(Math.max(o.outWidth,o.outHeight)/sample>384)sample*=2;o.inJustDecodeBounds=false;o.inSampleSize=sample;a.preview.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,o));}
  void readArt(ArtDraft a,Uri uri){a.loading=true;a.status.setText("Чтение изображения…");host.worker.execute(()->{try(InputStream in=host.getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Нет доступа к изображению");ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[32768];int n;while((n=in.read(buf))!=-1){if(out.size()+n>12*1024*1024)throw new IOException("Изображение больше 12 МБ");out.write(buf,0,n);}byte[] b=out.toByteArray();android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();o.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeByteArray(b,0,b.length,o);if(o.outWidth<=0||o.outHeight<=0||o.outWidth>8192||o.outHeight>8192||!Arrays.asList("image/jpeg","image/png").contains(o.outMimeType))throw new IOException("Выбери JPEG или PNG до 8192 px");TagFile.Picture p=new TagFile.Picture(b,o.outMimeType,o.outWidth,o.outHeight,"image/png".equals(o.outMimeType)?32:24);host.runOnUiThread(()->{a.loading=false;if(host.destroyed||a.dialog==null||!a.dialog.isShowing())return;a.picture=p;previewArt(a,b);a.status.setText(p.width+" × "+p.height+" · будет записана в файл");});}catch(Exception e){host.runOnUiThread(()->{a.loading=false;a.status.setText(a.picture==null?"Обложка не изменена":"Изменение обложки подготовлено");error("Обложка не выбрана",e.getMessage());});}});}
- void dialog(Track t,TagFile.Info info){LinearLayout c=host.vertical();c.setPadding(host.dp(18),host.dp(10),host.dp(18),host.dp(16));c.setBackground(host.skin.sheet());host.add(c,host.text("Редактор тегов",25,host.fg));host.add(c,host.text(info.format+" · изменения сохраняются в самом файле",12,host.muted));host.gap(c,10);ScrollView sc=new ScrollView(host);sc.setFillViewport(false);LinearLayout rows=host.vertical();sc.addView(rows);ArtDraft art=new ArtDraft();host.add(rows,host.text("Встроенная обложка",18,host.fg));art.preview=new ImageView(host);art.preview.setScaleType(ImageView.ScaleType.FIT_CENTER);LinearLayout.LayoutParams imageLp=new LinearLayout.LayoutParams(host.dp(132),host.dp(132));imageLp.gravity=Gravity.CENTER;rows.addView(art.preview,imageLp);art.status=host.text("Текущая обложка файла",12,host.muted);host.add(rows,art.status);LinearLayout artActions=host.horizontal();host.weighted(artActions,host.button("Выбрать фото",()->chooseArt(art)));host.gap(artActions,8);host.weighted(artActions,host.button("Удалить",()->{if(art.loading)return;art.picture=new TagFile.Picture(new byte[0],"",0,0,0);previewArt(art,null);art.status.setText("Передняя обложка будет удалена");}));host.add(rows,artActions);if(host.coverFile(AlbumArtKey.key(t)).isFile()){host.add(rows,host.button("Записать обложку из плеера",()->readArt(art,Uri.fromFile(host.coverFile(AlbumArtKey.key(t))))));}host.gap(rows,14);host.worker.execute(()->{byte[] bytes=null;android.media.MediaMetadataRetriever mmr=new android.media.MediaMetadataRetriever();try{mmr.setDataSource(host,t.uri);bytes=mmr.getEmbeddedPicture();}catch(Exception ignored){}finally{try{mmr.release();}catch(Exception ignored){}}final byte[] current=bytes;host.runOnUiThread(()->{if(!host.destroyed&&art.picture==null&&!art.loading&&art.dialog!=null&&art.dialog.isShowing()){previewArt(art,current);art.status.setText(current==null?"Нет встроенной обложки":"Текущая встроенная обложка");}});});final LinkedHashMap<String,EditText> inputs=new LinkedHashMap<>();final LinkedHashMap<String,String> initial=new LinkedHashMap<>();for(int i=0;i<TagFile.KEYS.length;i++){String key=TagFile.KEYS[i];String value=info.values.getOrDefault(key,"");if(value.isEmpty()){if(key.equals("TITLE"))value=t.title;else if(key.equals("ARTIST"))value=t.artist;else if(key.equals("ALBUM"))value=t.album;else if(key.equals("DATE")&&t.year>0)value=""+t.year;else if(key.equals("TRACKNUMBER")&&t.trackNumber>0)value=""+t.trackNumber;}initial.put(key,value);host.add(rows,host.text(TagFile.LABELS[i],13,host.muted));EditText field=new EditText(host);field.setTypeface(FontCatalog.type(host.fontStyle,android.graphics.Typeface.NORMAL));field.setTextColor(host.fg);field.setTextSize(15);field.setHintTextColor(host.muted);field.setText(value);field.setPadding(host.dp(12),host.dp(8),host.dp(12),host.dp(8));field.setBackground(host.shape(host.panel,12));if(key.equals("LYRICS")||key.equals("COMMENT")){field.setSingleLine(false);field.setMinLines(key.equals("LYRICS")?5:2);field.setGravity(Gravity.TOP|Gravity.START);field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);field.setHorizontallyScrolling(false);}else{field.setSingleLine(true);field.setInputType(android.text.InputType.TYPE_CLASS_TEXT);}inputs.put(key,field);host.add(rows,field);host.gap(rows,10);}c.addView(sc,new LinearLayout.LayoutParams(-1,host.dp(Math.max(160,Math.min(520,host.getResources().getConfiguration().screenHeightDp-210)))));host.add(c,host.text("Аудиоданные и неизменённые теги сохраняются. Редактирование текста заменит прежний встроенный текст.",12,host.muted));rows.addView(host.button("Найти обложку в интернете",()->searchArt(t,art,inputs.get("ARTIST"),inputs.get("ALBUM"))),rows.indexOfChild(artActions)+1);
- host.gap(c,8);Dialog d=new Dialog(host);art.dialog=d;d.setOnDismissListener(x->{if(artDraft==art)artDraft=null;});LinearLayout actions=host.horizontal();host.weighted(actions,host.button("Отмена",d::dismiss));host.gap(actions,8);host.weighted(actions,host.button("Сохранить в тег",()->{LinkedHashMap<String,String> edits=new LinkedHashMap<>();for(String key:inputs.keySet()){String v=inputs.get(key).getText().toString().trim();if(!v.equals(initial.get(key).trim()))edits.put(key,v);}if(art.loading){Toast.makeText(host,"Изображение ещё загружается",0).show();return;}if(edits.isEmpty()&&art.picture==null){Toast.makeText(host,"Нет изменений",0).show();return;}d.dismiss();new MuseDialogs.Builder(host).setTitle("Изменить музыкальный файл?").setMessage("Будет создана резервная копия, проверены аудиоданные и записаны только изменённые теги.").setNegativeButton("Отмена",null).setPositiveButton("Записать",(x,y)->authorize(new Pending(t,edits,art.picture))).show();}));host.add(c,actions);host.showStyledSheet(d,c);Window w=d.getWindow();if(w!=null)w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
+ void dialog(Track t,TagFile.Info info){LinearLayout c=host.vertical();c.setPadding(host.dp(18),host.dp(10),host.dp(18),host.dp(16));c.setBackground(host.skin.sheet());host.add(c,host.text("Редактор тегов",25,host.fg));host.add(c,host.text(info.format+" · изменения сохраняются в самом файле",12,host.muted));host.gap(c,10);ScrollView sc=new ScrollView(host);sc.setFillViewport(false);LinearLayout rows=host.vertical();sc.addView(rows);ArtDraft art=new ArtDraft();host.add(rows,host.text("Встроенная обложка",18,host.fg));art.preview=new ImageView(host);art.preview.setScaleType(ImageView.ScaleType.FIT_CENTER);LinearLayout.LayoutParams imageLp=new LinearLayout.LayoutParams(host.dp(132),host.dp(132));imageLp.gravity=Gravity.CENTER;rows.addView(art.preview,imageLp);art.status=host.text("Текущая обложка файла",12,host.muted);host.add(rows,art.status);LinearLayout artActions=host.horizontal();host.weighted(artActions,host.button("Выбрать фото",()->chooseArt(art)));host.gap(artActions,8);host.weighted(artActions,host.button("Удалить",()->{if(art.loading)return;art.picture=new TagFile.Picture(new byte[0],"",0,0,0);previewArt(art,null);art.status.setText("Передняя обложка будет удалена");}));host.add(rows,artActions);host.add(rows,host.button("Вставить ссылку на обложку",()->host.imageLinkDialog(AlbumArtKey.key(t),null,b->stageBitmap(art,b))));if(host.coverFile(AlbumArtKey.key(t)).isFile()){host.add(rows,host.button("Записать обложку из плеера",()->readArt(art,Uri.fromFile(host.coverFile(AlbumArtKey.key(t))))));}host.gap(rows,14);host.worker.execute(()->{byte[] bytes=null;android.media.MediaMetadataRetriever mmr=new android.media.MediaMetadataRetriever();try{mmr.setDataSource(host,t.uri);bytes=mmr.getEmbeddedPicture();}catch(Exception ignored){}finally{try{mmr.release();}catch(Exception ignored){}}final byte[] current=bytes;host.runOnUiThread(()->{if(!host.destroyed&&art.picture==null&&!art.loading&&art.dialog!=null&&art.dialog.isShowing()){previewArt(art,current);art.status.setText(current==null?"Нет встроенной обложки":"Текущая встроенная обложка");}});});final LinkedHashMap<String,EditText> inputs=new LinkedHashMap<>();final LinkedHashMap<String,String> initial=new LinkedHashMap<>();for(int i=0;i<TagFile.KEYS.length;i++){String key=TagFile.KEYS[i];String value=info.values.getOrDefault(key,"");if(value.isEmpty()){if(key.equals("TITLE"))value=t.title;else if(key.equals("ARTIST"))value=t.artist;else if(key.equals("ALBUM"))value=t.album;else if(key.equals("DATE")&&t.year>0)value=""+t.year;else if(key.equals("TRACKNUMBER")&&t.trackNumber>0)value=""+t.trackNumber;}initial.put(key,value);host.add(rows,host.text(TagFile.LABELS[i],13,host.muted));EditText field=new EditText(host);field.setTypeface(FontCatalog.type(host.fontStyle,android.graphics.Typeface.NORMAL));field.setTextColor(host.fg);field.setTextSize(15);field.setHintTextColor(host.muted);field.setText(value);field.setPadding(host.dp(12),host.dp(8),host.dp(12),host.dp(8));field.setBackground(host.shape(host.panel,12));if(key.equals("LYRICS")||key.equals("COMMENT")){field.setSingleLine(false);field.setMinLines(key.equals("LYRICS")?5:2);field.setGravity(Gravity.TOP|Gravity.START);field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);field.setHorizontallyScrolling(false);}else{field.setSingleLine(true);field.setInputType(android.text.InputType.TYPE_CLASS_TEXT);}inputs.put(key,field);host.add(rows,field);host.gap(rows,10);}c.addView(sc,new LinearLayout.LayoutParams(-1,host.dp(Math.max(160,Math.min(520,host.getResources().getConfiguration().screenHeightDp-210)))));host.add(c,host.text("Аудиоданные и неизменённые теги сохраняются. Редактирование текста заменит прежний встроенный текст.",12,host.muted));rows.addView(host.button("Найти обложку в интернете",()->searchArt(t,art,inputs.get("ARTIST"),inputs.get("ALBUM"))),rows.indexOfChild(artActions)+1);
+ host.gap(c,8);Dialog d=new Dialog(host);art.dialog=d;d.setOnDismissListener(x->{if(artDraft==art)artDraft=null;});LinearLayout actions=host.horizontal();host.weighted(actions,host.button("Отмена",d::dismiss));host.gap(actions,8);host.weighted(actions,host.button("Сохранить в тег",()->{LinkedHashMap<String,String> edits=new LinkedHashMap<>();for(String key:inputs.keySet()){String v=inputs.get(key).getText().toString().trim();if(!v.equals(initial.get(key).trim()))edits.put(key,v);}if(art.loading){Toast.makeText(host,"Изображение ещё загружается",0).show();return;}if(edits.isEmpty()&&art.picture==null){Toast.makeText(host,"Нет изменений",0).show();return;}if(art.picture!=null&&art.picture.bytes.length>0){albumDialog(t,art.picture,edits,d);return;}d.dismiss();new MuseDialogs.Builder(host).setTitle("Изменить музыкальный файл?").setMessage("Будет создана резервная копия, проверены аудиоданные и записаны только изменённые теги.").setNegativeButton("Отмена",null).setPositiveButton("Записать",(x,y)->authorize(new Pending(t,edits,art.picture))).show();}));host.add(c,actions);host.showStyledSheet(d,c);Window w=d.getWindow();if(w!=null)w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);}
  final ArrayDeque<Pending> remaining=new ArrayDeque<>();
  int total,done;
  void batch(List<Track> tracks){
@@ -72,6 +72,12 @@ final class TagEditor {
          .setNegativeButton("Отмена",null).setPositiveButton("Записать",(d,k)->{
            dialog.dismiss();remaining.clear();done=0;total=tracks.size();
            for(Track t:tracks)remaining.add(new Pending(t,new LinkedHashMap<>(edits),null));
+           grantSelection(tracks);
+         }).show();
+    }));
+    host.showStyledSheet(dialog,root);dialog.getWindow().setLayout(-1,(int)(host.getResources().getDisplayMetrics().heightPixels*.82f));
+ }
+ void grantSelection(List<Track> tracks){
            Pending first=remaining.removeFirst();
            if(Build.VERSION.SDK_INT>=30&&tracks.size()>1&&tracks.size()<=2000){
                ArrayList<Uri> uris=new ArrayList<>();
@@ -84,9 +90,68 @@ final class TagEditor {
                }catch(Exception ignored){pending=null;}
            }
            authorize(first);
-         }).show();
-    }));
-    host.showStyledSheet(dialog,root);dialog.getWindow().setLayout(-1,(int)(host.getResources().getDisplayMetrics().heightPixels*.82f));
+ }
+ void offerAlbum(String key,android.graphics.Bitmap art){
+    if(!key.startsWith("album:")||art==null||host.destroyed)return;
+    Track first=host.service==null?null:host.service.current();
+    if(first==null||!key.equals(AlbumArtKey.key(first))){
+       first=null;
+       for(Track t:host.tracks)if(key.equals(AlbumArtKey.key(t))){first=t;break;}
+    }
+    if(first==null||MurglarFeed.remote(first))return;
+    Track seed=first;
+    host.worker.execute(()->{
+       try{
+           ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+           if(!art.compress(android.graphics.Bitmap.CompressFormat.JPEG,93,bytes)||bytes.size()>12*1024*1024)throw new IOException();
+           TagFile.Picture image=new TagFile.Picture(bytes.toByteArray(),"image/jpeg",art.getWidth(),art.getHeight(),24);
+           host.runOnUiThread(()->{if(!host.destroyed)albumDialog(seed,image,new LinkedHashMap<>(),null);});
+       }catch(Exception e){host.runOnUiThread(()->error("Обложка","Не удалось подготовить изображение для тегов"));}
+    });
+ }
+ void albumDialog(Track seed,TagFile.Picture image,LinkedHashMap<String,String> edits,Dialog editor){
+    Dialog sheet=new Dialog(host);
+    LinearLayout root=host.vertical();root.setPadding(host.dp(18),host.dp(14),host.dp(18),host.dp(12));
+    String album=edits.getOrDefault("ALBUM",seed.album).trim();
+    host.add(root,host.text("Обложка в тегах",22,host.fg));
+    host.add(root,host.text(album,16,host.accent));
+    ImageView cover=new ImageView(host);cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    root.addView(cover,-1,host.dp(104));previewArtImage(cover,image);
+    ArrayList<Track> group=new ArrayList<>();group.add(seed);
+    boolean named=!album.isEmpty()&&!album.equalsIgnoreCase("Неизвестный альбом")&&!album.equalsIgnoreCase("<unknown>");
+    if(named)for(Track row:host.tracks)if(row.id!=seed.id&&!MurglarFeed.remote(row)&&album.equalsIgnoreCase(row.album.trim()))group.add(row);
+    host.add(root,host.text("В остальные файлы запишется только обложка. Проверь одноимённые альбомы.",13,host.muted));
+    ScrollView sc=new ScrollView(host);LinearLayout rows=host.vertical();sc.addView(rows);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
+    ArrayList<CheckBox> marks=new ArrayList<>();
+    TextView all=host.button("Выбрать все",()->{for(CheckBox box:marks)box.setChecked(true);});
+    if(group.size()>1)host.add(rows,all);
+    LinearLayout actions=host.horizontal();host.weighted(actions,host.button("Отмена",sheet::dismiss));host.gap(actions,8);
+    TextView save=host.button("Записать",()->{
+       if(writing||pending!=null||total>0){Toast.makeText(host,"Дождись завершения записи",0).show();return;}
+       ArrayList<Track> selected=new ArrayList<>();
+       for(int i=0;i<marks.size();i++)if(marks.get(i).isChecked())selected.add(group.get(i));
+       if(selected.isEmpty())return;
+       sheet.dismiss();if(editor!=null)editor.dismiss();
+       remaining.clear();done=0;total=selected.size();
+       for(Track t:selected)remaining.add(new Pending(t,t==seed?edits:new LinkedHashMap<>(),image));
+       grantSelection(selected);
+    });
+    host.weighted(actions,save);host.add(root,actions);
+    Runnable recount=()->{int n=0;for(CheckBox box:marks)if(box.isChecked())n++;save.setText("Записать · "+n);};
+    for(Track row:group){
+       CheckBox box=new CheckBox(host);box.setText(row.title+"\n"+row.artist);box.setTextColor(host.fg);
+       box.setMinimumHeight(host.dp(52));box.setChecked(row==seed||row.artist.trim().equalsIgnoreCase(seed.artist.trim())||
+           (seed.albumId>0&&seed.albumId==row.albumId&&album.equalsIgnoreCase(seed.album)));
+       if(row==seed)box.setEnabled(false);
+       marks.add(box);box.setOnCheckedChangeListener((v,on)->recount.run());host.add(rows,box);
+    }
+    recount.run();host.showStyledSheet(sheet,root);
+    sheet.getWindow().setLayout(-1,(int)(host.getResources().getDisplayMetrics().heightPixels*.83f));
+ }
+ void previewArtImage(ImageView target,TagFile.Picture picture){
+    android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();o.inSampleSize=1;
+    while(Math.max(picture.width,picture.height)/o.inSampleSize>512)o.inSampleSize*=2;
+    target.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(picture.bytes,0,picture.bytes.length,o));
  }
  void endBatch(){
     if(total==0)return;
@@ -97,7 +162,9 @@ final class TagEditor {
  void searchArt(Track t,ArtDraft a,EditText artist,EditText album){
     if(a.loading)return;
     if(!TsunaCatalog.enabled(host)){a.status.setText("Сетевой поиск отключён");return;}
-    host.artChooser(AlbumArtKey.key(t),"album",(artist.getText()+" "+album.getText()).trim(),bitmap->{
+    host.artChooser(AlbumArtKey.key(t),"album",(artist.getText()+" "+album.getText()).trim(),bitmap->stageBitmap(a,bitmap));
+ }
+ void stageBitmap(ArtDraft a,android.graphics.Bitmap bitmap){
        a.loading=true;a.status.setText("Подготовка обложки…");
        host.worker.execute(()->{
           try{
@@ -110,7 +177,6 @@ final class TagEditor {
              });
           }catch(Exception e){host.runOnUiThread(()->{a.loading=false;a.status.setText("Попробуй другую обложку");});}
        });
-    });
  }
  void authorize(Pending p){if(writing)return;try(ParcelFileDescriptor fd=host.getContentResolver().openFileDescriptor(p.track.uri,"rw")){if(fd==null)throw new IOException("Файл недоступен для записи");}catch(android.app.RecoverableSecurityException e){if(Build.VERSION.SDK_INT>=29){pending=p;try{host.startIntentSenderForResult(e.getUserAction().getActionIntent().getIntentSender(),PERMISSION,null,0,0,0);return;}catch(Exception ignored){pending=null;}}endBatch();error("Доступ к файлу","Android не разрешил запись.");return;}catch(SecurityException e){if(Build.VERSION.SDK_INT>=30&&"media".equals(p.track.uri.getAuthority())){pending=p;try{PendingIntent grant=MediaStore.createWriteRequest(host.getContentResolver(),Collections.singletonList(p.track.uri));host.startIntentSenderForResult(grant.getIntentSender(),PERMISSION,null,0,0,0);return;}catch(Exception ignored){pending=null;}}if(Build.VERSION.SDK_INT<=28&&host.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)!=PackageManager.PERMISSION_GRANTED){pending=p;host.requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},LEGACY);return;}endBatch();new MuseDialogs.Builder(host).setTitle("Папка доступна только для чтения").setMessage("Выбери папку музыки заново с разрешением на запись или открой индексированную медиатеку. Файл не изменён.").setPositiveButton("Выбрать папку",(d,i)->host.chooseRoot()).setNegativeButton("Закрыть",null).show();return;}catch(Exception e){endBatch();error("Файл не изменён",e.getMessage());return;}write(p);}
  boolean result(int request,int result,Intent data){if(request==PICK_ART){ArtDraft a=artDraft;artDraft=null;if(a!=null&&result==Activity.RESULT_OK&&data!=null&&data.getData()!=null&&a.dialog.isShowing())readArt(a,data.getData());return true;}if(request==PERMISSION){Pending p=pending;pending=null;if(result==Activity.RESULT_OK&&p!=null)write(p);else{endBatch();Toast.makeText(host,"Запись отменена",0).show();}return true;}if(request==RECOVERY){File f=recovery;recovery=null;if(result==Activity.RESULT_OK&&data!=null&&data.getData()!=null&&f!=null){Uri uri=data.getData();host.worker.execute(()->{try(InputStream in=new FileInputStream(f);OutputStream out=host.getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException();TagFile.copy(in,out);host.runOnUiThread(()->Toast.makeText(host,"Резервная копия экспортирована",0).show());}catch(Exception e){host.runOnUiThread(()->error("Экспорт не удался",e.getMessage()));}});}return true;}return false;}
