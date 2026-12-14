@@ -18,7 +18,7 @@ final class OnlineDiscovery {
  static final ExecutorService NETWORK=Executors.newSingleThreadExecutor();
  static final ThreadPoolExecutor ART=new ThreadPoolExecutor(2,2,20,TimeUnit.SECONDS,new LinkedBlockingQueue<Runnable>(80),new ThreadPoolExecutor.DiscardOldestPolicy());
  static final android.util.LruCache<String,Bitmap> IMAGES=new android.util.LruCache<String,Bitmap>(4*1024*1024){protected int sizeOf(String k,Bitmap b){return b.getByteCount();}};
- final MainActivity host;final SharedPreferences prefs;MurglarFeed murglar;LinearLayout root,releases,recommendations;TextView status,previewStatus;boolean attached,busy;int generation,artGeneration;List<JSONObject> displayed=new ArrayList<>();String activeUrl="";MediaPlayer preview;PlayerService paused;long pausedId=-1;
+ final MainActivity host;final SharedPreferences prefs;MurglarFeed murglar;LinearLayout root,releases,recommendations;TextView status,previewStatus;volatile boolean attached;boolean busy;volatile int generation;int artGeneration;List<JSONObject> displayed=new ArrayList<>();String activeUrl="";MediaPlayer preview;PlayerService paused;long pausedId=-1;
  final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,key)->{if(!attached||key==null)return;if(key.equals("releases")||key.equals("artists"))renderReleases();if(key.equals("networkEnabled")){stop(true);refresh(false);}};
  OnlineDiscovery(MainActivity h){host=h;prefs=TsunaCatalog.prefs(h);}
  int dp(float v){return host.dp(v);}
@@ -106,7 +106,16 @@ final class OnlineDiscovery {
    HashSet<String> ownedArtists=new HashSet<>();
    for(Track t:all)ownedArtists.add(WaveSelection.artistKey(t.artist));
    NETWORK.execute(()->{LinkedHashMap<String,JSONObject> songs=new LinkedHashMap<>(),albums=new LinkedHashMap<>();for(JSONObject x:prior)if(!local.contains(trackKey(x)))songs.put(trackKey(x),x);for(JSONObject x:priorAlbums)albums.put(albumKey(x),x);int success=0;boolean failed=false;try{
-      for(String a:seeds){if(!TsunaCatalog.enabled(ctx)||host.destroyed)break;try{JSONArray data=TsunaCatalog.search(a,false);if(data!=null){success++;collectTracks(songs,data,local,a,"");}}catch(Exception e){failed=true;}Thread.sleep(1200);}
+      for(String a:seeds){if(!attached||generation!=token||!TsunaCatalog.enabled(ctx)||host.destroyed)return;try{JSONArray data=TsunaCatalog.search(a,false);if(data!=null){
+        success++;collectTracks(songs,data,local,a,"");
+        if(success==1&&!songs.isEmpty()&&TsunaCatalog.enabled(ctx)){
+            prefs.edit().putString("feedTracks",bounded(songs,360).toString()).apply();
+            host.runOnUiThread(()->{
+                if(attached&&generation==token&&!host.destroyed&&displayed.isEmpty())selectRemote(false);
+            });
+        }
+      }}catch(Exception e){failed=true;}Thread.sleep(1200);}
+      if(!attached||generation!=token)return;
       if(TsunaCatalog.enabled(ctx)&&!host.destroyed){
         String seed=seeds.get(0);
         List<String> related=RelatedArtists.find(ctx,seed,ownedArtists);
@@ -123,8 +132,9 @@ final class OnlineDiscovery {
           Thread.sleep(1100);
         }
       }
+      if(!attached||generation!=token)return;
       if(!genre.isEmpty()&&TsunaCatalog.enabled(ctx)){try{JSONArray data=TsunaCatalog.search(genre,false,TsunaCatalog.country(),false);if(data!=null){success++;collectTracks(songs,data,local,"",genre);}}catch(Exception e){failed=true;}Thread.sleep(1200);}
-      for(String a:seeds.subList(0,Math.min(2,seeds.size()))){if(!TsunaCatalog.enabled(ctx))break;try{ArrayList<JSONObject> result=TsunaReleaseJob.matches(TsunaCatalog.search(a,true),a);result.sort((x,y)->Long.compare(TsunaCatalog.releaseTime(y),TsunaCatalog.releaseTime(x)));int n=0;for(JSONObject x:result){albums.put(albumKey(x),x);if(++n>=6)break;}success++;}catch(Exception e){failed=true;}Thread.sleep(1200);}
+      for(String a:seeds.subList(0,Math.min(2,seeds.size()))){if(!attached||generation!=token||!TsunaCatalog.enabled(ctx))return;try{ArrayList<JSONObject> result=TsunaReleaseJob.matches(TsunaCatalog.search(a,true),a);result.sort((x,y)->Long.compare(TsunaCatalog.releaseTime(y),TsunaCatalog.releaseTime(x)));int n=0;for(JSONObject x:result){albums.put(albumKey(x),x);if(++n>=6)break;}success++;}catch(Exception e){failed=true;}Thread.sleep(1200);}
    }catch(InterruptedException e){Thread.currentThread().interrupt();}final int ok=success;final boolean error=failed;
    if(ok>0&&TsunaCatalog.enabled(ctx)){JSONArray trackArray=bounded(songs,360),albumArray=bounded(albums,120);prefs.edit().putString("feedTracks",trackArray.toString()).putString("feedReleases",albumArray.toString()).putLong("feedLastFetch",System.currentTimeMillis()).putInt("feedArtistCursor",nextCursor).putInt("feedGenreCursor",prefs.getInt("feedGenreCursor",0)+1).apply();}
    host.runOnUiThread(()->{if(!attached||host.destroyed||generation!=token)return;busy=false;renderReleases();selectRemote(true);status.setText(ok>0?(displayed.isEmpty()?"Новых композиций пока не найдено · обнови подборку":error?"Часть каталога недоступна · показаны найденные записи":"Подборка обновлена"):"Каталог недоступен · сохранённые результаты");});});

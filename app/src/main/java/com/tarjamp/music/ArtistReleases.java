@@ -81,9 +81,29 @@ final class ArtistReleases extends LinearLayout implements SharedPreferences.OnS
         String name=x.optString("collectionName"),date=x.optString("releaseDate");
         long age=System.currentTimeMillis()-TsunaCatalog.releaseTime(x);
         String state=albums.contains(TsunaCatalog.normalize(name))?"В медиатеке":age<0?"Скоро":age<2592000000L?"Новый релиз":x.optLong("collectionId")>0?"Треки":"MusicBrainz";
-        h.add(this,h.settingsLink("album",name,state+" · "+date.substring(0,Math.min(10,date.length())),()->{
+        LinearLayout link=h.settingsLink("album",name,state+" · "+date.substring(0,Math.min(10,date.length())),()->{
             if(x.optLong("collectionId")>0)AlbumTracks.show(h,x);
             else MurglarFeed.searchSource(h,artist+" "+name);
-        }));
+        });
+        String url=x.optString("artworkUrl100");
+        if(url.startsWith("https://")&&link.getChildCount()>0){
+            ImageView image=new ImageView(h);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setBackground(h.shape(h.panel,9));image.setClipToOutline(true);
+            link.removeViewAt(0);
+            link.addView(image,0,new LinearLayout.LayoutParams(h.dp(46),h.dp(46)));
+            android.graphics.Bitmap cached=OnlineDiscovery.IMAGES.get(url);
+            if(cached!=null)image.setImageBitmap(cached);
+            else if(TsunaCatalog.enabled(h))OnlineDiscovery.ART.execute(()->{
+                try{
+                    if(!new java.net.URL(url).getHost().endsWith(".mzstatic.com"))return;
+                    android.graphics.Bitmap bitmap=OnlineArt.cached(h,url);
+                    if(bitmap==null)return;
+                    OnlineDiscovery.IMAGES.put(url,bitmap);
+                    h.runOnUiThread(()->{if(!h.destroyed)image.setImageBitmap(bitmap);});
+                }catch(Exception ignored){}
+            });
+        }
+        h.add(this,link);
     }
 }

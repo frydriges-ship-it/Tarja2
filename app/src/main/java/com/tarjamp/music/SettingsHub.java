@@ -232,14 +232,35 @@ final class SettingsHub {
             }
             return;
         }
+        LinearLayout pair=null;
         HashSet<String> seen=new HashSet<>();
         for(int i=0;i<groups.size();i++){
             Group g=groups.get(i);
             final int id=i;
             if(q.isEmpty()){
-                View row=h.settingsLink(g.icon,g.name,g.caption,()->open(id));
-                row.setMinimumHeight(dp(66));
-                h.add(list,row);
+                if(i==6||h.getResources().getConfiguration().screenWidthDp<320){
+                    h.add(list,h.settingsLink(g.icon,g.name,g.caption,()->open(id)));
+                    continue;
+                }
+                if(i%2==0){
+                    pair=h.horizontal();pair.setBaselineAligned(false);
+                    h.add(list,pair);h.gap(list,10);
+                }else h.gap(pair,10);
+                LinearLayout tile=h.vertical();
+                tile.setPadding(dp(14),dp(12),dp(10),dp(10));
+                tile.setBackground(h.shape(h.panel,20));
+                TextView icon=h.glyph(g.icon,h.accent,22,()->open(id));
+                icon.setClickable(false);icon.setFocusable(false);
+                tile.addView(icon,new LinearLayout.LayoutParams(dp(26),dp(28)));
+                h.gap(tile,6);
+                TextView name=h.text(g.name,17,h.fg);
+                name.setTypeface(FontCatalog.medium(h.fontStyle));h.add(tile,name);
+                TextView detail=h.text(g.caption,12,h.muted);detail.setMaxLines(2);
+                detail.setEllipsize(TextUtils.TruncateAt.END);h.add(tile,detail);
+                tile.setOnClickListener(v->open(id));
+                h.press(tile);
+                pair.addView(tile,new LinearLayout.LayoutParams(0,-1,1f));
+                tile.setMinimumHeight(dp(122));
             }else for(Entry e:g.entries)if((g.name+" "+e.title+" "+e.detail).toLowerCase(Locale.ROOT).contains(q)&&seen.add(e.title))
                 h.add(list,h.settingsLink(g.icon,e.title,g.name,e.open));
         }

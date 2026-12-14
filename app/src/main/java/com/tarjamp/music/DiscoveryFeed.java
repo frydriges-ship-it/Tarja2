@@ -21,7 +21,54 @@ final class DiscoveryFeed {
  void mount(LinearLayout parent){
    LinearLayout header=host.horizontal();header.setGravity(Gravity.CENTER_VERTICAL);TextView title=words("Что послушать",28,host.fg);title.setTypeface(FontCatalog.medium(host.fontStyle));host.weighted(header,title);
    header.addView(host.glyph("search",host.fg,23,host::globalSearch),new LinearLayout.LayoutParams(dp(42),dp(46)));header.addView(host.glyph("refresh",host.fg,21,()->{stamp=Long.MIN_VALUE;refreshIfChanged();if(online!=null)online.refresh(true);}),new LinearLayout.LayoutParams(dp(38),dp(46)));add(parent,header);
-   scroll=new ScrollView(host);scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);content=host.vertical();content.setPadding(dp(2),dp(10),dp(2),dp(20)+host.dockOverlapPx());scroll.addView(content);parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));online=new OnlineDiscovery(host);online.mount(content);localContent=host.vertical();add(content,localContent);content=localContent;refreshIfChanged();
+   LinearLayout tabs=host.horizontal();
+   tabs.setGravity(Gravity.CENTER_VERTICAL);
+   add(parent,tabs);
+   scroll=new ScrollView(host);
+   scroll.setVerticalScrollBarEnabled(false);
+   scroll.setClipToPadding(false);
+   LinearLayout page=host.vertical();
+   page.setPadding(dp(2),dp(10),dp(2),dp(20)+host.dockOverlapPx());
+   scroll.addView(page);
+   parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+   content=localContent=host.vertical();
+   add(page,content);
+   online=new OnlineDiscovery(host);
+   online.mount(page);
+   online.root.setVisibility(View.GONE);
+   String[] names={"Для тебя","Онлайн","Murglar"};
+   TextView[] buttons=new TextView[3];
+   int[] active={0},positions=new int[2];
+   for(int i=0;i<3;i++){
+       final int index=i;
+       TextView button=host.button(names[i],()->{
+           if(index==2){online.stop(true);ServiceLibrary.show(host);return;}
+           if(active[0]==index){scroll.smoothScrollTo(0,0);return;}
+           positions[active[0]]=scroll.getScrollY();
+           active[0]=index;
+           if(index==0)online.stop(true);
+           content.setVisibility(index==0?View.VISIBLE:View.GONE);
+           online.root.setVisibility(index==1?View.VISIBLE:View.GONE);
+           for(int j=0;j<2;j++)style(buttons[j],j==index);
+           scroll.post(()->scroll.scrollTo(0,positions[index]));
+           if(host.motion){
+               View incoming=index==0?content:online.root;
+               NativeMotion.cancelView(incoming);
+               incoming.setTranslationX(dp(24)*(index==0?-1:1));
+               incoming.setAlpha(.45f);
+               NativeMotion.transform(incoming,0,0,1f,1f,230,null);
+           }
+       });
+       buttons[i]=button;style(button,i==0);
+       if(i>0)gap(tabs,6);host.weighted(tabs,button);
+   }
+   refreshIfChanged();
+ }
+ void style(TextView t,boolean selected){
+   t.setTextSize(13);t.setSingleLine(true);t.setMinimumHeight(dp(42));t.setPadding(dp(4),0,dp(4),0);
+   t.setTextColor(selected?host.readable(host.accent):host.fg);
+   t.setBackground(host.shape(selected?host.accent:host.panel,18));
+   t.setSelected(selected);
  }
  long signature(){long s=host.tracks.size()*31L+host.favorites.hashCode();if(!host.tracks.isEmpty())s=s*31+host.tracks.get(host.tracks.size()-1).id;return s;}
  void playbackChanged(Track t){if(online!=null)online.localPlayback(t);long id=t==null?-1:t.id;if(activeTrack==Long.MIN_VALUE){activeTrack=id;return;}if(activeTrack==id)return;activeTrack=id;refreshIfChanged();}
