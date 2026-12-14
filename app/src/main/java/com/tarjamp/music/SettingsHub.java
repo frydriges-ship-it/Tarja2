@@ -229,9 +229,8 @@ final class SettingsHub {
         }
     }
     void open(int id){
-        h.hubY=0;h.hubGroup=id;
-        render();sc.scrollTo(0,0);
-        if(h.motion){list.setTranslationY(dp(10));list.setScaleX(.98f);list.setScaleY(.98f);list.setAlpha(0f);NativeMotion.transform(list,0,0,1,1,300,null);}
+        if(h.screenAnimating)return;
+        h.hubY=0;h.hubGroup=id;h.transitionDirection=1;h.build();
     }
     void render(){
         list.removeAllViews();

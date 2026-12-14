@@ -168,7 +168,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             s.current.alpha=1f
             s.old.alpha=1f
         }
-        else if(dock(s.old,s.outgoing)!=null&&dock(s.current,s.incoming)!=null)stableChrome(s)
+        else if(s.art?.destination!=2&&s.art?.destination!=5&&dock(s.old,s.outgoing)!=null&&dock(s.current,s.incoming)!=null)stableChrome(s)
         val art=s.art
         val target=s.target
         val bitmap=art?.bitmap
@@ -261,13 +261,20 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         }
         val artist=s.art?.destination==2||s.art?.destination==5
         if(artist){
-            val raw=s.progress
-            val p=raw
-            NativeMotion.dissolve(old,current,p,s.back,if(s.mode==1)0f else .035f)
+            val p=s.progress
+            val opening=s.art?.destination==2
+            val expanded=if(opening)p else 1f-p
+            // Only the artist portrait moves. Keep both surfaces at their layout size.
+            // The incoming page is on top, so its alpha alone gives a true crossfade.
+            old.alpha=1f
+            current.alpha=smooth(p)
             s.morph?.let{
-                it.progress=p
-                it.invalidateSelf()
-                s.heroChrome?.alpha=s.heroChromeAlpha*(if(s.back)1f-smooth(raw/.42f) else smooth((raw-.48f)/.52f))
+                val handoff=smooth((expanded-.58f)/.42f)
+                it.progress=if(opening)1f-(1f-p)*(1f-p) else p*p
+                if(opening)s.end?.alpha=s.endAlpha*handoff
+                else s.source?.alpha=s.sourceAlpha*handoff
+                it.setAlpha(((1f-handoff)*255).toInt())
+                s.heroChrome?.alpha=s.heroChromeAlpha*smooth((expanded-.38f)/.62f)
             }
             return
         }
@@ -287,8 +294,17 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             val ms=if(s.playerReveal)
                 (s.duration*(.35f+.66f*remaining)-speed*9f).toInt().coerceIn(130,370)
                 else (s.duration*(.25f+.48f*remaining)-speed*12f).toInt().coerceIn(85,270)
-            s.motion=NativeMotion.tweenFloat(s.progress,end,ms,update,done)
+            val start=s.progress
+            val delta=end-start
+            val initial=kotlin.math.sign(delta)*minOf(2.5f*remaining,
+                maxOf(0f,r.velocity*kotlin.math.sign(delta))*ms/1000f)
+            s.motion=NativeMotion.linearFloat(0f,1f,ms,Consumer { t ->
+                val rest=1f-t
+                update.accept(start+delta*smooth(t)+initial*t*rest*rest)
+            },done)
         }
+        else if(s.art?.destination==2||s.art?.destination==5)
+            s.motion=NativeMotion.linearFloat(s.progress,end,s.duration.coerceIn(390,540),update,done)
         else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.playerReveal)s.duration.coerceIn(360,550) else if(s.vertical)s.duration.coerceIn(255,450) else if(s.library)s.duration.coerceIn(280,520) else s.duration.coerceIn(230,390),update,done)
     }
     private fun complete(s:Scene,commit:Boolean,notify:Boolean) {

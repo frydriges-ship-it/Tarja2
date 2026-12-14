@@ -35,23 +35,26 @@ final class DiscoveryFeed {
    add(page,content);
    online=new OnlineDiscovery(host);
 
-   String[] names={"Для тебя","Онлайн","Murglar"};
-   TextView[] buttons=new TextView[3];
-   int[] active={0},positions=new int[2];
-   for(int i=0;i<3;i++){
+   FollowedReleases subscriptions=new FollowedReleases(host,online);
+   subscriptions.setVisibility(View.GONE);add(page,subscriptions);
+   String[] names={"Для тебя","Подписки","Онлайн","Murglar"};
+   TextView[] buttons=new TextView[names.length];
+   int[] active={0},positions=new int[3];
+   for(int i=0;i<names.length;i++){
        final int index=i;
        TextView button=host.button(names[i],()->{
-           if(index==2){online.stop(true);ServiceLibrary.show(host);return;}
+           if(index==3){online.stop(true);ServiceLibrary.show(host);return;}
            if(active[0]==index){scroll.smoothScrollTo(0,0);return;}
            positions[active[0]]=scroll.getScrollY();
            active[0]=index;
-           if(index==0)online.stop(true);else if(online.root==null)online.mount(page);
+           if(index!=2)online.stop(true);else if(online.root==null)online.mount(page);
            content.setVisibility(index==0?View.VISIBLE:View.GONE);
-           if(online.root!=null)online.root.setVisibility(index==1?View.VISIBLE:View.GONE);
-           for(int j=0;j<2;j++)style(buttons[j],j==index);
+           if(index==1)subscriptions.open();else subscriptions.setVisibility(View.GONE);
+           if(online.root!=null)online.root.setVisibility(index==2?View.VISIBLE:View.GONE);
+           for(int j=0;j<3;j++)style(buttons[j],j==index);
            scroll.post(()->scroll.scrollTo(0,positions[index]));
            if(host.motion){
-               View incoming=index==0?content:online.root;
+               View incoming=index==0?content:index==1?subscriptions:online.root;
                NativeMotion.cancelView(incoming);
                incoming.setTranslationX(dp(24)*(index==0?-1:1));
                incoming.setAlpha(.45f);
@@ -64,7 +67,7 @@ final class DiscoveryFeed {
    refreshIfChanged();
  }
  void style(TextView t,boolean selected){
-   t.setTextSize(13);t.setSingleLine(true);t.setMinimumHeight(dp(42));t.setPadding(dp(4),0,dp(4),0);
+   t.setTextSize(12);t.setSingleLine(true);t.setMinimumHeight(dp(42));t.setPadding(dp(4),0,dp(4),0);
    t.setTextColor(selected?host.readable(host.accent):host.fg);
    t.setBackground(host.shape(selected?host.accent:host.panel,18));
    t.setSelected(selected);
