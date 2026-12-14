@@ -1233,23 +1233,40 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         LinearLayout.LayoutParams groupLp=new LinearLayout.LayoutParams(-1,libraryTopInset()+dp(46)+bannerFullHeight);body.addView(group,0,groupLp);applyBannerHeight(bannerFullHeight);
     }
     final class HeroImage extends ImageView{
-        final Paint imagePaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-        final RectF artworkBounds=new RectF();Bitmap shaderBitmap;int shaderW,shaderH;final Paint previousPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);NativeMotion.Handle artworkMotion;float artworkMix=1f;
+        final Paint brush=new Paint(Paint.FILTER_BITMAP_FLAG);
+        final RectF target=new RectF();
+        Bitmap previous;
+        NativeMotion.Handle fade;
+        float fraction=1;
         HeroImage(Context c){super(c);}
-        // Fill the entire horizontal header, anchoring the picture to its upper edge.
-        // Aspect ratio is preserved: surplus below the visible header is clipped.
-        void prepareArtwork(){
-            Drawable d=getDrawable();Bitmap bitmap=d instanceof BitmapDrawable?((BitmapDrawable)d).getBitmap():null;
-            int w=getWidth(),h=getHeight();if(bitmap==null||w<=0||h<=0){imagePaint.setShader(null);shaderBitmap=null;return;}
-            if(shaderBitmap==bitmap&&shaderW==w&&shaderH==h)return;
-            shaderBitmap=bitmap;shaderW=w;shaderH=h;
-            float scale=Math.max(w/(float)bitmap.getWidth(),h/(float)bitmap.getHeight()),width=bitmap.getWidth()*scale,left=(w-width)/2f;
-            artworkBounds.set(0,0,w,h);Matrix matrix=new Matrix();matrix.setScale(scale,scale);matrix.postTranslate(left,0);
-            BitmapShader source=new BitmapShader(bitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);source.setLocalMatrix(matrix);imagePaint.setShader(source);
+        Bitmap bitmap(){
+            Drawable d=getDrawable();
+            return d instanceof BitmapDrawable?((BitmapDrawable)d).getBitmap():null;
         }
-        void crossfadeArtwork(Bitmap next){Drawable old=getDrawable();Bitmap before=old instanceof BitmapDrawable?((BitmapDrawable)old).getBitmap():null;if(before==next)return;if(artworkMotion!=null)artworkMotion.cancel();prepareArtwork();previousPaint.setShader(imagePaint.getShader());setImageBitmap(next);artworkMix=1f;if(before!=null&&previousPaint.getShader()!=null&&isAttachedToWindow()&&motionFor("libraryMotion")){artworkMix=0f;artworkMotion=NativeMotion.tweenFloat(0f,1f,230,p->{artworkMix=p;invalidate();},()->{artworkMix=1f;previousPaint.setShader(null);artworkMotion=null;invalidate();});}else previousPaint.setShader(null);invalidate();}
-        @Override protected void onDraw(Canvas c){prepareArtwork();if(artworkMix<1&&previousPaint.getShader()!=null)c.drawRect(artworkBounds,previousPaint);if(imagePaint.getShader()!=null){imagePaint.setAlpha(Math.round(255*artworkMix));c.drawRect(artworkBounds,imagePaint);imagePaint.setAlpha(255);}}
-        @Override protected void onDetachedFromWindow(){if(artworkMotion!=null){artworkMotion.cancel();artworkMotion=null;}artworkMix=1;previousPaint.setShader(null);super.onDetachedFromWindow();}
+        void crossfadeArtwork(Bitmap next){
+            Bitmap before=bitmap();
+            if(before==next)return;
+            if(fade!=null)fade.cancel();
+            previous=null;fraction=1;
+            setImageBitmap(next);
+            if(before!=null&&isAttachedToWindow()&&motionFor("libraryMotion")){
+                previous=before;fraction=0;
+                fade=NativeMotion.tweenFloat(0,1,210,p->{fraction=p;invalidate();},()->{previous=null;fade=null;fraction=1;invalidate();});
+            }
+        }
+        void drawPhoto(Canvas canvas,Bitmap photo,int alpha){
+            if(photo==null||photo.isRecycled()||alpha<=0)return;
+            float scale=Math.max(getWidth()/(float)photo.getWidth(),getHeight()/(float)photo.getHeight());
+            float width=photo.getWidth()*scale,left=(getWidth()-width)*.5f;
+            target.set(left,0,left+width,photo.getHeight()*scale);
+            brush.setAlpha(alpha);canvas.drawBitmap(photo,null,target,brush);
+        }
+        @Override protected void onDraw(Canvas canvas){
+            drawPhoto(canvas,previous,255);drawPhoto(canvas,bitmap(),Math.round(255*fraction));
+        }
+        @Override protected void onDetachedFromWindow(){
+            if(fade!=null)fade.cancel();fade=null;previous=null;fraction=1;super.onDetachedFromWindow();
+        }
     }
     final ExecutorService bannerWorker=Executors.newSingleThreadExecutor();Future<?> bannerArtTask;ImageView bannerArtOwner;String bannerArtKey="";long bannerArtTrack=-2;
     void showBannerBitmap(ImageView owner,Bitmap bitmap){if(owner instanceof HeroImage)((HeroImage)owner).crossfadeArtwork(bitmap);else owner.setImageBitmap(bitmap);}
