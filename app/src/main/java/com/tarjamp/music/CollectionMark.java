@@ -1,6 +1,6 @@
 package com.tarjamp.music;
 
-import android.animation.ValueAnimator;
+
 import android.graphics.*;
 import android.view.View;
 
@@ -19,11 +19,24 @@ final class CollectionMark extends View {
         glass=new LinearGradient(0,0,0,h,new int[]{0x47ffffff,0x04ffffff,0x1800130d,0x33002214},new float[]{0,.32f,.68f,1},Shader.TileMode.CLAMP);
         glint=new LinearGradient(-w*.35f,0,w*.35f,h,new int[]{0x00ffffff,0x32ffffff,0x00ffffff},null,Shader.TileMode.CLAMP);
     }
+    NativeMotion.Handle cycle;
+    float phaseTime;
+    void stopLight(){if(cycle!=null){cycle.cancel();cycle=null;}}
+    protected void onDetachedFromWindow(){stopLight();super.onDetachedFromWindow();}
+    protected void onWindowVisibilityChanged(int v){
+        super.onWindowVisibilityChanged(v);
+        if(v!=VISIBLE)stopLight();else invalidate();
+    }
     protected void onDraw(Canvas c){
         if(base==null)return;
         float w=getWidth(),h=getHeight();
-        boolean animate=host.motionFor("backgroundMotion")&&ValueAnimator.areAnimatorsEnabled()&&getWindowVisibility()==VISIBLE&&isShown()&&getLocalVisibleRect(visible);
-        float t=animate?(android.os.SystemClock.uptimeMillis()%7400L)/7400f:.32f;
+        boolean animate=host.motionFor("backgroundMotion")&&MotionUi.systemEnabled()&&getWindowVisibility()==VISIBLE&&isShown()&&getLocalVisibleRect(visible);
+        if(animate&&cycle==null)cycle=NativeMotion.linearFloat(0,1,7400,p->{
+            if(!isShown()||!getLocalVisibleRect(visible)){stopLight();return;}
+            phaseTime=p;invalidate();
+        },()->{cycle=null;invalidate();});
+        if(!animate)stopLight();
+        float t=animate?phaseTime:.32f;
         float phase=(float)Math.sin(t*2*Math.PI);
         paint.setShader(base);c.drawRect(0,0,w,h,paint);paint.setShader(null);
         for(int i=0;i<3;i++){
@@ -35,6 +48,6 @@ final class CollectionMark extends View {
         paint.setColor(Color.WHITE);paint.setShader(glass);c.drawRect(0,0,w,h,paint);
         transform.setTranslate(w*(t*2-.5f),0);glint.setLocalMatrix(transform);
         paint.setShader(glint);c.drawRect(0,0,w,h,paint);
-        if(animate)postInvalidateOnAnimation();
+
     }
 }
