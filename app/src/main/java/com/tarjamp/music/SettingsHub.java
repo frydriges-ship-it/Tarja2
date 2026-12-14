@@ -142,6 +142,7 @@ final class SettingsHub {
         });
         h.add(list,sw);
     }
+    int expandedGroup=-1;
     void direct(int id){
         switch(id){
             case 0:
@@ -228,7 +229,13 @@ final class SettingsHub {
                 h.add(list,h.settingsLink("forward",e.title,e.detail,e.open));
             direct(id);
             if(id!=0&&id!=3&&id!=4){
-                section("Подробные настройки");
+                if(id==1||id==2||id==5){
+                    boolean expanded=expandedGroup==id;
+                    h.add(list,h.settingsLink("editor",expanded?"Свернуть":"Подробные настройки",g.caption,()->{
+                        expandedGroup=expanded?-1:id;render();
+                    }));
+                    if(!expanded)return;
+                }else section("Подробные настройки");
                 for(Entry e:g.entries){
                     if(id==2&&e.title.equals("Случайность"))continue;
                     h.add(list,h.settingsLink("forward",e.title,e.detail,e.open));
@@ -236,6 +243,9 @@ final class SettingsHub {
             }
             return;
         }
+        expandedGroup=-1;
+        if(!q.isEmpty()&&"оформление материал стекло матовый куб веер классический цунами".contains(q))
+            h.add(list,h.settingsLink("editor","Оформление","Вид плеера, материал, переходы и ЦУНАМИ",()->new AppearanceStudio(h)));
         LinearLayout pair=null;
         HashSet<String> seen=new HashSet<>();
         for(int i=0;i<groups.size();i++){

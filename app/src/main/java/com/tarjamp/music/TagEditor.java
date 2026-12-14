@@ -60,7 +60,18 @@ final class TagEditor {
          .setNegativeButton("Отмена",null).setPositiveButton("Записать",(d,k)->{
            dialog.dismiss();remaining.clear();done=0;total=tracks.size();
            for(Track t:tracks)remaining.add(new Pending(t,new LinkedHashMap<>(edits),null));
-           authorize(remaining.removeFirst());
+           Pending first=remaining.removeFirst();
+           if(Build.VERSION.SDK_INT>=30&&tracks.size()>1&&tracks.size()<=2000){
+               ArrayList<Uri> uris=new ArrayList<>();
+               for(Track t:tracks)if("media".equals(t.uri.getAuthority()))uris.add(t.uri);
+               if(uris.size()==tracks.size())try{
+                   PendingIntent grant=MediaStore.createWriteRequest(host.getContentResolver(),uris);
+                   pending=first;
+                   host.startIntentSenderForResult(grant.getIntentSender(),PERMISSION,null,0,0,0);
+                   return;
+               }catch(Exception ignored){pending=null;}
+           }
+           authorize(first);
          }).show();
     }));
     host.showStyledSheet(dialog,root);dialog.getWindow().setLayout(-1,(int)(host.getResources().getDisplayMetrics().heightPixels*.82f));
