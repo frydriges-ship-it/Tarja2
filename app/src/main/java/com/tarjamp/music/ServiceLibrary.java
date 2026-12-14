@@ -63,7 +63,8 @@ final class ServiceLibrary {
         h.add(list,h.button("Управление источниками",()->{dialog.dismiss();MurglarFeed.settings(h);}));
     }
     void enter(Node n){stack.push(n);load(n);}
-    void load(Node n){
+    void load(Node n){load(n,0);}
+    void load(Node n,int attempt){
         cancel();list.removeAllViews();
         h.add(list,h.settingsLink("back",n.name,"На уровень выше",this::back));
         TextView status=h.text("Читаем папку…",14,h.muted);
@@ -71,9 +72,12 @@ final class ServiceLibrary {
         CancellationSignal signal=new CancellationSignal();active=signal;
         MurglarFeed.IO.execute(()->{
             ArrayList<Node> nodes=new ArrayList<>();
-            String error="";
+            String error="";boolean pending=false;boolean denied=false;
             try(Cursor c=MurglarFeed.metadataCursor(h,DocumentsContract.buildChildDocumentsUriUsingTree(n.tree,n.id),signal)){
                 if(c==null)throw new IllegalStateException();
+                pending=c.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING,false);
+                String reason=c.getExtras().getString(DocumentsContract.EXTRA_ERROR);
+                if(reason!=null&&!reason.isEmpty())error=reason;
                 while(c.moveToNext()){
                     signal.throwIfCanceled();
                     String id=MurglarFeed.field(c,"document_id"),mime=MurglarFeed.field(c,"mime_type");
@@ -82,11 +86,25 @@ final class ServiceLibrary {
                     String name=MurglarFeed.field(c,"_display_name","title");
                     nodes.add(new Node(n.tree,id,name,dir));
                 }
-            }catch(SecurityException ex){error="Нет доступа. Подключи папку заново.";}
+            }catch(SecurityException ex){denied=true;error="Нет доступа. Подключи папку заново.";}
             catch(RuntimeException ex){error="Murglar не вернул данные. Проверь вход в сервис и повтори.";}
             String result=error;
+            boolean reconnect=denied;
+            boolean again=pending&&attempt<5&&error.isEmpty()&&nodes.isEmpty();
             h.runOnUiThread(()->{
                 if(signal!=active||h.destroyed||!dialog.isShowing())return;
+                if(again){
+                    status.setText("Сервис загружает список…");
+                    status.postDelayed(()->{
+                        if(signal==active&&!h.destroyed&&dialog.isShowing())load(n,attempt+1);
+                    },500L*(attempt+1));
+                    return;
+                }
+                if(reconnect){
+                    status.setText(result);
+                    h.add(list,h.button("Обновить доступ",()->{dialog.dismiss();MurglarFeed.pick(h,2);}));
+                    return;
+                }
                 status.setText(!result.isEmpty()?result:nodes.isEmpty()?"Папка пуста":"Элементов · "+nodes.size());
                 if(nodes.isEmpty())h.add(list,h.button("Повторить",()->load(n)));
                 else page(nodes,0);

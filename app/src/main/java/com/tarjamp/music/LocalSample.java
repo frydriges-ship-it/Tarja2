@@ -22,6 +22,9 @@ final class LocalSample {
    player.play(x,()->Toast.makeText(host,"Фрагмент недоступен",Toast.LENGTH_SHORT).show());
  }
  private volatile android.media.MediaPlayer sample;
+ private java.util.concurrent.atomic.AtomicReference<PreviewStream> currentPipe;
+ private android.os.CancellationSignal opening;
+ private Runnable onTimeout;
  private PlayerService paused;
  private long pausedId;
  private Uri activeUri;
@@ -34,10 +37,18 @@ final class LocalSample {
  }
  void stopSample(boolean resume){
    timer.removeCallbacks(timeout);
+   if(onTimeout!=null){timer.removeCallbacks(onTimeout);onTimeout=null;}
+   android.os.CancellationSignal signal=opening;opening=null;
    android.media.MediaPlayer old=sample;
    sample=null;
    activeUri=null;
-   if(old!=null)java.util.concurrent.ForkJoinPool.commonPool().execute(()->{synchronized(old){old.release();}});
+   PreviewStream active=currentPipe==null?null:currentPipe.getAndSet(null);
+   currentPipe=null;
+   if(old!=null)java.util.concurrent.ForkJoinPool.commonPool().execute(()->{
+       if(signal!=null)signal.cancel();
+       if(active!=null)try{active.close();}catch(java.io.IOException ignored){}
+       synchronized(old){old.release();}
+   });
    if(resume&&finished!=null)finished.run();
    if(resume&&paused!=null){
      PlayerService previous=paused;
@@ -52,7 +63,11 @@ final class LocalSample {
    stopSample(false);
    activeUri=uri;
    android.media.MediaPlayer p=new android.media.MediaPlayer();
+   final java.util.concurrent.atomic.AtomicReference<PreviewStream> pipe=new java.util.concurrent.atomic.AtomicReference<>();
+   currentPipe=pipe;
    sample=p;
+   final android.os.CancellationSignal signal=new android.os.CancellationSignal();
+   opening=signal;
    p.setOnErrorListener((mp,what,extra)->{
      if(sample==mp){stopSample(true);failure.run();}
      return true;
@@ -66,17 +81,30 @@ final class LocalSample {
        pausedId=paused.current().id;
        paused.pause();
      }
+     if(onTimeout!=null)timer.removeCallbacks(onTimeout);
      timer.removeCallbacks(timeout);
      try{mp.start();}catch(RuntimeException e){stopSample(true);failure.run();return;}
      timer.postDelayed(timeout,30000);
    });
-   timer.postDelayed(timeout,15000);
+   onTimeout=()->{if(sample==p){stopSample(true);failure.run();}};
+   timer.postDelayed(onTimeout,20000);
    java.util.concurrent.ForkJoinPool.commonPool().execute(()->{
      try{
-       try(android.content.res.AssetFileDescriptor fd=h.getContentResolver().openAssetFileDescriptor(uri,"r")){
-         if(fd==null)throw new java.io.IOException();
-         synchronized(p){if(sample!=p)return;p.setDataSource(fd);}
-       }
+       android.content.res.AssetFileDescriptor fd=h.getContentResolver().openAssetFileDescriptor(uri,"r",signal);
+       if(fd==null)throw new java.io.IOException();
+       boolean moved=false;
+       try{
+           synchronized(p){
+               if(sample!=p)return;
+               if(fd.getParcelFileDescriptor().getStatSize()<0){
+                   PreviewStream data=new PreviewStream(fd.createInputStream());
+                   moved=true;
+                   if(!pipe.compareAndSet(null,data)){data.close();return;}
+                   if(sample!=p){pipe.compareAndSet(data,null);data.close();return;}
+                   p.setDataSource(data);
+               }else p.setDataSource(fd);
+           }
+       }finally{if(!moved)fd.close();}
        timer.post(()->{if(sample==p)try{p.prepareAsync();}catch(RuntimeException e){stopSample(true);failure.run();}});
      }catch(Exception e){timer.post(()->{if(sample==p){stopSample(true);failure.run();}});}
    });

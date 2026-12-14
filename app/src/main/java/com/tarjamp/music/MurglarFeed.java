@@ -28,7 +28,28 @@ final class MurglarFeed {
  static String source(MainActivity h,int type){return new JSONArray(sources(h,type)).toString();}
  static void saveSources(MainActivity h,int type,List<String> items){prefs(h).edit().putString("sources:"+KEYS[type],new JSONArray(items).toString()).remove(KEYS[type]).remove("cache:"+KEYS[type]).remove("time:"+KEYS[type]).remove("diagnostic:"+KEYS[type]).apply();}
  static void pick(MainActivity h,int type){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);try{h.startActivityForResult(i,type==0?PICK_RELEASES:type==1?PICK_RECS:PICK_ARTIST_ROOT);}catch(Exception e){Toast.makeText(h,"Системный выбор папки недоступен",Toast.LENGTH_LONG).show();}}
- static void accept(MainActivity h,int request,Intent data){if(data==null||data.getData()==null)return;int type=request==PICK_RELEASES?0:request==PICK_RECS?1:2;Uri uri=data.getData();try{DocumentsContract.getTreeDocumentId(uri);if(!AUTHORITY.equals(uri.getAuthority()))throw new IllegalArgumentException("Выберите Murglar");ArrayList<String> items=sources(h,type);if(items.contains(uri.toString())){Toast.makeText(h,"Этот источник уже подключён",0).show();return;}if(items.size()>=6){Toast.makeText(h,"До 6 разделов на подборку",0).show();return;}h.getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);items.add(uri.toString());saveSources(h,type,items);Toast.makeText(h,"Источников: "+items.size(),0).show();if(h.page.equals("discover"))h.build();if(type==2)ServiceLibrary.show(h);}catch(Exception e){Toast.makeText(h,"Не удалось получить доступ к разделу Murglar",Toast.LENGTH_LONG).show();}}
+ static void accept(MainActivity h,int request,Intent data){
+   if(data==null||data.getData()==null)return;
+   int type=request==PICK_RELEASES?0:request==PICK_RECS?1:2;
+   Uri uri=data.getData();
+   if(!AUTHORITY.equals(uri.getAuthority())||!DocumentsContract.isTreeUri(uri)){
+      Toast.makeText(h,"В меню файлов выбери сервис со значком Murglar",Toast.LENGTH_LONG).show();
+      return;
+   }
+   ArrayList<String> items=sources(h,type);
+   boolean reconnect=items.contains(uri.toString());
+   if(!reconnect&&items.size()>=6){Toast.makeText(h,"До 6 разделов на подборку",0).show();return;}
+   try{
+      h.getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      if(!reconnect)items.add(uri.toString());
+      saveSources(h,type,items);
+      Toast.makeText(h,reconnect?"Доступ обновлён":"Источников: "+items.size(),0).show();
+      if(h.page.equals("discover"))h.build();
+      if(type==2)ServiceLibrary.show(h);
+   }catch(SecurityException e){
+      Toast.makeText(h,"Android не сохранил доступ. Выбери папку ещё раз и нажми «Разрешить».",Toast.LENGTH_LONG).show();
+   }
+ }
  static String sourceName(MainActivity h,String raw){return prefs(h).getString("name:"+raw,"Раздел Murglar");}
  static void resolveName(MainActivity h,String raw,TextView label){IO.execute(()->{try{Uri tree=Uri.parse(raw);Uri doc=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));String name;try(Cursor c=h.getContentResolver().query(doc,new String[]{"_display_name","summary"},null,null,null)){if(c==null||!c.moveToFirst())return;name=field(c,"_display_name");String summary=field(c,"summary");if(!summary.isEmpty()&&!summary.equals(name))name+=" · "+summary;}if(name.isEmpty())return;String text=name;prefs(h).edit().putString("name:"+raw,text).apply();h.runOnUiThread(()->{if(!h.destroyed)label.setText(text);});}catch(Exception ignored){}});}
  static void settings(MainActivity h){Dialog d=new Dialog(h);LinearLayout c=h.vertical();c.setPadding(h.dp(16),h.dp(16),h.dp(16),h.dp(16));c.setBackground(h.skin.sheet());h.add(c,h.text("Источники музыки",23,h.fg));h.add(c,h.text("Подключай несколько сервисов Murglar отдельно для новинок и рекомендаций. Результаты объединяются без повторов.",13,h.muted));ScrollView scroll=new ScrollView(h);LinearLayout list=h.vertical();scroll.addView(list);for(int i=0;i<3;i++){final int type=i;h.gap(list,12);ArrayList<String> items=sources(h,i);h.add(list,h.text(TITLES[i]+" · "+items.size(),17,h.fg));if(i==2)h.add(list,h.text("Если поиск внутри выбранных разделов недоступен, подключи корень сервиса (например Deezer) здесь. Вся медиатека не сканируется.",12,h.muted));for(String raw:items){LinearLayout row=h.horizontal();TextView name=h.text(sourceName(h,raw),14,h.fg);h.weighted(row,name);resolveName(h,raw,name);row.addView(h.glyph("close",h.muted,20,()->{ArrayList<String> remaining=sources(h,type);remaining.remove(raw);saveSources(h,type,remaining);d.dismiss();if(h.page.equals("discover"))h.build();settings(h);}),new LinearLayout.LayoutParams(h.dp(40),h.dp(44)));h.add(list,row);}h.add(list,h.button("+ Добавить сервис / раздел",()->{d.dismiss();pick(h,type);}));String diagnostic=prefs(h).getString("diagnostic:"+KEYS[type],"");if(!diagnostic.isEmpty())h.add(list,h.text(diagnostic,11,h.muted));}c.addView(scroll,new LinearLayout.LayoutParams(-1,h.dp(340)));h.add(c,h.button("Закрыть",d::dismiss));h.showStyledSheet(d,c);}

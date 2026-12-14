@@ -203,6 +203,9 @@ def alive():
         raise AssertionError("Player activity not found")
 
 try:
+    with tempfile.TemporaryDirectory() as classes:
+        subprocess.run(["javac","-d",classes,"app/src/main/java/com/tarjamp/music/PreviewBuffer.java","tools/PreviewBufferTest.java"],check=True)
+        subprocess.run(["java","-cp",classes,"com.tarjamp.music.PreviewBufferTest"],check=True)
     result = adb("install", "-r", "-g", sys.argv[1])
     print(result)
     if "Success" not in result:
