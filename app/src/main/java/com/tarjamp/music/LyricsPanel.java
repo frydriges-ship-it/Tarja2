@@ -3,7 +3,7 @@ import android.content.*;import android.widget.*;import android.view.*;import or
 final class LyricsPanel extends LinearLayout{
  final MainActivity host;final Track track;final int fg,muted,accent;final ExecutorService net;final ScrollView scroll;final LinearLayout rows;final TextView status;final ArrayList<Line> lines=new ArrayList<>();final ArrayList<TextView> views=new ArrayList<>();int active=-1;boolean synced=false,loading=false;long manualUntil;NativeMotion.Handle scrollAnimator;long loopStart=-1,loopEnd=-1;TextView loopLabel;LyricsMarkers markers;
  static class Line{final long time;final String text;Line(long t,String s){time=t;text=s;}}
- LyricsPanel(MainActivity a,Track t,int f,int m,int ac,ExecutorService executor){super(a);host=a;track=t;fg=f;muted=m;accent=ac;net=executor;setOrientation(VERTICAL);status=a.text("",12,m);addView(status,new LayoutParams(-1,-2));scroll=new ScrollView(a);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);rows=a.vertical();rows.setPadding(a.dp(12),a.dp(30),a.dp(12),a.dp(140));scroll.addView(rows);addView(scroll,new LayoutParams(-1,0,1));scroll.setOnTouchListener((v,e)->{manualUntil=android.os.SystemClock.elapsedRealtime()+3500;if(scrollAnimator!=null)scrollAnimator.cancel();return false;});loading=true;status.setText("Загрузка текста…");net.execute(()->{String embedded=EmbeddedLyrics.read(a,t.uri);String saved=local(a,t);String raw=saved!=null?saved:embedded;a.runOnUiThread(()->{if(a.destroyed||a.lyricsPanel!=this)return;loading=false;if(raw!=null){render(raw);if(saved==null&&embedded!=null)status.setText((synced?"Синхронизированный текст":"Обычный текст")+" · теги файла");}else{empty("Текст не загружен");if(host.designFlag("lyricsAuto",true))fetch();}});});}
+ LyricsPanel(MainActivity a,Track t,int f,int m,int ac,ExecutorService executor){super(a);host=a;track=t;fg=f;muted=m;accent=ac;net=executor;setOrientation(VERTICAL);status=a.text("",12,m);addView(status,new LayoutParams(-1,-2));scroll=new ScrollView(a);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);rows=a.vertical();rows.setPadding(a.dp(12),a.dp(30),a.dp(12),a.dp(140));scroll.addView(rows);addView(scroll,new LayoutParams(-1,0,1));scroll.setOnTouchListener((v,e)->{manualUntil=android.os.SystemClock.elapsedRealtime()+3500;if(scrollAnimator!=null)scrollAnimator.cancel();return false;});loading=true;status.setText("Загрузка текста…");LYRICS.execute(()->{String saved=local(a,t);String embedded=saved==null?EmbeddedLyrics.read(a,t.uri):null;String raw=saved!=null?saved:embedded;a.runOnUiThread(()->{if(a.destroyed||a.lyricsPanel!=this)return;loading=false;if(raw!=null){render(raw);if(saved==null&&embedded!=null)status.setText((synced?"Синхронизированный текст":"Обычный текст")+" · теги файла");}else{empty("Текст не загружен");if(host.designFlag("lyricsAuto",true))fetch();}});});}
  void empty(String message){status.setText(message);rows.removeAllViews();lines.clear();views.clear();synced=false;active=-1;rows.addView(host.button("Ввести или вставить текст",()->editText()));host.gap(rows,8);rows.addView(host.button("Найти текст онлайн",()->fetch()));host.gap(rows,8);rows.addView(host.button("Импортировать LRC / TXT",()->{host.lyricsImportTrack=track;Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("*/*");intent.addCategory(Intent.CATEGORY_OPENABLE);host.startActivityForResult(intent,33);}));}
  static File file(Context c,Track t){return new File(c.getFilesDir(),"lyrics-"+UUID.nameUUIDFromBytes((t.artist+"\n"+t.title+"\n"+t.duration).getBytes(java.nio.charset.StandardCharsets.UTF_8))+".txt");}
  static String readText(InputStream in)throws Exception{if(in==null)throw new IOException();ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(out.size()+n>1000000)throw new IOException("Слишком большой файл");out.write(b,0,n);}return new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8).replace("\uFEFF","");}
@@ -14,16 +14,31 @@ final class LyricsPanel extends LinearLayout{
  static String cleanTitle(String input){
    return input.replaceAll("(?iu)\\s*[\\[(](?:feat\\.?|ft\\.?|official|remaster|audio|lyrics|explicit|radio edit|video)[^\\])]*[\\])]","").replaceAll("(?iu)\\s+(?:feat\\.|ft\\.|- remaster).*","").trim();
  }
+ static final ExecutorService LOOKUP=Executors.newFixedThreadPool(3);
+ static final ExecutorService LYRICS=Executors.newFixedThreadPool(2);
  static String searchLyrics(Track t)throws Exception{
    String artist=t.artist.split("(?iu)\\s+(?:feat\\.?|ft\\.?)\\s+|;")[0].trim();
    String title=cleanTitle(t.title);
-   String[] queries={"track_name="+OnlineArt.encode(t.title)+"&artist_name="+OnlineArt.encode(t.artist),
-       "q="+OnlineArt.encode(artist+" "+title),"track_name="+OnlineArt.encode(title)};
+   String exact="track_name="+OnlineArt.encode(t.title)+"&artist_name="+OnlineArt.encode(t.artist);
+   String[] paths={"get?"+exact+"&album_name="+OnlineArt.encode(t.album)+"&duration="+Math.round(t.duration/1000.0),
+       "search?"+exact,"search?q="+OnlineArt.encode(artist+" "+title),"search?track_name="+OnlineArt.encode(title)};
+   CompletionService<JSONArray> queue=new ExecutorCompletionService<>(LOOKUP);
+   ArrayList<Future<JSONArray>> jobs=new ArrayList<>();
+   long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(7);
    String best="";double score=-1;boolean answered=false;
-   for(String query:queries){
+   try{
+   for(String path:paths)jobs.add(queue.submit(()->{
+       if(path.equals(paths[2]))Thread.sleep(320);
+       if(path.equals(paths[3]))Thread.sleep(650);
+       if(Thread.interrupted())throw new InterruptedException();
+       String raw=new String(OnlineArt.read("https://lrclib.net/api/"+path,1500000,2500,3500),java.nio.charset.StandardCharsets.UTF_8);
+       return path.startsWith("get?")?new JSONArray().put(new JSONObject(raw)):new JSONArray(raw);
+   }));
+   for(int step=0;step<paths.length;step++){
+     Future<JSONArray> ready=queue.poll(Math.max(0,until-System.nanoTime()),TimeUnit.NANOSECONDS);
+     if(ready==null)break;
      JSONArray a;
-     try{a=new JSONArray(new String(OnlineArt.read("https://lrclib.net/api/search?"+query,1500000),java.nio.charset.StandardCharsets.UTF_8));answered=true;}
-     catch(Exception unavailable){continue;}
+     try{a=ready.get();answered=true;}catch(ExecutionException unavailable){continue;}
      for(int i=0;i<a.length();i++){
        JSONObject j=a.optJSONObject(i);if(j==null||j.optBoolean("instrumental"))continue;
        String other=j.optString("artistName").split("(?iu)\\s+(?:feat\\.?|ft\\.?)\\s+|;")[0];
@@ -40,12 +55,30 @@ final class LyricsPanel extends LinearLayout{
        double rank=100-delta+(timed?15:0)+(normalized(j.optString("albumName")).equals(normalized(t.album))?5:0);
        if(rank>score){score=rank;best=text;}
      }
-     if(score>=105)break;
+     if(score>=112)break;
+     if(!best.isEmpty())until=Math.min(until,System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(450));
    }
+   }finally{for(Future<?> job:jobs)job.cancel(true);}
    if(!answered)throw new IOException("Сервис текстов не отвечает");
    return best;
  }
- void fetch(){if(!TsunaCatalog.enabled(host)){status.setText("Сетевой поиск отключён");return;}if(loading||syncControls!=null)return;loading=true;status.setOnClickListener(null);status.setText("Поиск текста…");net.execute(()->{try{String url="https://lrclib.net/api/get?track_name="+OnlineArt.encode(track.title)+"&artist_name="+OnlineArt.encode(track.artist)+"&album_name="+OnlineArt.encode(track.album)+"&duration="+Math.round(track.duration/1000.0);String raw="";try{JSONObject json=OnlineArt.json(url);raw=lyricsOf(json);}catch(Exception ignored){}if(raw.trim().isEmpty())raw=searchLyrics(track);if(raw.trim().isEmpty())throw new IOException("Текст отсутствует");save(host,track,raw);final String text=raw;host.runOnUiThread(()->{loading=false;if(!host.destroyed&&host.lyricsPanel==this){render(text);status.setText((synced?"Синхронизированный текст":"Текст без синхронизации")+" · LRCLIB");}});}catch(Exception e){host.runOnUiThread(()->{loading=false;if(!host.destroyed&&host.lyricsPanel==this){
+ void fetch(){if(!TsunaCatalog.enabled(host)){status.setText("Сетевой поиск отключён");return;}if(loading||syncControls!=null)return;loading=true;status.setOnClickListener(null);status.setText("Поиск текста…");LYRICS.execute(()->{try{String raw=searchLyrics(track);if(raw.trim().isEmpty())throw new IOException("Текст отсутствует");if(file(host,track).exists()){
+    String localText=local(host,track);
+    if(localText!=null&&!localText.trim().isEmpty()&&!raw.equals(localText)){
+        host.runOnUiThread(()->{loading=false;if(!host.destroyed&&host.lyricsPanel==this&&syncControls==null)render(localText);});
+        return;
+    }
+ }
+ save(host,track,raw);final String text=raw;
+ boolean canWrite=false;
+ if(host.designFlag("lyricsWriteTags",true)&&!MurglarFeed.remote(track)){
+    try(InputStream in=host.getContentResolver().openInputStream(track.uri)){
+        canWrite=in!=null&&!TagEditor.hasLyrics(TagFile.inspect(in));
+    }catch(Exception unsupported){}
+ }
+ final boolean writable=canWrite;host.runOnUiThread(()->{loading=false;if(host.destroyed)return;
+ if(writable&&host.designFlag("lyricsWriteTags",true))host.tagEditor.saveLyrics(track,text);
+ if(host.lyricsPanel==this&&syncControls==null){render(text);status.setText((synced?"Синхронизированный текст":"Текст без синхронизации")+" · LRCLIB");}});}catch(Exception e){host.runOnUiThread(()->{loading=false;if(!host.destroyed&&host.lyricsPanel==this){
  status.setText("Текст отсутствует".equals(e.getMessage())?"В LRCLIB нет подходящей версии. Нажми для поиска в браузере.":"Не удалось подключиться. Нажми для поиска в браузере.");
  status.setOnClickListener(v->{try{host.startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://www.google.com/search?q="+android.net.Uri.encode(track.artist+" "+track.title+" текст песни"))));}catch(Exception ignored){}});
  }});}});}
