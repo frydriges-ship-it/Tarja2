@@ -24,6 +24,9 @@ final class TsunaCatalog {
  static JSONArray search(String term,boolean albums,String region)throws Exception{return search(term,albums,region,true);}
  static JSONArray search(String term,boolean albums,String region,boolean artistOnly)throws Exception{
    String url="https://itunes.apple.com/search?term="+URLEncoder.encode(term,"UTF-8")+"&media=music&entity="+(albums?"album":"song")+(artistOnly?"&attribute=artistTerm":"")+"&limit=100&country="+region;
+   return fetch(url);
+ }
+ static JSONArray fetch(String url)throws Exception{
    HttpURLConnection conn=(HttpURLConnection)new URL(url).openConnection();conn.setConnectTimeout(10000);conn.setReadTimeout(12000);conn.setRequestProperty("User-Agent","Tsuna Music Personal/0.50");conn.setRequestProperty("Accept","application/json");
    try{if(conn.getResponseCode()!=200)throw new IOException("HTTP "+conn.getResponseCode());try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();if(out.size()+n>1500000)throw new IOException("Catalog response too large");out.write(b,0,n);}return new JSONObject(out.toString("UTF-8")).optJSONArray("results");}}
    finally{conn.disconnect();}

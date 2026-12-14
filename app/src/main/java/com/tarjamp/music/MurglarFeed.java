@@ -122,6 +122,11 @@ final class MurglarFeed {
  private Uri activeUri;
  private final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
  private final Runnable timeout=()->stopSample(true);
+ void onLocalPlayback(){
+   if(sample!=null&&paused!=null&&h.service!=null&&h.service.playWhenReady){
+     paused=null;stopSample(false);
+   }
+ }
  private void stopSample(boolean resume){
    timer.removeCallbacks(timeout);
    android.media.MediaPlayer old=sample;
