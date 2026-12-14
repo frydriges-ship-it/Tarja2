@@ -59,7 +59,7 @@ class LibrarySurfaceTransition(
     private var heroAlpha=1f
     private var chromeAlpha=1f
     private var preparedAt=0L
-    private val parallax=when(sceneProfile){1->.08f;2->.26f;else->.16f}
+    private val parallax=when(sceneProfile){1->1f;2->0f;else->.22f}
     private fun bounds(v:View?):RectF? {
         if(v==null||v.width<2||v.height<2)return null
         val root=IntArray(2);val here=IntArray(2);host.getLocationOnScreen(root);v.getLocationOnScreen(here)
@@ -130,8 +130,8 @@ class LibrarySurfaceTransition(
         val right=if(reverse)horizontalSign>0f else false
         val seam=if(right)shifted else width-shifted
         val depth=if(mode==1)0f else parallax
-        val outDistance=if(reverse)shifted else (depth*shifted).toInt()
-        val inDistance=if(reverse)(depth*(width-shifted)).toInt() else width-shifted
+        val outDistance=if(sceneProfile==2)0 else if(reverse)shifted else (depth*shifted).toInt()
+        val inDistance=if(sceneProfile==2)0 else if(reverse)(depth*(width-shifted)).toInt() else width-shifted
         val dx=if(right)outDistance else -outDistance
         val nx=if(right)-inDistance else inDistance
         outgoing.translationX=dx.toFloat()
@@ -149,7 +149,7 @@ class LibrarySurfaceTransition(
         if(!ready||ended)return
         frames++
         val raw=progress
-        val p=if(cover!=null&&!interactive)(raw/.88f).coerceIn(0f,1f) else raw
+        val p=raw
         val reverse=direction<0
         slide(p,reverse)
         cover?.let{art->
@@ -182,7 +182,7 @@ class LibrarySurfaceTransition(
         val update=Consumer<Float>{apply(it)}
         val done=Runnable{finish(commit,true)}
         animation?.cancel()
-        animation=if(interactive)NativeMotion.tweenFloat(progress,end,(105+125*kotlin.math.abs(end-progress)-12*kotlin.math.abs(velocity)).toInt().coerceIn(90,220),update,done)
+        animation=if(interactive)NativeMotion.tweenFloat(progress,end,(duration*(.28f+.47f*kotlin.math.abs(end-progress))-10*kotlin.math.abs(velocity)).toInt().coerceIn(80,270),update,done)
             else NativeMotion.tweenFloat(progress,end,duration,update,done)
     }
     private fun reset(v:View){v.clipBounds=null;v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.pivotX=v.width*.5f;v.pivotY=v.height*.5f}

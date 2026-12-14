@@ -99,7 +99,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void drainBackAfterMotion(){if(!screenAnimating&&backAfterMotion&&!destroyed){backAfterMotion=false;timer.post(()->{if(!destroyed)onBackPressed();});}}
     int safeLeft,safeTop,safeRight,safeBottom;
     boolean libraryEdgeRoute(){return page.equals("library")||page.equals("home");}
-    boolean rootFolders(){return filter.equals("Папки")&&(folderPath.equals(musicRoot)||folderPath.isEmpty());} boolean artistProfileRoute(){return page.equals("library")&&filter.equals("Артисты")&&selectedGroup!=null;} boolean hasLibraryHero(){return page.equals("library")&&((filter.equals("Папки")&&!rootFolders())||selectedGroup!=null&&(!artistProfileRoute()||artistAlbumFilter==null&&designInt("artistHeaderStyle",1)==1||artistAlbumFilter!=null&&designInt("albumPresentation",1)==1));}
+    boolean rootFolders(){return filter.equals("Папки")&&(folderPath.equals(musicRoot)||folderPath.isEmpty());} boolean artistProfileRoute(){return page.equals("library")&&filter.equals("Артисты")&&selectedGroup!=null;} boolean hasLibraryHero(){return page.equals("library")&&((filter.equals("Папки")&&!rootFolders())||selectedGroup!=null&&(!artistProfileRoute()||artistAlbumFilter==null&&LibraryStyle.get(this,3)==1||artistAlbumFilter!=null&&designInt("albumPresentation",1)==1));}
     int libraryTopInset(){return safeTop+dp(modernLayout()?0:6);}
     void applySafeInsets(){if(root==null)return;root.setPadding(safeLeft,libraryEdgeRoute()||edgePlayer()||page.equals("mix")?0:libraryTopInset(),safeRight,safeBottom+dp(modernLayout()?2:6));if(edgePlayer()&&playerLayout!=null)playerLayout.requestLayout();if(page.equals("mix")&&mixDeck!=null&&body!=null)body.requestLayout();if(libraryEdgeRoute()&&stage!=null&&stage.getTag()==body){applyContentInsets();updateHeroInsets();}}
     void updateHeroInsets(){
@@ -240,10 +240,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(composeNavigation!=null)composeNavigation.beginLibraryProbe();
         final NavOrigin origin=gestureOrigin;
         final boolean artistScene=old.route.startsWith("library:Артисты|")||nextScreen.startsWith("library:Артисты|");final int mode=designInt("screenTransition",0);
+        int tempo=LibraryStyle.get(this,5);
+        int travelTime=tempo==0?motionTime(1.18f,360,540):tempo==2?motionTime(.58f,170,250):motionTime(.86f,250,380);
         liveLibraryTransition=new LibrarySurfaceTransition(screenHost,viewport,old.content,incoming,old.group,incomingHero,old.image,incomingImage,
-            direction,interactive?gestureSign:direction,mode,interactive,motionTime(1f,280,480),
+            direction,interactive?gestureSign:direction,mode,interactive,travelTime,
             seed==null?null:seed.bitmap,seed==null?null:seed.from,previousCover,previousCoverRect,reverseTarget,dp(listRadius),dp(22),
-            old.list,libraryList,selectedRow,libraryReturnRows.get(old.route),old.heroTitle,libraryHeroTitle,designInt("libraryScene",0),
+            old.list,libraryList,selectedRow,libraryReturnRows.get(old.route),old.heroTitle,libraryHeroTitle,LibraryStyle.get(this,4),
             committed->{
                 liveLibraryTransition=null;
                 if(!committed){viewport.removeView(incoming);if(direction<0)parkFolderForRetry(nextScreen,incoming);if(origin!=null)origin.restore();old.restore();applyLibraryStatusBar();bannerArtOwner=null;}
@@ -649,12 +651,12 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?(t==null?"Приме
     void showArtistBio(String artist){
         Dialog d=new Dialog(this);LinearLayout c=vertical();c.setBackground(skin.sheet());c.setPadding(dp(18),dp(16),dp(18),dp(18));LinearLayout head=horizontal();head.setGravity(Gravity.CENTER_VERTICAL);weighted(head,text(artist,22,fg));head.addView(glyph("close",muted,22,()->d.dismiss()),new LinearLayout.LayoutParams(dp(42),dp(42)));add(c,head);gap(c,8);InlineArtistBio bio=new InlineArtistBio(this,fg,muted,accent,true);add(c,bio);showStyledSheet(d,c);bio.bind(artist);bio.expand();
     }
-    void buildArtistProfile(){if(modernLayout()&&artistAlbumFilter==null&&designInt("artistHeaderStyle",1)==1){libraryBanner((LinearLayout)body.getChildAt(0));return;}if(artistAlbumFilter!=null){if(designInt("albumPresentation",1)==1)libraryBanner((LinearLayout)body.getChildAt(0));else albumVinylHeader((LinearLayout)body.getChildAt(0));return;}
+    void buildArtistProfile(){if(modernLayout()&&artistAlbumFilter==null&&LibraryStyle.get(this,3)==1){libraryBanner((LinearLayout)body.getChildAt(0));return;}if(artistAlbumFilter!=null){if(designInt("albumPresentation",1)==1)libraryBanner((LinearLayout)body.getChildAt(0));else albumVinylHeader((LinearLayout)body.getChildAt(0));return;}
         final String artist=selectedGroup;final String album=artistAlbumFilter;bannerKey=album==null?"artist:"+artist:AlbumArtKey.key(artist,album);
-        int style=designInt("artistHeaderStyle",0);int artSize=style==1?124:style==2?64:100;
+        int style=LibraryStyle.get(this,3);int artSize=style==1?124:style==2?64:100;
         LinearLayout card=vertical();card.setPadding(dp(4),dp(9),dp(4),dp(6));card.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout profile=horizontal();profile.setGravity(Gravity.CENTER_VERTICAL);
-        bannerImage=new ImageView(this);bannerImage.setScaleType(ImageView.ScaleType.CENTER_INSIDE);bannerImage.setBackground(shape(blend(panel,bg,.32f),style==2?10:14));bannerImage.setClipToOutline(true);bannerImage.setImageDrawable(new PlayerIcon(album==null?"artist":"album",muted,dp(36)));bannerImage.setContentDescription(album==null?"Фото артиста":"Обложка альбома");bannerImage.setOnClickListener(v->coverMenu(bannerKey));profile.addView(bannerImage,new LinearLayout.LayoutParams(dp(artSize),dp(artSize)));gap(profile,12);
+        bannerImage=new ImageView(this);bannerImage.setScaleType(ImageView.ScaleType.CENTER_INSIDE);bannerImage.setBackground(shape(blend(panel,bg,.32f),style==2?12:50));bannerImage.setClipToOutline(true);bannerImage.setImageDrawable(new PlayerIcon(album==null?"artist":"album",muted,dp(36)));bannerImage.setContentDescription(album==null?"Фото артиста":"Обложка альбома");bannerImage.setOnClickListener(v->coverMenu(bannerKey));profile.addView(bannerImage,new LinearLayout.LayoutParams(dp(artSize),dp(artSize)));gap(profile,12);
         LinearLayout words=vertical();TextView eyebrow=text(album==null?"АРТИСТ":"АЛЬБОМ",10,accent);eyebrow.setLetterSpacing(.10f);add(words,eyebrow);
         TextView name=text(album==null?artist:album,style==2?19:23,fg);name.setTypeface(FontCatalog.medium(fontStyle));name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);libraryHeroTitle=name;add(words,name);
         if(album!=null){TextView backArtist=text(artist,13,accent);backArtist.setSingleLine(true);backArtist.setEllipsize(TextUtils.TruncateAt.END);backArtist.setOnClickListener(v->{artistAlbumFilter=null;artistAlbums=true;query="";transitionDirection=-1;build();});add(words,backArtist);}
@@ -674,14 +676,19 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?(t==null?"Приме
     boolean artistNews=false;View artistNewsPanel;
     void refreshArtistTabs(){if(body==null)return;for(int n=0;n<3;n++){TextView tab=body.findViewWithTag("artist-tab:"+n);if(tab==null)continue;boolean selected=artistNews?n==2:n<2&&(artistAlbums==(n==1)||artistAlbumFilter!=null&&n==1);if(!artistNews&&artistAlbumFilter!=null&&n==0)selected=false;tab.setTextColor(selected?accent:muted);if(modernLayout()){GradientDrawable underline=shape(accent,1);underline.setSize(1,dp(2));LayerDrawable line=new LayerDrawable(new Drawable[]{new ColorDrawable(Color.TRANSPARENT),underline});line.setLayerHeight(1,dp(2));line.setLayerGravity(1,Gravity.BOTTOM|Gravity.FILL_HORIZONTAL);tab.setBackground(selected?line:new ColorDrawable(Color.TRANSPARENT));}else tab.setBackground(shape(selected?blend(bg,accent,.13f):Color.TRANSPARENT,8));tab.setSelected(selected);}}
     void artistHeader(){final String artist=selectedGroup;LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setBackgroundColor(Color.TRANSPARENT);row.setPadding(0,dp(2),0,dp(2));for(int n=0;n<3;n++){final boolean albums=n==1;final boolean news=n==2;TextView tab=text(news?"Новинки":albums?"Альбомы":"Все треки",14,muted);tab.setTag("artist-tab:"+n);tab.setGravity(Gravity.CENTER);tab.setSingleLine(true);tab.setOnClickListener(v->{if(news)showArtistNews();else switchArtistTab(albums);});row.addView(tab,new LinearLayout.LayoutParams(0,dp(38),1));if(n==0)gap(row,4);}if(modernLayout()){TextView bio=text("Об артисте",13,muted);bio.setGravity(Gravity.CENTER);bio.setOnClickListener(v->showArtistBio(artist));row.addView(bio,new LinearLayout.LayoutParams(0,dp(38),1));}else{row.addView(glyph("search",muted,20,()->searchDialog()),new LinearLayout.LayoutParams(dp(36),dp(40)));row.addView(glyph("editor",muted,20,()->viewDialog()),new LinearLayout.LayoutParams(dp(36),dp(40)));row.addView(glyph("sort",muted,20,()->sortDialog()),new LinearLayout.LayoutParams(dp(36),dp(40)));}row.addView(glyph("more",muted,20,()->{if(modernLayout())actionSheet(artist,"Управление",new String[]{"Профиль артиста","Поиск","Вид списка","Сортировка"},new String[]{"artist","search","editor","sort"},i->{if(i==0)artistMenu(artist);else if(i==1)searchDialog();else if(i==2)viewDialog();else sortDialog();});else artistMenu(artist);}),new LinearLayout.LayoutParams(dp(32),dp(40)));add(body,row);refreshArtistTabs();LinearLayout actions=horizontal();actions.setGravity(Gravity.CENTER_VERTICAL);TextView similar=button("Волна артиста",()->tsunaArtistWave(artist));weighted(actions,similar);gap(actions,6);TextView follow=glyph(TsunaCatalog.isFollowing(this,artist)?"heartFill":"heart",accent,22,()->{});follow.setTag("favorite-artist");follow.setContentDescription("Избранный исполнитель");follow.setOnClickListener(v->{TsunaDiscovery.follow(this,artist);symbol(follow,TsunaCatalog.isFollowing(this,artist)?"heartFill":"heart",accent,22);});actions.addView(follow,new LinearLayout.LayoutParams(dp(42),dp(44)));add(body,actions);gap(body,4);}
-    void showArtistNews(){if(screenAnimating||!artistProfileRoute()||libraryViewport==null)return;if(artistNews&&artistNewsPanel!=null&&artistNewsPanel.getParent()==libraryViewport)return;artistNews=true;refreshArtistTabs();if(libraryList!=null)libraryList.setVisibility(View.GONE);ScrollView sc=new ScrollView(this);LinearLayout rows=vertical();rows.setPadding(dp(12),dp(8),dp(12),dp(16));sc.addView(rows);artistNewsPanel=sc;libraryViewport.addView(sc,new FrameLayout.LayoutParams(-1,-1));add(rows,new ArtistReleases(this,selectedGroup));MurglarFeed.artistShelf(this,rows,selectedGroup,()->{});add(rows,button("Дополнительные релизы · iTunes",()->TsunaDiscovery.showArtistReleases(this,selectedGroup)));}
+    void enterArtistTab(View content,int sign){
+        if(!motionFor("libraryMotion"))return;
+        content.setTranslationX(sign*dp(22));content.setAlpha(.65f);
+        NativeMotion.transform(content,0,0,1,1,LibraryStyle.get(this,5)==2?125:210,null);
+    }
+    void showArtistNews(){if(screenAnimating||!artistProfileRoute()||libraryViewport==null)return;if(artistNews&&artistNewsPanel!=null&&artistNewsPanel.getParent()==libraryViewport)return;artistNews=true;refreshArtistTabs();if(libraryList!=null)libraryList.setVisibility(View.GONE);ScrollView sc=new ScrollView(this);LinearLayout rows=vertical();rows.setPadding(dp(12),dp(8),dp(12),dp(16));sc.addView(rows);artistNewsPanel=sc;enterArtistTab(sc,1);libraryViewport.addView(sc,new FrameLayout.LayoutParams(-1,-1));add(rows,new ArtistReleases(this,selectedGroup));MurglarFeed.artistShelf(this,rows,selectedGroup,()->{});add(rows,button("Дополнительные релизы · iTunes",()->TsunaDiscovery.showArtistReleases(this,selectedGroup)));}
     void switchArtistTab(boolean albums){
-        if(artistNews){artistNews=false;if(artistNewsPanel!=null&&artistNewsPanel.getParent() instanceof ViewGroup)((ViewGroup)artistNewsPanel.getParent()).removeView(artistNewsPanel);artistNewsPanel=null;if(libraryList!=null)libraryList.setVisibility(View.VISIBLE);refreshArtistTabs();}
+        if(artistNews){artistNews=false;if(artistNewsPanel!=null&&artistNewsPanel.getParent() instanceof ViewGroup)((ViewGroup)artistNewsPanel.getParent()).removeView(artistNewsPanel);artistNewsPanel=null;if(libraryList!=null){libraryList.setVisibility(View.VISIBLE);enterArtistTab(libraryList,-1);}refreshArtistTabs();}
         if(screenAnimating||!artistProfileRoute())return;if(artistAlbums==albums&&artistAlbumFilter==null)return;
         if(artistAlbumFilter!=null||!query.isEmpty()||libraryViewport==null||libraryList==null){artistAlbums=albums;artistAlbumFilter=null;query="";build();return;}
         rememberLibraryPosition();NativeLibraryView previous=libraryList;previous.cancelNavigationMotion();artistAlbums=albums;artistAlbumFilter=null;selectingTracks=false;selectedTracks.clear();readLibraryView();renderedScreen="library:"+libraryScope();
         libraryAdapter=null;libraryList=new NativeLibraryView(this);libraryViewport.removeView(previous);libraryViewport.addView(libraryList,new FrameLayout.LayoutParams(-1,-1));refreshArtistTabs();renderLibrary();restoreLibraryPosition();
-        if(motionFor("libraryMotion")){libraryList.setAlpha(.76f);libraryList.setTranslationY(dp(4));NativeMotion.transform(libraryList,0,0,1,1,160,null);}
+        enterArtistTab(libraryList,albums?1:-1);
     }
     void artistMenu(String artist){String linked=artistFolder(artist);actionSheet(artist,"Профиль артиста",new String[]{"Открытия и дискография",TsunaCatalog.isFollowing(this,artist)?"Убрать из избранных исполнителей":"В избранные исполнители","Фото артиста",linked.isEmpty()?"Привязать папку":"Изменить привязку","Открыть папку","Убрать привязку"},new String[]{"album","heart","artist","folder","folder","back"},i->{if(i==0){TsunaDiscovery.show(this,artist);return;}if(i==1){TsunaDiscovery.follow(this,artist);TextView heart=body==null?null:body.findViewWithTag("favorite-artist");if(heart!=null)symbol(heart,TsunaCatalog.isFollowing(this,artist)?"heartFill":"heart",accent,22);return;}i-=2;if(i==0)coverMenu("artist:"+artist);else if(i==1)pickArtistFolder(artist,musicRoot);else if(i==2){if(linked.isEmpty())pickArtistFolder(artist,musicRoot);else openArtistFolder(artist);}else{getSharedPreferences("artist-links",0).edit().remove(artist).apply();build();}});}
     void openArtistFolder(String artist){String folder=artistFolder(artist);if(!folderAvailable(folder)){Toast.makeText(this,"Папка недоступна. Назначь другую.",Toast.LENGTH_SHORT).show();return;}linkedArtistReturn=artist;filter="Папки";selectedGroup=null;query="";folderPath=folder;page="library";build();}
@@ -1052,6 +1059,12 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
     String libraryParent(){return filter.equals("Папки")&&!folderPath.equals(musicRoot)?leaf(folderPath.substring(0,Math.max(0,folderPath.lastIndexOf('/')))):filter.equals("Артисты")&&selectedGroup!=null?"Артисты":"Медиатека";}
     TextView pillIcon(String icon,Runnable onClick){TextView v=glyph(icon,fg,skin.actionIcon,onClick);v.setBackground(skin.button(true));return v;}
     void libraryPage(){boolean artistCard=filter.equals("Артисты")&&selectedGroup!=null;LinearLayout header=horizontal();TextView back=glyph("back",accent,23,()->onBackPressed());libraryBack=back;header.addView(back,new LinearLayout.LayoutParams(dp(42),dp(44)));String parent=rootFolders()?"Папки":filter.equals("Папки")&&!folderPath.equals(musicRoot)?leaf(folderPath.substring(0,Math.max(0,folderPath.lastIndexOf('/')))):artistCard?"Артисты":"Медиатека";TextView parentName=text(parent,15,fg);libraryHeading=parentName;parentName.setSingleLine(true);parentName.setEllipsize(TextUtils.TruncateAt.END);parentName.setOnClickListener(v->back.performClick());weighted(header,parentName);libraryMore=glyph("more",fg,24,()->libraryMenu());header.addView(libraryMore,new LinearLayout.LayoutParams(dp(44),dp(44)));body.addView(header,new LinearLayout.LayoutParams(-1,dp(46)));
+        if(artistCard||selectedGroup!=null||filter.equals("Папки")&&!rootFolders()){
+            if(!filter.equals("Папки")||LibraryStyle.get(this,3)==1){
+                TextView edit=glyph("editor",fg,21,this::viewDialog);edit.setContentDescription("Вид раздела");
+                header.addView(edit,header.getChildCount()-1,new LinearLayout.LayoutParams(dp(44),dp(44)));
+            }
+        }
         if(artistCard){body.setBackgroundColor(bg);buildArtistProfile();artistHeader();}else if(filter.equals("Альбомы")&&selectedGroup!=null&&designInt("albumPresentation",1)==0)albumVinylHeader(header);else if((filter.equals("Папки")&&!rootFolders())||selectedGroup!=null)libraryBanner(header);
         if(!artistCard&&bannerGroup==null){
             parentName.setText(filter);parentName.setTextSize(21);parentName.setTypeface(FontCatalog.medium(fontStyle));
@@ -1110,19 +1123,25 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         ArtMorph seed=localCoverSeed!=null&&!localCoverReverse?localCoverSeed:pendingMorph!=null&&pendingMorph.destination==2?pendingMorph:null;
         if(seed!=null&&seed.bitmap!=null)bannerImage.setImageBitmap(seed.bitmap);
         bannerImage.setOnLongClickListener(v->{coverMenu(bannerKey);return true;});
-        summary.addView(bannerImage,dp(72),dp(72));gap(summary,14);
-        LinearLayout words=vertical();libraryHeroTitle=text(name,23,fg);
+        boolean small=LibraryStyle.get(this,3)==2;
+        int edge=dp(small?44:72);
+        summary.addView(bannerImage,edge,edge);gap(summary,14);
+        LinearLayout words=vertical();libraryHeroTitle=text(name,small?18:23,fg);
         libraryHeroTitle.setTypeface(FontCatalog.medium(fontStyle));libraryHeroTitle.setMaxLines(2);
         libraryHeroTitle.setEllipsize(TextUtils.TruncateAt.END);add(words,libraryHeroTitle);
         gap(words,4);bannerStats=text("",13,muted);add(words,bannerStats);
-        weighted(summary,words);add(stack,summary);add(stack,collectionPlayback());
+        weighted(summary,words);add(stack,summary);
+        if(small){
+            summary.addView(glyph("shuffle",fg,19,()->playCollection(true)),dp(44),dp(44));
+            summary.addView(glyph("play",accent,22,()->playCollection(false)),dp(44),dp(44));
+        }else add(stack,collectionPlayback());
         body.addView(bannerGroup,0,new LinearLayout.LayoutParams(-1,-2));
     }
     void libraryBanner(LinearLayout header){
         boolean artist=filter.equals("Артисты")&&selectedGroup!=null&&artistAlbumFilter==null;String name=libraryTitle();if(artistAlbumFilter!=null)name=artistAlbumFilter;
         bannerKey=artist?"artist:"+selectedGroup:filter.equals("Папки")?"folder:"+folderPath:artistAlbumFilter!=null&&filter.equals("Артисты")?AlbumArtKey.key(selectedGroup,artistAlbumFilter):filter.equals("Альбомы")&&selectedGroup!=null?"album:"+selectedGroup:"playlist:"+selectedGroup;
-        if(filter.equals("Папки")){folderHeader(header,name);return;}
-        int screen=getResources().getConfiguration().screenHeightDp;int artistStyle=designInt("artistHeaderStyle",0);int h=artist?(artistStyle==1?Math.max(190,Math.min(300,Math.round(screen*.38f))):artistStyle==2?140:Math.max(148,Math.min(190,Math.round(screen*.22f)))):Math.max(184,Math.min(260,Math.round(screen*.29f)));
+        if(filter.equals("Папки")&&LibraryStyle.get(this,3)!=1){folderHeader(header,name);return;}
+        int screen=getResources().getConfiguration().screenHeightDp;int artistStyle=artist?LibraryStyle.get(this,3):0;int h=artist?(artistStyle==1?Math.max(190,Math.min(300,Math.round(screen*.38f))):artistStyle==2?140:Math.max(148,Math.min(190,Math.round(screen*.22f)))):Math.max(184,Math.min(260,Math.round(screen*.29f)));
         FrameLayout group=new LibraryHeroFrame(this);group.setClipChildren(true);group.setClipToPadding(true);
         group.setBackground(heroBackground(0xFF151519,22));group.setTag(true);bannerGroup=group;
         bannerImage=new HeroImage(this);bannerImage.setScaleType(ImageView.ScaleType.MATRIX);group.addView(bannerImage,new FrameLayout.LayoutParams(-1,libraryTopInset()+dp(46)+dp(h)));

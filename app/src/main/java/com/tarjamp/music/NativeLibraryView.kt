@@ -22,6 +22,10 @@ import java.util.concurrent.Future
 class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     private var geometry=LibraryAppearance.read(host)
     private val grid=geometry.grid()
+    private val appearance=LibraryStyle.get(host,0)
+    private val centered=grid&&LibraryStyle.get(host,1)==1
+    private val circular=LibraryStyle.get(host,2)==1
+    private val cardInset=if(appearance==0)host.dp(2f) else host.dp(9f)
     private val filter=host.filter
     private val sessions=filter=="Плейлисты"&&host.selectedGroup==null&&!grid
     private val folder=host.leaf(host.folderPath)
@@ -182,7 +186,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     }
     private inner class Row:RecyclerView.ViewHolder(LinearLayout(host)){
         private val box=itemView as LinearLayout
-        val art=object:ImageView(host){override fun onMeasure(w:Int,h:Int){if(grid){val width=View.MeasureSpec.getSize(w);if(width>0){setMeasuredDimension(width,(width/geometry.aspect()).toInt().coerceAtLeast(1));return}};super.onMeasure(w,h)}}
+        val art=object:ImageView(host){override fun onMeasure(w:Int,h:Int){if(grid){val width=View.MeasureSpec.getSize(w);if(width>0){setMeasuredDimension(width,(width/(if(circular)1f else geometry.aspect())).toInt().coerceAtLeast(1));return}};super.onMeasure(w,h)}}
         val name=host.text("",host.listText,host.fg)
         private val sub=host.text("",host.skin.listSub,host.muted)
         private val meta=host.text("",host.skin.listMeta,host.muted)
@@ -200,6 +204,10 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             if(sessions){box.addView(art,LinearLayout.LayoutParams(-1,host.dp(140f)))}else if(grid){box.addView(art,LinearLayout.LayoutParams(-1,-2))}
             else box.addView(art,LinearLayout.LayoutParams(host.dp(host.skin.rowArt.toFloat()),host.dp(host.skin.rowArt.toFloat())).apply{rightMargin=host.dp(12f)})
             labels.orientation=LinearLayout.VERTICAL
+            if(centered){
+                labels.gravity=Gravity.CENTER_HORIZONTAL
+                name.gravity=Gravity.CENTER;sub.gravity=Gravity.CENTER;meta.gravity=Gravity.CENTER
+            }
             if(grid||sessions)box.addView(labels,LinearLayout.LayoutParams(-1,-2).apply{topMargin=gap})else box.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
             name.typeface=FontCatalog.medium(host.fontStyle);name.maxLines=if(grid)2 else host.skin.listLines;name.ellipsize=TextUtils.TruncateAt.END
             sub.maxLines=if(grid)1 else host.skin.listLines;sub.ellipsize=TextUtils.TruncateAt.END;meta.maxLines=1;meta.ellipsize=TextUtils.TruncateAt.END
@@ -219,7 +227,12 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         }
         fun highlight(e:MainActivity.LibraryEntry){
             val track=e.kind=="track";val current=track&&host.isPlayingTrack(e.track);val selected=track&&host.selectingTracks&&host.selectedTracks.contains(e.track.id)
-            box.background=if(selected||current)host.skin.row(selected,current) else host.skin.libraryCard(grid);name.setTextColor(if(current)host.accent else host.fg)
+            box.background=if(selected||current)host.skin.row(selected,current) else if(appearance==0)host.skin.libraryCard(grid) else GradientDrawable().apply{
+                cornerRadius=host.dp((geometry.radius+6).coerceIn(12,26).toFloat()).toFloat()
+                setColor(if(appearance==1)host.blend(host.panel,host.accent,.055f) else 0)
+                if(appearance==2)setStroke(host.dp(1f),host.blend(host.bg,host.fg,.16f))
+            }
+            name.setTextColor(if(current)host.accent else host.fg)
             mask(id(e))
             art.alpha=1f
             updatePulse()
@@ -227,9 +240,15 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         }
         fun bind(e:MainActivity.LibraryEntry,index:Int){
             task?.let{it.cancel(true);(it as? Runnable)?.let{r->host.thumbs.remove(r)}};entry=e;val track=e.kind=="track";val artist=e.kind=="group"&&filter=="Артисты"
-            val rowGap=host.dp((if(geometry.custom())geometry.gap else host.skin.rowGap).toFloat());box.setPadding(host.dp(2f),rowGap,host.dp(2f),rowGap);if(!grid&&geometry.custom())box.minimumHeight=host.dp(44f)
+            val rowGap=host.dp((if(geometry.custom())geometry.gap else host.skin.rowGap).toFloat());val inner=if(appearance==0)rowGap else host.dp(8f)
+            val pad=if(grid&&geometry.count()>4)host.dp(2f) else cardInset
+            box.setPadding(pad,inner,pad,inner)
+            val bounds=box.layoutParams as RecyclerView.LayoutParams
+            bounds.topMargin=if(appearance==0)0 else rowGap/2
+            bounds.bottomMargin=bounds.topMargin
+            if(!grid&&geometry.custom())box.minimumHeight=host.dp(44f)
             if(grid){val lp=box.layoutParams as RecyclerView.LayoutParams;val limit=((host.resources.configuration.screenWidthDp-host.skin.listInset*2)/geometry.count()/3).coerceAtLeast(0);lp.leftMargin=host.dp((if(geometry.custom())geometry.gap.coerceAtMost(limit) else host.skin.gridGap)/2f);lp.rightMargin=lp.leftMargin;box.layoutParams=lp}
-            (art.background as? GradientDrawable)?.cornerRadius=host.dp((if(geometry.custom())geometry.radius else host.listRadius).toFloat()).toFloat()
+            (art.background as? GradientDrawable)?.cornerRadius=if(circular)10000f else host.dp((if(geometry.custom())geometry.radius else host.listRadius).toFloat()).toFloat()
             box.contentDescription=e.name;name.text=e.name;val textFactor=if(geometry.custom())geometry.text/100f else 1f;val limit=if(grid&&geometry.count()>=5)12f else 100f;name.setTextSize(((if(track||grid)host.listText else host.listText+2)*host.uiDensity/100f*textFactor).coerceAtMost(limit));sub.setTextSize((host.skin.listSub*host.uiDensity/100f*textFactor).coerceAtMost(limit));meta.setTextSize((host.skin.listMeta*host.uiDensity/100f*textFactor).coerceAtMost(limit));
             sub.text=if(track)if(grid)e.track.artist else e.track.artist+" · "+e.track.album else {
                 val detail=if(filter=="Альбомы"&&!grid)e.track?.artist.orEmpty() else host.durationTotal(e.duration)

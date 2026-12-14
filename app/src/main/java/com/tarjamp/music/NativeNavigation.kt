@@ -290,8 +290,13 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val end=if(r.commit)1f else 0f
         val update=Consumer<Float>{if(active===s)apply(s,it)}
         val done=Runnable{if(active===s)complete(s,r.commit,true)}
-        if(s.interactive) s.motion=NativeMotion.settleGesture(s.progress,end,r.velocity,update,done)
-        else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.playerReveal)s.duration.coerceIn(480,700) else if(s.vertical)s.duration.coerceIn(300,600) else if(s.library)s.duration.coerceIn(280,520) else s.duration.coerceIn(300,550),update,done)
+        if(s.interactive&&!s.playerReveal){
+            val remaining=kotlin.math.abs(end-s.progress)
+            val speed=kotlin.math.abs(r.velocity).coerceAtMost(4f)
+            val ms=(s.duration*(.25f+.48f*remaining)-speed*12f).toInt().coerceIn(85,270)
+            s.motion=NativeMotion.tweenFloat(s.progress,end,ms,update,done)
+        }else if(s.interactive) s.motion=NativeMotion.settleGesture(s.progress,end,r.velocity,update,done)
+        else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.playerReveal)s.duration.coerceIn(360,550) else if(s.vertical)s.duration.coerceIn(255,450) else if(s.library)s.duration.coerceIn(280,520) else s.duration.coerceIn(230,390),update,done)
     }
     private fun complete(s:Scene,commit:Boolean,notify:Boolean) {
         if(active!==s)return
