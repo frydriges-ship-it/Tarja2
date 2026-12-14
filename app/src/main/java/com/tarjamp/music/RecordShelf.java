@@ -51,7 +51,7 @@ final class RecordShelf {
             bp.leftMargin=bp.topMargin=h.dp(9);sleeve.addView(badge,bp);
         }
         if(play!=null){
-            TextView preview=h.glyph("play",0xff161622,18,play);preview.setContentDescription("Фрагмент · "+title);
+            boolean external=tag.equals("Murglar");TextView preview=h.glyph(external?"forward":"play",0xff161622,18,play);preview.setContentDescription((external?"Открыть в Murglar · ":"Фрагмент · ")+title);
             preview.setBackground(h.shape(0xf4ffffff,24));
             FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(h.dp(44),h.dp(44),Gravity.END|Gravity.BOTTOM);
             lp.rightMargin=lp.bottomMargin=h.dp(8);sleeve.addView(preview,lp);

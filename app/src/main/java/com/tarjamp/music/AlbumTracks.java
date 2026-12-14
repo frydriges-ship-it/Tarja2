@@ -32,7 +32,7 @@ final class AlbumTracks {
         h.add(c,message);
         message.setOnClickListener(v->stop());
         rows=h.vertical();h.add(c,rows);
-        h.add(c,h.button("Найти альбом в Murglar",()->{stop();MurglarFeed.searchSource(h,artist+" "+title);}));
+        h.add(c,h.button("Открыть в Murglar",()->{stop();ReleaseLink.open(h,album);}));
         dialog=h.showControls(c);
         dialog.setOnDismissListener(d->{closed=true;stop();});
         long id=album.optLong("collectionId");

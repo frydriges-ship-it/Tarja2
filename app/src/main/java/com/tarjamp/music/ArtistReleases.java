@@ -89,7 +89,7 @@ final class ArtistReleases extends LinearLayout implements SharedPreferences.OnS
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         shelf.add(image,name,"",date,state.equals("Треки")||state.equals("MusicBrainz")?"":state,()->{
             if(x.optLong("collectionId")>0)AlbumTracks.show(h,x);
-            else MurglarFeed.searchSource(h,artist+" "+name);
+            else ReleaseLink.open(h,x);
         },null);
         String url=x.optString("artworkUrl100").replace("100x100bb","400x400bb");
         if(url.startsWith("https://")){

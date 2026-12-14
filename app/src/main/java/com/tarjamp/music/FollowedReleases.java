@@ -87,7 +87,7 @@ final class FollowedReleases extends LinearLayout implements SharedPreferences.O
         RecordShelf shelf=new RecordShelf(h,this,false);
         for(int i=0;i<Math.min(32,items.size());i++){
             JSONObject x=items.get(i);
-            shelf.add(online.image(x,16),x.optString("collectionName"),online.artist(x),online.date(x),"",()->online.releaseDetails(x),null);
+            shelf.add(online.image(x,16),x.optString("collectionName"),online.artist(x),online.date(x),"Murglar",()->online.releaseDetails(x),()->ReleaseLink.open(h,x));
         }
     }
 }
