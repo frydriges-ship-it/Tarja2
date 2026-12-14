@@ -46,7 +46,7 @@ final class LocalSample {
    }
  }
  void play(JSONObject x,Runnable failure){
-   if(h.service==null||!TsunaCatalog.enabled(h))return;
+   if(h.service==null||!TsunaCatalog.enabled(h)){stopSample(true);failure.run();return;}
    Uri uri=MurglarFeed.track(x).uri;
    if(uri.equals(activeUri)){stopSample(true);return;}
    stopSample(false);

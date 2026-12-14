@@ -16,7 +16,7 @@ final class CoverCarousel extends ImageView {
  @Override protected void onSizeChanged(int w,int h,int ow,int oh){super.onSizeChanged(w,h,ow,oh);if(w>0&&h>0)fade=new LinearGradient(0,h*.57f,0,h,new int[]{0xffffffff,0xc0ffffff,0x00ffffff},new float[]{0,.52f,1},Shader.TileMode.CLAMP);}
  @Override public void invalidate(){super.invalidate();if(reflectionLayer!=null)reflectionLayer.invalidate();if(externalReflection&&getParent() instanceof View&&((View)getParent()).getParent() instanceof View)((View)((View)getParent()).getParent()).invalidate();}
  void drawReflection(Canvas c,float bottom){if(!externalReflection||mirrorOpacity<=0||mirrorDepth<=0)return;reflectionPass=true;reflectionLimit=bottom;try{renderArtwork(c);}finally{reflectionPass=false;}}
- @Override protected void onDraw(Canvas c){if(!fullBleed||reflectionLayer==null)renderArtwork(c);} void drawSceneArtwork(Canvas c){if(fullBleed&&!reflectionPass)renderArtwork(c);}
+ @Override protected void onDraw(Canvas c){renderArtwork(c);}
  private void renderArtwork(Canvas c){
     int save=c.save();
     try{

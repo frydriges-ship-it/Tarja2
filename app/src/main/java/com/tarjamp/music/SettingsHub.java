@@ -13,6 +13,7 @@ final class SettingsHub {
     final ScrollView sc;
     final ArrayList<Group> groups=new ArrayList<>();
     final EditText search;
+    final TextView heading;
     class Group {
         final String icon,name,caption;
         final ArrayList<Entry> entries=new ArrayList<>();
@@ -38,7 +39,7 @@ final class SettingsHub {
         LinearLayout bar=h.horizontal();
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(h.glyph("back",h.fg,22,h::onBackPressed),new LinearLayout.LayoutParams(dp(44),dp(48)));
-        TextView heading=h.text("Настройки",26,h.fg);
+        heading=h.text("Настройки",26,h.fg);
         heading.setTypeface(FontCatalog.medium(h.fontStyle));
         h.weighted(bar,heading);
         h.add(h.body,bar);
@@ -118,45 +119,138 @@ final class SettingsHub {
             h.scheduleAnalysis();
         });
     }
+    void section(String text){
+        TextView label=h.text(text,13,h.accent);
+        label.setTypeface(FontCatalog.medium(h.fontStyle));
+        label.setPadding(dp(6),dp(16),dp(4),dp(8));
+        h.add(list,label);
+    }
+    void range(String title,String key,int min,int max,int value,String unit){
+        h.audioValueSlider(list,title,min,max,Math.max(min,Math.min(max,h.designInt(key,value))),n->n+unit,n->{
+            h.prefs.edit().putInt(key,n).apply();
+            h.parkedPlayer=null;
+            h.loadDesign();
+        });
+    }
+    void flag(String title,String key,boolean initial){
+        Switch sw=h.museSwitch();
+        sw.setText(title);sw.setTextSize(15);sw.setTextColor(h.fg);
+        sw.setMinimumHeight(dp(50));sw.setChecked(h.designFlag(key,initial));
+        sw.setOnCheckedChangeListener((v,on)->{
+            h.prefs.edit().putBoolean(key,on).apply();
+            h.parkedPlayer=null;h.loadDesign();h.applyWindowBehavior();
+        });
+        h.add(list,sw);
+    }
+    void direct(int id){
+        switch(id){
+            case 0:
+                section("Воспроизведение");
+                flag("Предыдущий трек с начала","previousRestart",true);
+                break;
+            case 1:
+                section("Обложка");
+                flag("От края до края","fullBleedMuse",true);
+                range("Масштаб на паузе","pausedArtSize",105,112,105,"%");
+                range("Смена обложки","artTransitionMs",240,1000,540," мс");
+                section("Отражение");
+                range("Яркость","playerMirrorOpacity",0,100,55,"%");
+                range("Глубина","playerMirrorDepth",0,100,22,"%");
+                range("Рассеивание","playerMirrorDiffusion",0,100,70,"%");
+                section("Под обложкой");
+                flag("Фото исполнителя","artistPhoto",true);
+                flag("Название альбома","showAlbum",true);
+                flag("Громкость","playerVolume",false);
+                flag("Формат и битрейт","audioInfoVisible",true);
+                flag("Следующий трек","upNextVisible",true);
+                break;
+            case 2:
+                section("Подбор треков");
+                range("Степень случайности","waveRandomness",0,100,35,"%");
+                LinearLayout modes=h.horizontal();
+                String[] labels={"Близкое","Микс","Хаос"};
+                int[] amounts={10,45,100};
+                for(int i=0;i<3;i++){
+                    final int n=i;
+                    h.weighted(modes,h.button(labels[i],()->{
+                        h.prefs.edit().putInt("waveRandomness",amounts[n]).apply();render();
+                    }));
+                }
+                h.add(list,modes);
+                h.gap(list,8);
+                h.add(list,h.text("Слева больше знакомых треков. Справа порядок почти случайный. Новая очередь появится после встряхивания.",13,h.muted));
+                break;
+            case 3:
+                section("Подключения");
+                h.add(list,h.settingsLink("folder","Сервисы Murglar","Открыть папки и послушать фрагменты",()->ServiceLibrary.show(h)));
+                break;
+            case 4:
+                section("Список");
+                range("Размер названий","listText",12,22,16," sp");
+                range("Скругление обложек","listRadius",0,28,14," dp");
+                break;
+            case 5:
+                section("Фон и текст");
+                flag("Цвета обложки","artColors",true);
+                range("Затемнение","dim",0,100,65,"%");
+                range("Размер названия","textSize",16,32,25," sp");
+                section("Движение");
+                flag("Анимации","motion",true);
+                flag("Свайп назад","screenSwipeBack",true);
+                range("Длительность","motionDuration",120,600,300," мс");
+                break;
+            case 6:
+                section("Экран");
+                flag("Не выключать экран","keepScreen",false);
+                flag("Подписи скрыты в нижнем меню","navIconsOnly",true);
+                break;
+        }
+    }
+    void open(int id){
+        h.hubY=0;h.hubGroup=id;
+        render();sc.scrollTo(0,0);
+        if(h.motion){list.setTranslationX(dp(20));list.setAlpha(.55f);NativeMotion.transform(list,0,0,1,1,200,null);}
+    }
     void render(){
         list.removeAllViews();
         String q=h.hubQuery.toLowerCase(Locale.ROOT).trim();
+        boolean inside=q.isEmpty()&&h.hubGroup>=0&&h.hubGroup<groups.size();
+        heading.setText(inside?groups.get(h.hubGroup).name:"Настройки");
+        search.setVisibility(inside?View.GONE:View.VISIBLE);
+        if(inside){
+            int id=h.hubGroup;
+            Group g=groups.get(id);
+            if(id==0||id==3||id==4)for(Entry e:g.entries)
+                h.add(list,h.settingsLink("forward",e.title,e.detail,e.open));
+            direct(id);
+            if(id!=0&&id!=3&&id!=4){
+                section("Другие параметры");
+                for(Entry e:g.entries){
+                    if(id==2&&e.title.equals("Случайность"))continue;
+                    h.add(list,h.settingsLink("forward",e.title,e.detail,e.open));
+                }
+            }
+            return;
+        }
+        HashSet<String> seen=new HashSet<>();
         for(int i=0;i<groups.size();i++){
             Group g=groups.get(i);
             final int id=i;
-            boolean browsing=q.isEmpty();
-            boolean expanded=browsing&&h.hubGroup==i;
-            if(browsing){
-                View row=h.settingsLink(g.icon,g.name,g.caption,()->{
-                    h.hubGroup=expanded?-1:id;
-                    render();
-                    if(!expanded)sc.post(()->sc.smoothScrollTo(0,list.getChildAt(id).getTop()));
-                });
-                LinearLayout section=h.vertical();
-                h.add(section,row);
-                h.add(list,section);
-                if(expanded){
-                    LinearLayout children=h.vertical();
-                    children.setPadding(dp(12),0,0,dp(6));
-                    for(Entry e:g.entries)h.add(children,h.settingsLink("forward",e.title,e.detail,e.open));
-                    h.add(section,children);
-                    if(h.motion){children.setAlpha(0f);children.setTranslationY(-dp(10));NativeMotion.transform(children,0,0,1,1,190,null);}
-                }
-            }else{
-                for(Entry e:g.entries)if((g.name+" "+e.title+" "+e.detail).toLowerCase(Locale.ROOT).contains(q))
-                    h.add(list,h.settingsLink(g.icon,e.title,g.name,e.open));
-            }
+            if(q.isEmpty()){
+                View row=h.settingsLink(g.icon,g.name,g.caption,()->open(id));
+                row.setMinimumHeight(dp(66));
+                h.add(list,row);
+            }else for(Entry e:g.entries)if((g.name+" "+e.title+" "+e.detail).toLowerCase(Locale.ROOT).contains(q)&&seen.add(e.title))
+                h.add(list,h.settingsLink(g.icon,e.title,g.name,e.open));
         }
-        if(!q.isEmpty()){
-            HashSet<String> seen=new HashSet<>();
-            for(String[] e:h.SETTINGS_INDEX){
-                if(!e[1].toLowerCase(Locale.ROOT).contains(q)||!seen.add(e[2])||!h.visibleSetting(e[2]))continue;
-                int tab=Integer.parseInt(e[0]);
-                h.add(list,h.settingsLink("search",e[1],h.editorNames[tab],()->{
-                    h.pendingSetting=e[2];h.openEditorTab(tab);
-                }));
-            }
-            if(list.getChildCount()==0)h.add(list,h.text("Ничего не найдено",16,h.muted));
+        if(q.isEmpty())return;
+        for(String[] e:h.SETTINGS_INDEX){
+            if(!e[1].toLowerCase(Locale.ROOT).contains(q)||!seen.add(e[1])||!h.visibleSetting(e[2]))continue;
+            int tab=Integer.parseInt(e[0]);
+            h.add(list,h.settingsLink("search",e[1],h.editorNames[tab],()->{
+                h.pendingSetting=e[2];h.openEditorTab(tab);
+            }));
         }
+        if(list.getChildCount()==0)h.add(list,h.text("Ничего не найдено",16,h.muted));
     }
 }

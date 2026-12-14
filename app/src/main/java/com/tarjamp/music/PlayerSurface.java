@@ -7,7 +7,7 @@ import android.view.View;
 final class PlayerSurface extends View {
     private final MainActivity host;
     private final CoverCarousel art;
-    private final int[] target=new int[2],origin=new int[2];
+
     private final Paint wash=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint edge=new Paint(Paint.ANTI_ALIAS_FLAG);
     private int lastWidth,lastHeight,lastTint;
@@ -19,17 +19,25 @@ final class PlayerSurface extends View {
         edge.setColor(0x24ffffff);
         edge.setStrokeWidth(1);
         art.reflectionLayer=this;
+        art.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->invalidate());
     }
     @Override protected void onDraw(Canvas c){
         if(!art.isAttachedToWindow()||art.getWidth()==0||art.getHeight()==0)return;
         if(host.service==null||host.service.current()==null)return;
-        art.getLocationInWindow(target);
-        getLocationInWindow(origin);
-        int x=target[0]-origin[0],y=target[1]-origin[1];
+        // Use layout coordinates only. RenderNode translations during expansion
+        // must never become part of the recorded display list.
+        int x=-getLeft(),y=-getTop();
+        View node=art;
+        while(node!=getParent()){
+            x+=node.getLeft(); y+=node.getTop();
+            if(!(node.getParent() instanceof View))return;
+            node=(View)node.getParent();
+            x-=node.getScrollX();y-=node.getScrollY();
+        }
         int w=art.getWidth(),h=Math.min(w,art.getHeight());
         int save=c.save();
         c.translate(x,y);
-        if(art.fullBleed&&art.getAlpha()>0)art.drawSceneArtwork(c);
+        if(art.fullBleed)c.clipRect(0,h,w,getHeight()-y);
         art.drawReflection(c,getHeight()-y);
         if(art.fullBleed&&host.fg!=0&&Color.luminance(host.fg)>.4f){
             int room=Math.max(1,getHeight()-y-h);

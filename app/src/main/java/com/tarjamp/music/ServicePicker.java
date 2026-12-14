@@ -11,10 +11,10 @@ import java.util.*;
 
 final class ServicePicker {
     static void find(MainActivity h,String artist,String name){
-        List<String> services=MurglarFeed.sources(h,2);
+        List<String> services=MurglarFeed.artistSources(h);
         String query=artist+" "+name;
         if(!TsunaCatalog.enabled(h)||services.isEmpty()){
-            MurglarFeed.searchSource(h,query);
+            ServiceLibrary.show(h);
             return;
         }
         LinearLayout c=h.vertical();
@@ -43,19 +43,33 @@ final class ServicePicker {
                     if(signal.isCanceled()||!dialog.isShowing()||h.destroyed)return;
                     section.removeAllViews();
                     if(match==null)h.add(section,h.text(label+" · совпадений нет",14,h.muted));
-                    else h.add(section,h.settingsLink("play",label,"Открыть в Murglar",()->{
+                    else {
+                        h.add(section,h.settingsLink("play",label,"Послушать 30 секунд",()->ServiceLibrary.sample(h,match,query)));
+                        h.add(section,h.settingsLink("search","Открыть в Murglar",label,()->{
                         dialog.dismiss();
                         MurglarFeed.prefs(h).edit().putString("preferredRoot",service).apply();
                         open(h,match,query);
-                    }));
+                    }));}
                 });
             });
         }
+        h.add(rows,h.button("Папки Murglar",()->{dialog.dismiss();ServiceLibrary.show(h);}));
         h.add(rows,h.button("Поиск по названию",()->{dialog.dismiss();MurglarFeed.searchSource(h,query);}));
     }
     private static Uri lookup(MainActivity h,Uri tree,String artist,String name,CancellationSignal signal){
         try{
             String root=DocumentsContract.getTreeDocumentId(tree);
+            // Tree access can be granted even when a provider denies global searches.
+            try(Cursor c=MurglarFeed.metadataCursor(h,DocumentsContract.buildChildDocumentsUriUsingTree(tree,root),signal)){
+                while(c!=null&&c.moveToNext()){
+                    signal.throwIfCanceled();
+                    if(DocumentsContract.Document.MIME_TYPE_DIR.equals(MurglarFeed.field(c,"mime_type")))continue;
+                    String[] parts=MurglarFeed.splitCredit(MurglarFeed.cleanName(MurglarFeed.field(c,"_display_name")));
+                    String credit=MurglarFeed.field(c,"artist"),title=MurglarFeed.field(c,"title");
+                    if(MurglarFeed.matchesArtist(credit.isEmpty()?parts[0]:credit,artist)&&TsunaCatalog.songTitle(title.isEmpty()?parts[1]:title).equals(TsunaCatalog.songTitle(name)))
+                        return DocumentsContract.buildDocumentUriUsingTree(tree,MurglarFeed.field(c,"document_id"));
+                }
+            }catch(RuntimeException ignored){signal.throwIfCanceled();}
             Uri search=DocumentsContract.buildSearchDocumentsUri(MurglarFeed.AUTHORITY,root,artist+" "+name);
             try(Cursor c=MurglarFeed.metadataCursor(h,search,signal)){
                 for(int i=0;c!=null&&i<70&&c.moveToNext();i++){

@@ -43,7 +43,7 @@ final class AlbumTracks {
         MurglarFeed.IO.execute(()->{
             JSONArray tracks=new JSONArray();
             try{
-                JSONArray results=TsunaCatalog.fetch("https://itunes.apple.com/lookup?id="+id+"&entity=song&country="+TsunaCatalog.country());
+                JSONArray results=TsunaCatalog.fetch("https://itunes.apple.com/lookup?id="+id+"&entity=song&limit=200&country="+album.optString("region",TsunaCatalog.country()));
                 if(results!=null)for(int i=0;i<results.length();i++){
                     JSONObject x=results.optJSONObject(i);
                     if(x!=null&&"song".equals(x.optString("kind"))&&x.optLong("collectionId")==id)tracks.put(x);
