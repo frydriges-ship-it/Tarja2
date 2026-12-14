@@ -161,7 +161,10 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             val baseBody=if(s.back)s.incoming else s.outgoing
             val source=(dock(base,baseBody) as? ViewGroup)?.getChildAt(0)
             s.expansion=PlayerExpansion(if(s.back)s.old else s.current,
-                if(s.back)s.outgoing else s.incoming,source,container)
+                if(s.back)s.outgoing else s.incoming,source,container,
+                (if(s.back)s.art?.source else s.target) as? CoverCarousel,
+                if(s.back)s.target else s.art?.source)
+            Log.i("TarjaMotion","playerExpansion live="+s.expansion?.live+" back="+s.back)
             s.current.alpha=1f
             s.old.alpha=1f
         }
@@ -169,7 +172,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val art=s.art
         val target=s.target
         val bitmap=art?.bitmap
-        if(s.mode==0&&art!=null&&bitmap!=null&&!bitmap.isRecycled&&target!=null&&target.width>1&&target.height>1){
+        if(s.expansion?.live!=true&&s.mode==0&&art!=null&&bitmap!=null&&!bitmap.isRecycled&&target!=null&&target.width>1&&target.height>1){
             val to=host.screenRect(target)
             if(art.from.width()>1&&art.from.height()>1&&to.width()>1&&to.height()>1){
                 val morph=MainActivity.MorphArt(bitmap,art.from,to,art.radius,host.sharedRadius(target))
@@ -192,7 +195,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         else if(s.stableChrome || s.back || s.mode==1 || !s.interactive)s.old.bringToFront() else s.current.bringToFront()
         if(s.playerReveal){
             cache(s,if(s.back)s.current else s.old)
-            cache(s,if(s.back)s.outgoing else s.incoming)
+            if(s.expansion?.live!=true)cache(s,if(s.back)s.outgoing else s.incoming)
         }else if(s.stableChrome){
             cache(s,s.outgoing)
             cache(s,s.incoming)
