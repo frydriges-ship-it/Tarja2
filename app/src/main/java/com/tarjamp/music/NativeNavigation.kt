@@ -194,7 +194,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         else if(s.vertical)s.old.bringToFront()
         else if(s.stableChrome || s.back || s.mode==1 || !s.interactive)s.old.bringToFront() else s.current.bringToFront()
         if(s.playerReveal){
-            cache(s,if(s.back)s.current else s.old)
+            // The stationary page already has a display list. A new full-screen
+            // texture here costs an upload at the start of every drag.
             if(s.expansion?.live!=true)cache(s,if(s.back)s.outgoing else s.incoming)
         }else if(s.stableChrome){
             cache(s,s.outgoing)
@@ -283,7 +284,9 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         if(s.interactive){
             val remaining=kotlin.math.abs(end-s.progress)
             val speed=kotlin.math.abs(r.velocity).coerceAtMost(4f)
-            val ms=(s.duration*(.25f+.48f*remaining)-speed*12f).toInt().coerceIn(85,270)
+            val ms=if(s.playerReveal)
+                (s.duration*(.35f+.66f*remaining)-speed*9f).toInt().coerceIn(130,370)
+                else (s.duration*(.25f+.48f*remaining)-speed*12f).toInt().coerceIn(85,270)
             s.motion=NativeMotion.tweenFloat(s.progress,end,ms,update,done)
         }
         else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.playerReveal)s.duration.coerceIn(360,550) else if(s.vertical)s.duration.coerceIn(255,450) else if(s.library)s.duration.coerceIn(280,520) else s.duration.coerceIn(230,390),update,done)

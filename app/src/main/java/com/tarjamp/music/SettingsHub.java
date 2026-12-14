@@ -168,6 +168,14 @@ final class SettingsHub {
                 flag("Следующий трек","upNextVisible",true);
                 break;
             case 2:
+                section("Вид ЦУНАМИ");
+                for(int n=0;n<AppearanceStudio.scenes.length;n++){
+                    int mode=n;String name=AppearanceStudio.scenes[n];
+                    boolean active=h.designInt("waveScene",0)==n;
+                    h.add(list,h.settingsLink("mix",name,active?"Выбрано":n==1?"Движущаяся вода и отражение":n==2?"Световые волны":"Портрет и мягкий свет",()->{
+                        h.prefs.edit().putInt("waveScene",mode).apply();h.parkedFolders.clear();render();
+                    }));
+                }
                 section("Подбор треков");
                 range("Степень случайности","waveRandomness",0,100,35,"%");
                 LinearLayout modes=h.horizontal();
@@ -221,7 +229,7 @@ final class SettingsHub {
         heading.setText(inside?groups.get(h.hubGroup).name:"Настройки");
         search.setVisibility(inside?View.GONE:View.VISIBLE);
         if(q.isEmpty()&&!inside){
-            h.add(list,h.settingsLink("editor","Оформление",(h.fullBleed()?"От края до края":"Классический")+"  ·  "+(h.liquid()?"Стекло":"Матовый")+"  ·  "+AppearanceStudio.transitions[Math.max(0,Math.min(8,h.designInt("artTransition",0)))],()->new AppearanceStudio(h)));
+            h.add(list,h.settingsLink("editor","Оформление",(h.fullBleed()?"От края до края":"Классический")+"  ·  "+(h.liquid()?"Стекло":"Матовый")+"  ·  "+AppearanceStudio.transitions[Math.max(0,Math.min(AppearanceStudio.effects.length-1,h.designInt("artTransition",0)))],()->new AppearanceStudio(h)));
             h.gap(list,8);
         }
         if(inside){
@@ -247,7 +255,7 @@ final class SettingsHub {
         }
         expandedGroup=-1;
         if(!q.isEmpty()&&"оформление материал стекло матовый куб веер классический цунами".contains(q))
-            h.add(list,h.settingsLink("editor","Оформление",(h.fullBleed()?"От края до края":"Классический")+"  ·  "+(h.liquid()?"Стекло":"Матовый")+"  ·  "+AppearanceStudio.transitions[Math.max(0,Math.min(8,h.designInt("artTransition",0)))],()->new AppearanceStudio(h)));
+            h.add(list,h.settingsLink("editor","Оформление",(h.fullBleed()?"От края до края":"Классический")+"  ·  "+(h.liquid()?"Стекло":"Матовый")+"  ·  "+AppearanceStudio.transitions[Math.max(0,Math.min(AppearanceStudio.effects.length-1,h.designInt("artTransition",0)))],()->new AppearanceStudio(h)));
         int[] order={1,5,0,2,4,3,6};
         LinearLayout block=null;
         HashSet<String> seen=new HashSet<>();

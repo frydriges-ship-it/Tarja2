@@ -2,6 +2,7 @@ package com.tarjamp.music
 
 import android.graphics.Outline
 import android.graphics.Rect
+import android.graphics.RectF
 import android.view.View
 import android.view.ViewOutlineProvider
 
@@ -24,7 +25,11 @@ internal class PlayerExpansion(private val pane:View,private val content:View?,
     private val oldX=cover?.pivotX?:0f
     private val oldY=cover?.pivotY?:0f
     private val mini=Rect()
-    val live=cover!=null && cover.fullBleed && cover.width>0 && cover.height>0 && deck!=null
+    private val box=RectF()
+    private val imageOrigin=Rect()
+    private val column=well?.parent as? MainActivity.PlayerColumn
+    private val rows=ArrayList<View>()
+    val live=cover!=null && cover.width>0 && cover.height>0 && column!=null && cover.currentBitmap()!=null
     init {
         val base=IntArray(2)
         val loc=IntArray(2)
@@ -40,8 +45,18 @@ internal class PlayerExpansion(private val pane:View,private val content:View?,
         if(thumbnail!=null&&thumbnail.width>0&&thumbnail.height>0)locate(thumbnail,mini)
         else mini.set(origin.left,origin.top,origin.left+origin.height(),origin.bottom)
         if(live){
-            cover!!.pivotX=0f
-            cover!!.pivotY=0f
+            val image=checkNotNull(cover)
+            locate(image,imageOrigin)
+            image.artworkBounds(box)
+            if(image.fullBleed)box.set(0f,0f,image.width.toFloat(),image.height.toFloat())
+            image.pivotX=box.left
+            image.pivotY=box.top
+            column?.let { parent ->
+                for(i in 0 until parent.childCount){
+                    val v=parent.getChildAt(i)
+                    if(v!==well&&v.visibility==View.VISIBLE)rows.add(v)
+                }
+            }
         }
         bounds.set(origin)
         pane.outlineProvider=this
@@ -51,7 +66,7 @@ internal class PlayerExpansion(private val pane:View,private val content:View?,
     fun update(fraction:Float){
         val f=fraction.coerceIn(0f,1f)
         val rest=1f-f
-        val top=(if(live)mini.top else origin.top)*rest
+        val top=if(live)(mini.top-imageOrigin.top-box.top)*rest else origin.top*rest
         bounds.set((origin.left*rest).toInt(),(origin.top*rest).toInt(),
             w-((w-origin.right)*rest).toInt(),h-((h-origin.bottom)*rest).toInt())
         radius=22f*density*rest
@@ -60,17 +75,20 @@ internal class PlayerExpansion(private val pane:View,private val content:View?,
         content?.translationY=top
         if(!live)return
         val art=cover!!
-        val size=f+rest*mini.width()/art.width
-        val edge=art.height*size
-        val offset=edge-art.height
-        val chrome=((f-.28f)/.72f).coerceIn(0f,1f)
+        val size=f+rest*mini.width()/box.width().coerceAtLeast(1f)
+        val offset=box.height()*(size-1f)
+        val amount=((f-.22f)/.78f).coerceIn(0f,1f)
+        val chrome=amount*amount*(3f-2f*amount)
         art.scaleX=size
         art.scaleY=size
-        art.translationX=mini.left*rest
+        art.translationX=(mini.left-imageOrigin.left-box.left)*rest
         thumbnail?.alpha=thumbAlpha*(1f-pane.alpha)
         well?.floatingNext?.alpha=chrome
-        deck?.translationY=offset
-        deck?.alpha=chrome
+        for(i in rows.indices){
+            val row=rows[i]
+            row.translationY=offset+rest*density*(if(deck!=null)10 else 4+i*3)
+            row.alpha=chrome
+        }
         mirror?.translationY=top+offset
         mirror?.alpha=chrome
     }
@@ -84,7 +102,7 @@ internal class PlayerExpansion(private val pane:View,private val content:View?,
         thumbnail?.alpha=thumbAlpha
         cover?.apply{scaleX=1f;scaleY=1f;translationX=0f;pivotX=oldX;pivotY=oldY}
         well?.floatingNext?.alpha=1f
-        deck?.apply{translationY=0f;alpha=1f}
+        rows.forEach{it.translationY=0f;it.alpha=1f}
         mirror?.apply{translationY=0f;alpha=1f;invalidate()}
     }
 }

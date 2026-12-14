@@ -4,10 +4,14 @@ final class CoverCarousel extends ImageView {
  static final class Item {final long id;final Bitmap bitmap;Item(long id,Bitmap b){this.id=id;bitmap=b;}}
  interface Navigation {Item adjacent(int dir);boolean commit(long from,long to,int dir);void tap();void vertical(int dir);}
  Runnable onLanded;View reflectionLayer;boolean fullBleed=false;int fadeColor=0xff06101b;Shader fade;final Paint fadePaint=new Paint(3);final Paint mirrorPaint=new Paint(3);final PorterDuffXfermode mirrorMode=new PorterDuffXfermode(PorterDuff.Mode.DST_IN);LinearGradient mirrorFade;float mirrorStart=-1,mirrorEnd=-1;int mirrorOpacity=55,mirrorDepth=22,mirrorDiffusion=70,mirrorBlur=0;boolean externalReflection=false;
- Navigation navigation;int gestureStyle=2;float strength=.65f,depth=.5f;final Camera camera=new Camera();final Matrix transform=new Matrix();final float[] mesh=new float[9*9*2];float corner=0,opacity=1,tileFraction=.92f,spacing=12;boolean animationEnabled=true,shadow=true;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);private final RectF rect=new RectF(),imageRect=new RectF();private final Path clip=new Path();private Bitmap current,next;private long currentId=-2,expected=-2;private Item target,pendingItem;private int pendingDirection,pendingStyle,pendingDuration;private int direction=1,style=2,gesture=0;private float fraction=0,startX,startY;private float pauseAmount=0;private ColorMatrixColorFilter pauseFilter;private NativeMotion.Handle animator;private boolean settling=false,drag=false,ignoreSequence=false;private VelocityTracker velocity;private final int slop;
+ Navigation navigation;int gestureStyle=2;float strength=.65f,depth=.5f;final Matrix transform=new Matrix();final float[] mesh=new float[9*9*2];float corner=0,opacity=1,tileFraction=.92f,spacing=12;boolean animationEnabled=true,shadow=true;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);private final Path clip=new Path();private Bitmap current,next;private long currentId=-2,expected=-2;private Item target,pendingItem;private int pendingDirection,pendingStyle,pendingDuration;private int direction=1,style=2,gesture=0;private float fraction=0,startX,startY;private float pauseAmount=0;private ColorMatrixColorFilter pauseFilter;private NativeMotion.Handle animator;private boolean settling=false,drag=false,ignoreSequence=false;private VelocityTracker velocity;private final int slop;
  CoverCarousel(Context c){super(c);slop=ViewConfiguration.get(c).getScaledTouchSlop();setLayerType(View.LAYER_TYPE_NONE,null);setClickable(true);}
  void expect(long id){expected=id;if(pendingItem!=null&&pendingItem.id!=id)pendingItem=null;if(currentId!=id&&drag&&(target==null||target.id!=id)){stopAnimation();clearMotion();invalidate();}}
- void present(long id,Bitmap b,int dir,int mode,int duration){expected=id;if(b==null)return;if(drag&&id==currentId){pendingItem=new Item(id,b);pendingDirection=dir;pendingStyle=mode;pendingDuration=duration;return;}if(settling&&!drag&&target!=null){if(target.id==id){pendingItem=new Item(id,b);pendingDirection=dir;pendingStyle=mode;pendingDuration=duration;}else{pendingItem=new Item(id,b);pendingDirection=dir;pendingStyle=mode;pendingDuration=duration;}invalidate();return;}if(id==currentId){current=b;pendingItem=null;invalidate();if(onLanded!=null)onLanded.run();return;}pendingItem=null;stopAnimation();clearMotion();if(current==null||mode==0||!isAttachedToWindow()){current=b;currentId=id;invalidate();if(onLanded!=null)onLanded.run();return;}next=b;target=new Item(id,b);direction=dir>=0?1:-1;style=mode;settling=true;animateTo(1,Math.max(240,Math.min(1400,duration)),()->{current=next==null?b:next;currentId=id;clearMotion();invalidate();if(onLanded!=null)onLanded.run();Item pending=pendingItem;pendingItem=null;if(pending!=null&&pending.id==expected)present(pending.id,pending.bitmap,pendingDirection,pendingStyle,pendingDuration);});}
+ void present(long id,Bitmap b,int dir,int mode,int duration){expected=id;if(b==null)return;if(drag&&id==currentId){pendingItem=new Item(id,b);pendingDirection=dir;pendingStyle=mode;pendingDuration=duration;return;}if(settling&&target!=null){
+    if(target.id==id){next=b;target=new Item(id,b);pendingItem=null;}
+    else{pendingItem=new Item(id,b);pendingDirection=dir;pendingStyle=mode;pendingDuration=duration;}
+    invalidate();return;
+ }if(id==currentId){current=b;pendingItem=null;invalidate();if(onLanded!=null)onLanded.run();return;}pendingItem=null;stopAnimation();clearMotion();if(current==null||mode==0||!isAttachedToWindow()){current=b;currentId=id;invalidate();if(onLanded!=null)onLanded.run();return;}next=b;target=new Item(id,b);direction=dir>=0?1:-1;style=mode;settling=true;animateTo(1,Math.max(240,Math.min(1400,duration)),()->{current=next==null?b:next;currentId=id;clearMotion();invalidate();if(onLanded!=null)onLanded.run();Item pending=pendingItem;pendingItem=null;if(pending!=null&&pending.id==expected)present(pending.id,pending.bitmap,pendingDirection,pendingStyle,pendingDuration);});}
  private void stopAnimation(){if(animator!=null){animator.cancel();animator=null;}}
  private void clearMotion(){next=null;target=null;fraction=0;settling=false;drag=false;gesture=0;}
  boolean stableForMorph(){return current!=null&&!drag&&!settling&&fraction==0;}
@@ -32,7 +36,91 @@ final class CoverCarousel extends ImageView {
     }finally{c.restoreToCount(save);}
  }
  private float mirrorEdge(){return Math.min(getWidth(),getHeight());}
- private void renderLayers(Canvas c){if(next!=null&&style==8){glassMorph(c);return;}if(fullBleed&&(next==null||style<3)){float f=Math.max(0,Math.min(1,fraction));int layer=c.save();if(next!=null&&style==2){int first=c.save();c.translate(-direction*getWidth()*f,0);drawBleed(c,current,1);c.restoreToCount(first);int second=c.save();c.translate(direction*getWidth()*(1-f),0);drawBleed(c,next,1);c.restoreToCount(second);}else{drawBleed(c,current,next==null||style==8?1:1-f);if(next!=null)drawBleed(c,next,style==8?glassReveal(f):f);}c.restoreToCount(layer);return;}float size=side(),cx=getWidth()/2f,cy=fullBleed?size/2f:getHeight()/2f;float f=Math.max(0,Math.min(1,fraction)),dist=Math.max(size,(getWidth()+size)*.5f)+spacing;if(next==null){drawTile(c,current,cx,cy,size,1);return;}if(style==8){drawTile(c,current,cx,cy,size,1);drawTile(c,next,cx,cy,size,glassReveal(f));}else if(style==2){drawTile(c,current,cx-direction*dist*f,cy,size,1);drawTile(c,next,cx+direction*dist*(1-f),cy,size,1);}else if(style>=4){if(style==4){project(c,current,cx-direction*size*f*.72f,cy,size,-direction*88*f,0,Math.min(1,(1-f)*4));project(c,next,cx+direction*size*(1-f)*.72f,cy,size,direction*88*(1-f),0,Math.min(1,f*4));}else if(style==5){if(f<.5f)project(c,current,cx,cy,size,-direction*180*f,0,1);else project(c,next,cx,cy,size,direction*180*(1-f),0,1);}else if(style==6){project(c,current,cx-direction*dist*f,cy,size*(1-.16f*f),0,-direction*24*f*strength,(1-f*.35f)*Math.min(1,(1-f)*5));project(c,next,cx+direction*dist*(1-f),cy,size*(.84f+.16f*f),0,direction*24*(1-f)*strength,(.65f+.35f*f)*Math.min(1,f*5));}else{bend(c,current,cx-direction*dist*f,cy,size,f,-direction,1);bend(c,next,cx+direction*dist*(1-f),cy,size,1-f,direction,1);}}else{drawTile(c,current,cx,cy,size,1-f);drawTile(c,next,cx,cy,style==3?size*(1.12f-.12f*f):size,f);}}
+ private final Path window=new Path();
+ private final float[] src=new float[8],dst=new float[8];
+ private void renderLayers(Canvas c){
+    fittedGlass(current,glassOld);
+    float p=Math.max(0,Math.min(1,fraction)),q=1-p;
+    if(next==null||p<=0){glassImage(c,current,glassOld,1,1);return;}
+    fittedGlass(next,glassNew);
+    if(p>=1){glassImage(c,next,glassNew,1,1);return;}
+    float d=direction*getWidth(),arc=4*p*q,amount=Math.max(0,Math.min(1,strength));
+    float sweep=d*(1+spacing/Math.max(1f,getWidth()));
+    switch(style){
+      case 2:
+        layer(c,false,-sweep*p,0,1,0,1);
+        layer(c,true,sweep*q,0,1,0,1);break;
+      case 3:
+        layer(c,false,0,0,1-.06f*p,0,1-smoothGlass((p-.64f)/.36f));
+        layer(c,true,0,0,1+(.05f+.11f*amount)*q,0,p);break;
+      case 4:
+        face(c,false,p,-direction);face(c,true,q,direction);break;
+      case 5:
+        float width=(float)Math.abs(Math.cos(Math.PI*p));
+        if(width>.001f){
+            int save=c.save();
+            c.scale(width,1-.06f*arc,getWidth()*.5f,mirrorEdge()*.5f);
+            layer(c,p>=.5f,0,0,1,0,1);c.restoreToCount(save);
+        }
+        break;
+      case 6:
+        float angle=direction*(10+20*amount);
+        layer(c,false,-sweep*p,-side()*.08f*arc,1-.14f*p,-angle*p,Math.min(1,q*4));
+        layer(c,true,sweep*q,side()*.08f*arc,1-.14f*q,angle*q,Math.min(1,p*4));break;
+      case 7:
+        curved(c,false,-sweep*p,p);curved(c,true,sweep*q,q);break;
+      case 8:glassMorph(c);break;
+      case 9:
+        layer(c,false,-d*.22f*p,0,1-.1f*p,0,q);
+        layer(c,true,d*q,0,1,0,1);break;
+      case 10:
+        layer(c,false,0,0,1-.04f*p,0,1-smoothGlass((p-.8f)*5));
+        int save=c.save();window.reset();
+        float x=getWidth()*(direction>0?.68f:.32f),y=mirrorEdge()*.5f;
+        window.addCircle(x,y,(float)Math.hypot(getWidth()*.68f,y)*p,Path.Direction.CW);
+        c.clipPath(window);layer(c,true,0,0,1+.12f*q,0,1);c.restoreToCount(save);break;
+      case 11:
+        layer(c,true,d*.12f*q,0,1-.18f*q,0,Math.min(1,p*4));
+        layer(c,false,-d*1.25f*p,side()*.14f*p,1,-direction*17*p,Math.min(1,q*4));break;
+      default:
+        layer(c,false,0,0,1,0,1-smoothGlass((p-.75f)*4));
+        layer(c,true,0,0,1,0,p);
+    }
+ }
+ private void layer(Canvas c,boolean incoming,float x,float y,float zoom,float roll,float alpha){
+    int save=c.save();RectF box=incoming?glassNew:glassOld;
+    c.translate(x,y);if(roll!=0)c.rotate(roll,box.centerX(),box.centerY());
+    glassImage(c,incoming?next:current,box,zoom,alpha);
+    c.restoreToCount(save);
+ }
+ // Map the two faces to one moving seam. A shared edge avoids camera singularities.
+ private void face(Canvas c,boolean incoming,float t,int sign){
+    if(t>=.9999f)return;
+    float w=getWidth(),h=mirrorEdge(),inset=t*h*(.06f+.14f*depth);
+    float left=sign<0?0:w*t,right=sign<0?w*(1-t):w;
+    float a=sign<0?inset:0,b=sign<0?0:inset;
+    src[0]=src[1]=src[3]=src[6]=0;src[2]=src[4]=w;src[5]=src[7]=h;
+    dst[0]=dst[6]=left;dst[2]=dst[4]=right;
+    dst[1]=a;dst[3]=b;dst[5]=h-b;dst[7]=h-a;
+    if(!transform.setPolyToPoly(src,0,dst,0,4))return;
+    int save=c.save();c.concat(transform);
+    layer(c,incoming,0,0,1,0,1-.24f*t);c.restoreToCount(save);
+ }
+ private void curved(Canvas c,boolean incoming,float x,float t){
+    RectF box=incoming?glassNew:glassOld;Bitmap art=incoming?next:current;
+    if(art==null||art.isRecycled())return;
+    int save=c.save();c.translate(x,0);
+    clip.reset();clip.addRoundRect(box,corner,corner,Path.Direction.CW);c.clipPath(clip);
+    int k=0;
+    for(int j=0;j<=8;j++)for(int i=0;i<=8;i++){
+        float u=i/8f,v=j/8f,wave=(float)Math.sin(u*Math.PI)*t*strength*box.width()*.14f;
+        mesh[k++]=box.left+u*box.width()+(incoming?direction:-direction)*wave;
+        mesh[k++]=box.top+v*box.height()+(v-.5f)*wave*depth;
+    }
+    paint.setColorFilter(pauseFilter);paint.setAlpha(Math.round(255*opacity));
+    c.drawBitmapMesh(art,8,8,mesh,0,null,0,paint);
+    paint.setAlpha(255);paint.setColorFilter(null);c.restoreToCount(save);
+ }
  private final Paint glintPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
  private final RectF glassOld=new RectF(),glassNew=new RectF(),glassOuter=new RectF(),glassInner=new RectF();
  private final Path glassClip=new Path(),glassRing=new Path();private final Matrix glassMatrix=new Matrix();
@@ -41,7 +129,8 @@ final class CoverCarousel extends ImageView {
  private static float smoothGlass(float x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
  private static float glassReveal(float f){return smoothGlass(f);}
  private void fittedGlass(Bitmap bitmap,RectF out){float size=side(),cx=getWidth()/2f,cy=fullBleed?size/2:getHeight()/2f;if(bitmap==null||bitmap.isRecycled()){out.set(cx-size/2,cy-size/2,cx+size/2,cy+size/2);return;}float k=ArtworkGeometry.fitScale(bitmap.getWidth(),bitmap.getHeight(),fullBleed?getWidth()*tileFraction:size,fullBleed?mirrorEdge()*tileFraction:size),w=bitmap.getWidth()*k,h=bitmap.getHeight()*k;out.set(cx-w/2,fullBleed?0:cy-h/2,cx+w/2,fullBleed?h:cy+h/2);}
- private float glassScale(RectF box,float scale){return fullBleed?scale:Math.min(scale,Math.min(getWidth()*1.12f/Math.max(1f,box.width()),getHeight()*1.12f/Math.max(1f,box.height())));} private void glassImage(Canvas c,Bitmap bitmap,RectF box,float scale,float alpha){if(bitmap==null||bitmap.isRecycled()||alpha<=0)return;int saved=c.save();glassClip.reset();scale=glassScale(box,scale);c.scale(scale,scale,box.centerX(),fullBleed?box.top:box.centerY());glassClip.addRoundRect(box,corner,corner,Path.Direction.CW);c.clipPath(glassClip);paint.setShader(null);paint.setColorFilter(pauseFilter);paint.setAlpha(Math.round(255*opacity*alpha));c.drawBitmap(bitmap,null,box,paint);paint.setAlpha(255);paint.setColorFilter(null);c.restoreToCount(saved);}
+ private float glassScale(RectF box,float scale){return fullBleed?scale:Math.min(scale,Math.min(getWidth()*1.12f/Math.max(1f,box.width()),getHeight()*1.12f/Math.max(1f,box.height())));} private void glassImage(Canvas c,Bitmap bitmap,RectF box,float scale,float alpha){if(bitmap==null||bitmap.isRecycled()||alpha<=0)return;int saved=c.save();glassClip.reset();scale=glassScale(box,scale);
+ if(shadow&&!fullBleed){paint.setColor(0x35000000);paint.setAlpha(Math.round(53*alpha));c.drawRoundRect(box.left+2,box.top+4,box.right+2,box.bottom+4,corner,corner,paint);paint.setColor(Color.WHITE);}c.scale(scale,scale,box.centerX(),fullBleed?box.top:box.centerY());glassClip.addRoundRect(box,corner,corner,Path.Direction.CW);c.clipPath(glassClip);paint.setShader(null);paint.setColorFilter(pauseFilter);paint.setAlpha(Math.round(255*opacity*alpha));c.drawBitmap(bitmap,null,box,paint);paint.setAlpha(255);paint.setColorFilter(null);c.restoreToCount(saved);}
  private void glassMorph(Canvas c){float f=Math.max(0,Math.min(1,fraction)),reveal=glassReveal(f);fittedGlass(current,glassOld);fittedGlass(next,glassNew);
    glassImage(c,current,glassOld,1,1-smoothGlass((reveal-.80f)/.20f));glassImage(c,next,glassNew,1+.10f*(1-reveal),reveal);
    if(f<=0||f>=1)return;glassOuter.set(glassOld.left+(glassNew.left-glassOld.left)*reveal,glassOld.top+(glassNew.top-glassOld.top)*reveal,glassOld.right+(glassNew.right-glassOld.right)*reveal,glassOld.bottom+(glassNew.bottom-glassOld.bottom)*reveal);
@@ -52,20 +141,21 @@ final class CoverCarousel extends ImageView {
    if(glassInner.width()>1&&glassInner.height()>1){glintPaint.setStyle(Paint.Style.STROKE);glintPaint.setStrokeWidth(Math.max(1,Math.min(w,h)*.009f));glintPaint.setShader(glassRim);glintPaint.setAlpha(Math.round(225*envelope));c.drawRoundRect(glassInner,radius,radius,glintPaint);glintPaint.setStrokeWidth(Math.max(1,Math.min(w,h)*.025f));glintPaint.setAlpha(Math.round(45*envelope));c.drawRoundRect(glassInner,radius,radius,glintPaint);}
    glintPaint.setStyle(Paint.Style.FILL);glintPaint.setShader(null);glintPaint.setAlpha(255);c.restoreToCount(save);
  }
- private void drawBleed(Canvas c,Bitmap b,float alpha){if(b==null||b.isRecycled()||alpha<=0)return;float scale=ArtworkGeometry.fitScale(b.getWidth(),b.getHeight(),getWidth()*tileFraction,mirrorEdge()*tileFraction),w=b.getWidth()*scale,h=b.getHeight()*scale;imageRect.set((getWidth()-w)/2,0,(getWidth()+w)/2,h);paint.setColorFilter(pauseFilter);paint.setAlpha(Math.round(255*opacity*alpha));c.drawBitmap(b,null,imageRect,paint);reflect(c,b,imageRect,imageRect.left,imageRect.right,mirrorEdge(),ArtworkGeometry.reflectionEnd(mirrorEdge(),mirrorEdge(),getHeight(),mirrorDepth));paint.setAlpha(255);paint.setColorFilter(null);}
  final ReflectionEngine reflectionEngine=new ReflectionEngine();
- private void reflect(Canvas c,Bitmap b,RectF bitmap,float left,float right,float edge,float end){if(externalReflection)return;
-    reflectionEngine.draw(c,left,right,edge,end,mirrorOpacity,255,mirrorDiffusion,mirrorBlur,canvas->{
-        int save=canvas.save();
-        if(!fullBleed){clip.reset();clip.addRoundRect(rect,corner,corner,Path.Direction.CW);canvas.clipPath(clip);}
-        canvas.drawBitmap(b,null,bitmap,paint);canvas.restoreToCount(save);
-    });}
- private void project(Canvas c,Bitmap b,float x,float y,float size,float rotate,float roll,float alpha){if(b==null)return;c.save();camera.save();camera.setLocation(0,0,-(8+12*(1-depth)));camera.rotateY(rotate);camera.getMatrix(transform);camera.restore();transform.preTranslate(-x,-y);transform.postTranslate(x,y);c.concat(transform);c.rotate(roll,x,y);drawTile(c,b,x,y,size,alpha);c.restore();}
- private void bend(Canvas c,Bitmap b,float x,float y,float size,float f,int dir,float alpha){if(b==null)return;if(f<.001f){drawTile(c,b,x,y,size,alpha);return;}c.save();rect.set(x-size/2,y-size/2,x+size/2,y+size/2);clip.reset();clip.addRoundRect(rect,corner,corner,Path.Direction.CW);c.clipPath(clip);int k=0;for(int j=0;j<=8;j++)for(int i=0;i<=8;i++){float u=i/8f,v=j/8f;float bend=(float)Math.sin(u*Math.PI)*f*strength*size*.14f;mesh[k++]=rect.left+u*size+dir*bend;mesh[k++]=rect.top+v*size+(v-.5f)*bend*depth;}paint.setAlpha(Math.round(255*opacity*alpha));c.drawBitmapMesh(b,8,8,mesh,0,null,0,paint);paint.setAlpha(255);c.restore();}
- private void drawTile(Canvas c,Bitmap b,float x,float y,float size,float alpha){if(b==null||alpha<=0)return;rect.set(x-size/2,y-size/2,x+size/2,y+size/2);if(shadow&&next==null){paint.setColor(0x35000000);c.drawRoundRect(rect.left+2,rect.top+4,rect.right+2,rect.bottom+4,corner,corner,paint);paint.setColor(Color.WHITE);}c.save();clip.reset();clip.addRoundRect(rect,corner,corner,Path.Direction.CW);c.clipPath(clip);float scale=ArtworkGeometry.fitScale(b.getWidth(),b.getHeight(),size,size),w=b.getWidth()*scale,h=b.getHeight()*scale;paint.setAlpha(Math.round(255*opacity*alpha));imageRect.set(x-w/2,y-h/2,x+w/2,y+h/2);paint.setColorFilter(pauseFilter);c.drawBitmap(b,null,imageRect,paint);c.restore();reflect(c,b,imageRect,imageRect.left,imageRect.right,mirrorEdge(),ArtworkGeometry.reflectionEnd(mirrorEdge(),mirrorEdge(),getHeight(),mirrorDepth));paint.setAlpha(255);paint.setColorFilter(null);}
  private void animateTo(float end,long duration,Runnable done){stopAnimation();animator=NativeMotion.tweenFloat(fraction,end,(int)duration,p->{fraction=p;invalidate();},()->{animator=null;fraction=end;done.run();});}
- private void settleFinger(float end,float speed,Runnable done){stopAnimation();animator=NativeMotion.settleGesture(fraction,end,speed,p->{fraction=p;invalidate();},()->{animator=null;fraction=end;done.run();});}
- @Override public boolean onTouchEvent(MotionEvent e){if(navigation==null)return super.onTouchEvent(e);switch(e.getActionMasked()){case MotionEvent.ACTION_DOWN:ignoreSequence=settling;if(ignoreSequence)return true;startX=e.getRawX();startY=e.getRawY();gesture=0;drag=false;if(velocity!=null)velocity.recycle();velocity=VelocityTracker.obtain();velocity.addMovement(e);return true;case MotionEvent.ACTION_MOVE:if(ignoreSequence||settling)return true;if(velocity!=null)velocity.addMovement(e);float dx=e.getRawX()-startX,dy=e.getRawY()-startY;if(gesture==0&&Math.max(Math.abs(dx),Math.abs(dy))>slop){gesture=Math.abs(dx)>Math.abs(dy)?1:2;if(gesture==1)getParent().requestDisallowInterceptTouchEvent(true);}if(gesture==1){int dir=dx<0?1:-1;if(target==null||dir!=direction){target=navigation.adjacent(dir);direction=dir;next=target==null?null:target.bitmap;}drag=true;style=gestureStyle==0?2:gestureStyle;fraction=!animationEnabled||next==null?0:Math.min(1,Math.abs(dx)/travel());invalidate();}return true;case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:if(ignoreSequence){ignoreSequence=false;return true;}if(settling)return true;boolean cancelled=e.getActionMasked()==MotionEvent.ACTION_CANCEL;float x=e.getRawX()-startX,y=e.getRawY()-startY,vx=0;if(velocity!=null){velocity.addMovement(e);velocity.computeCurrentVelocity(1000);vx=velocity.getXVelocity();velocity.recycle();velocity=null;}getParent().requestDisallowInterceptTouchEvent(false);if(drag&&target!=null){final Item item=target;final long from=currentId;final int dir=direction;boolean commit=!cancelled&&(Math.abs(x)>side()*.24f||(Math.abs(vx)>700&&vx*dir<0));if(!animationEnabled){clearMotion();if(commit)navigation.commit(from,item.id,dir);invalidate();return true;}settling=true;settleFinger(commit?1:0,-vx*dir/Math.max(1,travel()),()->{if(commit){Bitmap old=current;current=item.bitmap;currentId=item.id;clearMotion();if(!navigation.commit(from,item.id,dir)){current=old;currentId=from;}}else clearMotion();Item pending=pendingItem;pendingItem=null;if(pending!=null&&pending.id==currentId)present(pending.id,pending.bitmap,pendingDirection,0,pendingDuration);else if(onLanded!=null)onLanded.run();invalidate();});}else{int finishedGesture=gesture;clearMotion();if(!cancelled&&finishedGesture==2&&Math.abs(y)>slop*3)navigation.vertical(y<0?-1:1);else if(!cancelled&&Math.abs(x)<slop&&Math.abs(y)<slop){performClick();navigation.tap();}invalidate();}return true;default:return true;}}
+ int transitionMs=540;
+ private void settleFinger(float end,float speed,Runnable done){
+    stopAnimation();
+    float start=fraction,delta=end-start;
+    int duration=Math.max(100,Math.min(460,Math.round(transitionMs*(float)Math.sqrt(Math.abs(delta))*.79f)));
+    float tangent=Math.signum(delta)*Math.min(2.5f*Math.abs(delta),Math.max(0,Math.signum(delta)*speed)*duration/1000f);
+    animator=NativeMotion.linearFloat(0,1,duration,p->{
+        float rest=1-p;
+        fraction=start+delta*smoothGlass(p)+tangent*p*rest*rest;
+        invalidate();
+    },()->{animator=null;fraction=end;done.run();});
+ }
+ @Override public boolean onTouchEvent(MotionEvent e){if(navigation==null)return super.onTouchEvent(e);switch(e.getActionMasked()){case MotionEvent.ACTION_DOWN:ignoreSequence=settling;if(ignoreSequence)return true;startX=e.getRawX();startY=e.getRawY();gesture=0;drag=false;if(velocity!=null)velocity.recycle();velocity=VelocityTracker.obtain();velocity.addMovement(e);return true;case MotionEvent.ACTION_MOVE:if(ignoreSequence||settling)return true;if(velocity!=null)velocity.addMovement(e);float dx=e.getRawX()-startX,dy=e.getRawY()-startY;if(gesture==0&&Math.max(Math.abs(dx),Math.abs(dy))>slop){gesture=Math.abs(dx)>Math.abs(dy)?1:2;if(gesture==1)getParent().requestDisallowInterceptTouchEvent(true);}if(gesture==1){int dir=dx<0?1:-1;if(target==null||dir!=direction){target=navigation.adjacent(dir);direction=dir;next=target==null?null:target.bitmap;}drag=true;style=gestureStyle;fraction=!animationEnabled||style==0||next==null?0:Math.min(1,Math.abs(dx)/travel());invalidate();}return true;case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:if(ignoreSequence){ignoreSequence=false;return true;}if(settling)return true;boolean cancelled=e.getActionMasked()==MotionEvent.ACTION_CANCEL;float x=e.getRawX()-startX,y=e.getRawY()-startY,vx=0;if(velocity!=null){velocity.addMovement(e);velocity.computeCurrentVelocity(1000);vx=velocity.getXVelocity();velocity.recycle();velocity=null;}getParent().requestDisallowInterceptTouchEvent(false);if(drag&&target!=null){final Item item=target;final long from=currentId;final int dir=direction;boolean commit=!cancelled&&(Math.abs(x)>side()*.24f||(Math.abs(vx)>700&&vx*dir<0));if(!animationEnabled||style==0){clearMotion();if(commit)navigation.commit(from,item.id,dir);invalidate();return true;}settling=true;settleFinger(commit?1:0,-vx*dir/Math.max(1,travel()),()->{if(commit){Bitmap old=current;current=next!=null?next:item.bitmap;currentId=item.id;clearMotion();if(!navigation.commit(from,item.id,dir)){current=old;currentId=from;}}else clearMotion();Item pending=pendingItem;pendingItem=null;if(pending!=null&&pending.id==expected&&(!commit||pending.id!=from))present(pending.id,pending.bitmap,pendingDirection,pendingStyle,pendingDuration);else if(onLanded!=null)onLanded.run();invalidate();});}else{int finishedGesture=gesture;clearMotion();if(!cancelled&&finishedGesture==2&&Math.abs(y)>slop*3)navigation.vertical(y<0?-1:1);else if(!cancelled&&Math.abs(x)<slop&&Math.abs(y)<slop){performClick();navigation.tap();}invalidate();}return true;default:return true;}}
  @Override public boolean performClick(){super.performClick();return true;}
  @Override protected void onDetachedFromWindow(){stopAnimation();clearMotion();pendingItem=null;ignoreSequence=false;if(velocity!=null){velocity.recycle();velocity=null;}super.onDetachedFromWindow();}
 }
