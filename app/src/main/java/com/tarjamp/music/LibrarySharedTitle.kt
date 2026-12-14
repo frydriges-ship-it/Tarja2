@@ -8,7 +8,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 
 data class LibraryTitleAnchor(val text:String,val rect:RectF,val baseline:Float,val size:Float,val color:Int,val typeface:Typeface)
-data class LibraryRowAnchor(val bitmap:Bitmap?,val art:RectF?,val title:LibraryTitleAnchor?)
+data class LibraryRowAnchor(val bitmap:Bitmap?,val art:RectF?,val title:LibraryTitleAnchor?,val radius:Float)
 
 class LibrarySharedTitle(private val host:FrameLayout,private val from:LibraryTitleAnchor,private val to:LibraryTitleAnchor) {
     companion object {

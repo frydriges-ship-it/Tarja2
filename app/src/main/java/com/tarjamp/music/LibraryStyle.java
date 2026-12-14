@@ -12,6 +12,7 @@ final class LibraryStyle {
     }
     static int get(MainActivity h,int k){
         int fallback=0;
+        if(k==3&&h.filter.equals("Папки"))fallback=1;
         if(k==3&&h.filter.equals("Артисты"))fallback=h.designInt("artistHeaderStyle",1);
         if(k==4)fallback=h.designInt("libraryScene",0);
         if(k==5)fallback=1;

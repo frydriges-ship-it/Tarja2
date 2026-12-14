@@ -37,19 +37,8 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     private var hiddenCover:String?=null
     private var hiddenTitle:String?=null
     private val rows=Rows()
-    private val list=object:RecyclerView(host){
-        override fun dispatchNestedPreScroll(dx:Int,dy:Int,consumed:IntArray?,offsetInWindow:IntArray?,type:Int):Boolean{
-            if(type!=0||!active()||host.screenAnimating||restoring||host.bannerContent==null)return super.dispatchNestedPreScroll(dx,dy,consumed,offsetInWindow,type)
-            val h=host.bannerHeight()
-            if(dy>0&&h>0||dy<0&&!canScrollVertically(-1)&&h<host.bannerFullHeight){
-                host.cancelBannerMotion();val target=(h-dy).coerceIn(0,host.bannerFullHeight);host.applyBannerHeight(target)
-                if(consumed!=null){consumed[0]=0;consumed[1]=h-target}
-                if(offsetInWindow!=null){offsetInWindow[0]=0;offsetInWindow[1]=target-h}
-                return h!=target
-            }
-            return super.dispatchNestedPreScroll(dx,dy,consumed,offsetInWindow,type)
-        }
-    }
+    private val list=RecyclerView(host)
+    fun atStart()=!list.canScrollVertically(-1)
     private val alphabet=AlphabetRail()
     init{
         list.layoutManager=layout;list.adapter=rows;list.itemAnimator=null
@@ -187,7 +176,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         for(i in 0 until list.childCount){
             val row=list.getChildViewHolder(list.getChildAt(i)) as? Row?:continue
             if(row.entry?.let{id(it)}!=key)continue
-            return LibraryRowAnchor((row.art.drawable as? BitmapDrawable)?.bitmap,rect(row.art),LibrarySharedTitle.anchor(host.screenHost,row.name))
+            return LibraryRowAnchor((row.art.drawable as? BitmapDrawable)?.bitmap,rect(row.art),LibrarySharedTitle.anchor(host.screenHost,row.name),if(circular)minOf(row.art.width,row.art.height)*.5f else host.dp(geometry.radius.toFloat()).toFloat())
         }
         return null
     }

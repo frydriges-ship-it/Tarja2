@@ -20,7 +20,7 @@ final class DiscoveryFeed {
  void gap(LinearLayout p,int n){host.gap(p,n);}
  void mount(LinearLayout parent){
    LinearLayout header=host.horizontal();header.setGravity(Gravity.CENTER_VERTICAL);TextView title=words("Что послушать",28,host.fg);title.setTypeface(FontCatalog.medium(host.fontStyle));host.weighted(header,title);
-   header.addView(host.glyph("search",host.fg,23,host::globalSearch),new LinearLayout.LayoutParams(dp(42),dp(46)));header.addView(host.glyph("refresh",host.fg,21,()->{stamp=Long.MIN_VALUE;refreshIfChanged();if(online!=null)online.refresh(true);}),new LinearLayout.LayoutParams(dp(38),dp(46)));add(parent,header);
+   header.addView(host.glyph("search",host.fg,23,host::globalSearch),new LinearLayout.LayoutParams(dp(42),dp(46)));header.addView(host.glyph("refresh",host.fg,21,()->{stamp=Long.MIN_VALUE;refreshIfChanged();if(online!=null&&online.attached)online.refresh(true);}),new LinearLayout.LayoutParams(dp(38),dp(46)));add(parent,header);
    LinearLayout tabs=host.horizontal();
    tabs.setGravity(Gravity.CENTER_VERTICAL);
    add(parent,tabs);
@@ -34,8 +34,7 @@ final class DiscoveryFeed {
    content=localContent=host.vertical();
    add(page,content);
    online=new OnlineDiscovery(host);
-   online.mount(page);
-   online.root.setVisibility(View.GONE);
+
    String[] names={"Для тебя","Онлайн","Murglar"};
    TextView[] buttons=new TextView[3];
    int[] active={0},positions=new int[2];
@@ -46,9 +45,9 @@ final class DiscoveryFeed {
            if(active[0]==index){scroll.smoothScrollTo(0,0);return;}
            positions[active[0]]=scroll.getScrollY();
            active[0]=index;
-           if(index==0)online.stop(true);
+           if(index==0)online.stop(true);else if(online.root==null)online.mount(page);
            content.setVisibility(index==0?View.VISIBLE:View.GONE);
-           online.root.setVisibility(index==1?View.VISIBLE:View.GONE);
+           if(online.root!=null)online.root.setVisibility(index==1?View.VISIBLE:View.GONE);
            for(int j=0;j<2;j++)style(buttons[j],j==index);
            scroll.post(()->scroll.scrollTo(0,positions[index]));
            if(host.motion){
@@ -93,46 +92,107 @@ final class DiscoveryFeed {
    View shade=new View(host);shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x08000000,0x30000000,0xdf000000}));hero.addView(shade,new FrameLayout.LayoutParams(-1,-1));
    LinearLayout bottom=host.horizontal();bottom.setGravity(Gravity.BOTTOM);bottom.setPadding(dp(12),dp(12),dp(12),dp(12));ImageView small=art(t,8);bottom.addView(small,new LinearLayout.LayoutParams(dp(68),dp(68)));gap(bottom,10);LinearLayout labels=host.vertical();TextView artist=words(t.artist,21,Color.WHITE);artist.setTypeface(FontCatalog.medium(host.fontStyle));add(labels,artist);add(labels,words(t.album.isEmpty()?t.title:t.album,13,0xffe6e2eb));host.weighted(bottom,labels);TextView p=words("▶",23,Color.BLACK);p.setGravity(Gravity.CENTER);p.setBackground(host.shape(Color.WHITE,24));bottom.addView(p,new LinearLayout.LayoutParams(dp(48),dp(48)));p.setContentDescription("Слушать "+t.title);click(p,()->{List<Track> queue=album(t);play(queue,Math.max(0,queue.indexOf(t)));});hero.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));content.addView(hero,new LinearLayout.LayoutParams(-1,dp(238)));click(hero,()->host.openArtist(t.artist,"discover"));gap(content,26);
  }
- void render(){
-   if(host.tracks.isEmpty()){add(content,words("Добавь музыку — здесь появятся персональные рекомендации из твоей коллекции.",16,host.muted));gap(content,12);add(content,host.button("Выбрать музыкальную папку",host::chooseRoot));return;}
-   SharedPreferences history=host.historyPrefs();ArrayList<Track> all=new ArrayList<>(host.tracks),liked=new ArrayList<>(),recent=new ArrayList<>();HashMap<String,Integer> scores=new HashMap<>();
-   for(Track t:all){boolean favorite=host.favorites.contains(Long.toString(t.id));int n=history.getInt("count:"+t.id,0)+(favorite?3:0);if(favorite)liked.add(t);if(history.getLong("last:"+t.id,0)>0)recent.add(t);if(n>0)scores.put(t.artist,scores.getOrDefault(t.artist,0)+n);}
-   recent.sort((a,b)->Long.compare(history.getLong("last:"+b.id,0),history.getLong("last:"+a.id,0)));
-   LinearLayout shortcuts=host.horizontal();shortcut(shortcuts,"Мне нравится",liked.size()+" треков",liked.isEmpty()?null:liked.get(0),()->host.openCategory("Избранное"));gap(shortcuts,10);shortcut(shortcuts,"История",recent.isEmpty()?"Пока пусто":recent.get(0).artist,recent.isEmpty()?null:recent.get(0),()->{host.statsTab=0;host.go("stats");});add(content,shortcuts);gap(content,20);
-   final long current=host.service==null||host.service.current()==null?-1:host.service.current().id;
-   final Map<String,?> historySnapshot=history.getAll(),features=host.mixPrefs().getAll(),excluded=host.getSharedPreferences("mix-excluded",0).getAll();
-   final Set<String> likedSnapshot=new HashSet<>(host.favorites);final int token=++rankGeneration;final long seed=rotation+activeTrack;
-   TextView loading=words("Подбираем музыку…",13,host.muted);add(content,loading);
-   RANK.execute(()->{
-     ArrayList<Track> shuffled=new ArrayList<>(all);Collections.shuffle(shuffled,new Random(seed));
-     ArrayList<Track> candidates=TsunaIntelligence.rank(shuffled,all,likedSnapshot,historySnapshot,features,seed);
-     ArrayList<Track> eligible=new ArrayList<>();for(Track t:candidates)if(t.id!=current&&!Boolean.TRUE.equals(excluded.get(WaveSelection.key(t))))eligible.add(t);
-     if(eligible.isEmpty())eligible.addAll(candidates);
-     host.runOnUiThread(()->{if(host.destroyed||host.discoveryFeed!=this||!host.page.equals("discover")||token!=rankGeneration)return;content.removeView(loading);renderRanked(all,shuffled,eligible,scores);});
-   });
+ static final class SetList{
+   final String name;final ArrayList<Track> tracks;
+   SetList(String name,List<Track> tracks){this.name=name;this.tracks=new ArrayList<>(tracks.subList(0,Math.min(40,tracks.size())));}
  }
- void renderRanked(ArrayList<Track> all,ArrayList<Track> shuffled,ArrayList<Track> eligible,HashMap<String,Integer> scores){
-   SharedPreferences prefs=host.getSharedPreferences("tsuna-discovery",0);
-   ArrayList<String> exposure=new ArrayList<>();
-   try{org.json.JSONArray stored=new org.json.JSONArray(prefs.getString("localAlbumExposure","[]"));for(int i=0;i<stored.length();i++){String k=stored.optString(i);if(!k.isEmpty()&&!exposure.contains(k))exposure.add(k);}}catch(Exception ignored){}
-   if(exposure.isEmpty()){Set<String> legacy=prefs.getStringSet("localExposure",Collections.emptySet());for(Track t:all)if(legacy.contains(""+t.id)){String k=AlbumArtKey.group(t.artist,t.album);if(!exposure.contains(k))exposure.add(k);}}
-   Map<String,Integer> recency=new HashMap<>();for(int i=0;i<exposure.size();i++)recency.put(exposure.get(i),i);
-   eligible.sort(Comparator.comparingInt(t->recency.getOrDefault(AlbumArtKey.group(t.artist,t.album),-1)));
-   ArrayList<Track> personal=TsunaIntelligence.discovery(eligible,Collections.emptySet(),12);if(personal.isEmpty())return;
-   Track featured=personal.get(0);lastFeatured=featured.id;
-   for(Track t:personal){String k=AlbumArtKey.group(t.artist,t.album);exposure.remove(k);exposure.add(k);}
-   while(exposure.size()>Math.min(8000,Math.max(300,all.size())))exposure.remove(0);
-   prefs.edit().putString("localAlbumExposure",new org.json.JSONArray(exposure).toString()).remove("localExposure").apply();
-   feature(featured,"Для тебя",scores.isEmpty()?"Находки из твоей коллекции":"Локальная подборка по истории прослушивания");
-   if(personal.size()>1){section("Послушай из коллекции","Разные исполнители · локальная музыка");albumRail(personal.subList(1,personal.size()));gap(content,22);}
-   if(host.designFlag("tsunamiMoods",true)){section("Под настроение","ЦУНАМИ");LinearLayout r=rail();String[] moods={"Энергичная","Спокойная","Позитивная","Меланхоличная"};for(int i=0;i<moods.length;i++){final String mood=moods[i];banner(r,"ЦУНАМИ по настроению",mood,i,()->wave("Вся коллекция",mood,"",0,"","",0));}gap(content,26);}
-   ArrayList<Track> added=new ArrayList<>();for(Track t:all)if(t.addedAt>0)added.add(t);added.sort((a,b)->Long.compare(b.addedAt,a.addedAt));HashSet<String> personalAlbums=new HashSet<>();for(Track x:personal)personalAlbums.add(AlbumArtKey.group(x.artist,x.album));added.removeIf(t->personalAlbums.contains(AlbumArtKey.group(t.artist,t.album)));if(!added.isEmpty()){section("Недавно добавлено","Новые записи в твоей коллекции");albumRail(added);gap(content,26);}
-   ArrayList<Track> related=new ArrayList<>();if(!featured.genre.trim().isEmpty()){for(Track t:shuffled)if(!t.artist.equals(featured.artist)&&t.genre.equalsIgnoreCase(featured.genre))related.add(t);}related.removeIf(t->personalAlbums.contains(AlbumArtKey.group(t.artist,t.album)));if(!related.isEmpty()){section("В стиле "+featured.artist,"По совпадению жанра в тегах");albumRail(related);gap(content,26);}
-   if(host.designFlag("tsunamiSources",true)){section("Больше открытий","Персональные потоки");LinearLayout r=rail();String[] labels={"Забытая музыка","Любимые артисты","Вся коллекция","Избранное","Недавно слушал"};for(int i=0;i<labels.length;i++){String source=labels[i];banner(r,"ЦУНАМИ · подборка",source,i+2,()->wave(source,"","",0,"","",0));}gap(content,26);}
-   if(host.designFlag("tsunamiGenres",true)){section("По жанрам","");LinearLayout r=rail();String[] genres=WaveSelection.GENRES;for(int i=0;i<genres.length;i++){String genre=genres[i];banner(r,"ЦУНАМИ по жанру",genre,i,()->wave("Вся коллекция","","",0,genre,"",0));}gap(content,26);}
-   if(host.designFlag("tsunamiYears",true)){section("Музыка по десятилетиям","");LinearLayout r=rail();for(int y=1960;y<=2020;y+=10){final int year=y;banner(r,"ЦУНАМИ · десятилетие",year+"-е",(year-1960)/10,()->wave("Вся коллекция","","",year,"","",0));}gap(content,26);}
-   if(host.designFlag("tsunamiTempos",true)){section("В твоём темпе","На основе анализа аудио");LinearLayout r=rail();String[] tempos={"Медленный темп","Средний темп","Быстрый темп"};for(int i=0;i<tempos.length;i++){String tempo=tempos[i];banner(r,"ЦУНАМИ по темпу",tempo,i+1,()->wave("Вся коллекция","",tempo,0,"","",0));}gap(content,26);}
-   if(host.designFlag("tsunamiOrder",true)){section("Как слушать","");LinearLayout r=rail();String[] names={"Случайный микс","Давно не слушал","Чаще всего","Чередовать артистов"};for(int i=0;i<names.length;i++){final int order=i;banner(r,"Порядок воспроизведения",names[i],i,()->wave("Вся коллекция","","",0,"","",order));}gap(content,12);}
+ static final String[][] subjects={
+   {"Города","москв|питер|петербург|ленинград|париж|лондон|берлин|город|moscow|paris|berlin|london|brooklyn|new york|city|tokyo|rome|vegas|california"},
+   {"После полуночи","ноч|лун|звезд|звёзд|полноч|moon|midnight|night|stars|darkness"},
+   {"В дороге","дорог|путь|поезд|шоссе|трасс|road|drive|train|highway|ride|wheels"},
+   {"Море и дождь","мор[яе]|океан|волн|дожд|ливень|sea|oce[aá]n|rain|water|waves|storm"},
+   {"О любви","любов|люблю|сердц|любим|love|heart|kiss|liebe|herz"},
+   {"Огонь и пепел","огонь|огня|плам|пепел|fire|flame|burn|ashes|feuer"},
+   {"Время","время|вчера|завтра|вечност|time|yesterday|tomorrow|forever|zeit"},
+   {"В живом исполнении","live|concert|концерт|акустик|acoustic|unplugged"}
+ };
+ static final java.util.regex.Pattern[] patterns=new java.util.regex.Pattern[subjects.length];
+ static {for(int i=0;i<patterns.length;i++)patterns[i]=java.util.regex.Pattern.compile("(?:^|[^\\p{L}])(?:"+subjects[i][1]+")",java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.UNICODE_CASE);}
+ static void offer(List<SetList> result,String title,List<Track> list){
+    if(list.size()<2)return;
+    SetList next=new SetList(title,list);
+    for(SetList shown:result){
+        int common=0;
+        for(Track t:next.tracks)if(shown.tracks.contains(t))common++;
+        if(common*5>=4*Math.max(next.tracks.size(),shown.tracks.size()))return;
+    }
+    result.add(next);
+ }
+ static ArrayList<SetList> sets(List<Track> all,Map<String,?> history,Set<String> liked,Map<String,?> features,long seed){
+    ArrayList<SetList> result=new ArrayList<>();
+    ArrayList<Track> pool=new ArrayList<>(all);Collections.shuffle(pool,new Random(seed));
+    ArrayList<ArrayList<Track>> topics=new ArrayList<>();for(int i=0;i<patterns.length;i++)topics.add(new ArrayList<>());
+    Map<String,ArrayList<Track>> artists=new LinkedHashMap<>(),genres=new LinkedHashMap<>();
+    ArrayList<Track> forgotten=new ArrayList<>(),fresh=new ArrayList<>();
+    long cutoff=System.currentTimeMillis()-30L*86400000;
+    for(Track t:pool){
+        for(int i=0;i<patterns.length;i++)if(topics.get(i).size()<40&&patterns[i].matcher(t.title).find())topics.get(i).add(t);
+        if(!t.artist.isEmpty()&&!t.artist.equals("Неизвестный артист"))artists.computeIfAbsent(t.artist,k->new ArrayList<>()).add(t);
+        if(!t.genre.trim().isEmpty())genres.computeIfAbsent(t.genre,k->new ArrayList<>()).add(t);
+        long last=TsunaIntelligence.n(history,"last:"+t.id);
+        if(last==0)fresh.add(t);
+        else if(last<cutoff&&(liked.contains(""+t.id)||TsunaIntelligence.n(history,"count:"+t.id)>=2))forgotten.add(t);
+    }
+    for(int i=0;i<patterns.length;i++)offer(result,subjects[i][0],topics.get(i));
+    Collections.shuffle(result,new Random(seed+13));
+    offer(result,"Давно не звучали",forgotten);
+    if(fresh.size()<pool.size())offer(result,"Ещё не звучали",fresh);
+    int limit=result.size()+3;
+    for(String artist:artists.keySet()){offer(result,artist,artists.get(artist));if(result.size()>=limit)break;}
+    limit=result.size()+2;
+    for(String genre:genres.keySet()){offer(result,genre,genres.get(genre));if(result.size()>=limit)break;}
+    ArrayList<Track> ranked=TsunaIntelligence.rank(pool,all,liked,history,features,seed);
+    offer(result,"Для тебя",ranked);
+    if(result.isEmpty())offer(result,"Из коллекции",pool);
+    return result;
+ }
+ void openSet(SetList set){
+    android.app.Dialog dialog=new android.app.Dialog(host);LinearLayout root=host.vertical();root.setPadding(dp(16),dp(12),dp(16),dp(12));
+    add(root,words(set.name,22,host.fg));gap(root,8);
+    add(root,host.button("Слушать · "+host.trackCount(set.tracks.size()),()->{dialog.dismiss();play(set.tracks,0);}));
+    ScrollView scroll=new ScrollView(host);LinearLayout list=host.vertical();scroll.addView(list);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+    for(int i=0;i<set.tracks.size();i++){
+        Track t=set.tracks.get(i);int index=i;LinearLayout line=host.horizontal();line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(0,dp(6),0,dp(6));
+        line.addView(art(t,9),dp(48),dp(48));gap(line,10);LinearLayout title=host.vertical();add(title,words(t.title,15,host.fg));add(title,words(t.artist,12,host.muted));
+        host.weighted(line,title);click(line,()->{dialog.dismiss();play(set.tracks,index);});add(list,line);
+    }
+    host.showStyledSheet(dialog,root);dialog.getWindow().setLayout(-1,(int)(host.getResources().getDisplayMetrics().heightPixels*.78f));
+ }
+ void display(List<SetList> sets){
+    content.removeAllViews();
+    if(sets.isEmpty()){
+        add(content,words("Для подборок нужны хотя бы два доступных трека.",15,host.muted));return;
+    }
+    for(SetList set:sets){
+        LinearLayout row=host.horizontal();row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading=words(set.name,20,host.fg);heading.setTypeface(FontCatalog.medium(host.fontStyle));host.weighted(row,heading);
+        row.addView(words(set.tracks.size()+"  ›",14,host.accent));
+        click(row,()->openSet(set));add(content,row);gap(content,8);
+        LinearLayout strip=rail();
+        for(int j=0;j<Math.min(4,set.tracks.size());j++){
+            Track t=set.tracks.get(j);int pos=j;LinearLayout cell=host.vertical();
+            int side=dp(Math.max(100,Math.min(158,(host.getResources().getConfiguration().screenWidthDp-54)/2.5f)));
+            cell.addView(art(t,14),side,side);gap(cell,6);add(cell,words(t.title,14,host.fg));add(cell,words(t.artist,12,host.muted));
+            click(cell,()->play(set.tracks,pos));strip.addView(cell,side,-2);gap(strip,12);
+        }
+        gap(content,20);
+    }
+ }
+ void render(){
+    final int ticket=++rankGeneration;
+    if(host.tracks.isEmpty()){add(content,host.button("Выбрать музыкальную папку",host::chooseRoot));return;}
+    ArrayList<Track> all=new ArrayList<>(host.tracks);Set<String> liked=new HashSet<>(host.favorites);
+    final long seed=rotation+ticket;
+    TextView note=words("Собираем подборки…",14,host.muted);add(content,note);
+    RANK.execute(()->{
+        Map<String,?> excluded=host.getSharedPreferences("mix-excluded",0).getAll();
+        all.removeIf(t->Boolean.TRUE.equals(excluded.get(WaveSelection.key(t))));
+        ArrayList<SetList> result=sets(all,host.historyPrefs().getAll(),liked,host.mixPrefs().getAll(),seed);
+        host.runOnUiThread(()->{
+            if(host.destroyed||host.discoveryFeed!=this||!host.page.equals("discover")||ticket!=rankGeneration)return;
+            display(result);
+        });
+    });
  }
  static final class WaveArt extends View { final Paint p=new Paint(3);final Path path=new Path();final int tint;WaveArt(MainActivity h,int tint){super(h);this.tint=tint;} @Override protected void onDraw(Canvas c){float w=getWidth(),h=getHeight();for(int i=0;i<3;i++){float y=h*(.20f+i*.29f);path.reset();path.moveTo(-w*.1f,y);path.cubicTo(w*.25f,y+h*.54f,w*.50f,y-h*.48f,w*1.1f,y+h*.18f);path.lineTo(w*1.1f,h*1.3f);path.lineTo(-w*.1f,h*1.3f);path.close();p.setShader(new LinearGradient(0,y-h*.3f,w*.8f,y+h*.35f,new int[]{0x05ffffff,0x32ffffff,0x08ffffff},null,Shader.TileMode.CLAMP));c.drawPath(path,p);}p.setShader(null);}}
 }

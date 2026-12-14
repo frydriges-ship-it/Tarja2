@@ -102,7 +102,8 @@ class LibrarySurfaceTransition(
         val to=if(reverse)row?.art?:returnBounds else heroBounds(newImage,newHero)
         val bitmap=if(reverse)previous?:row?.bitmap else selected?:row?.bitmap
         if(bitmap!=null&&!bitmap.isRecycled&&visible(from)&&visible(to)){
-            cover=LibraryCoverMotion(host,bitmap,from!!,to!!,if(reverse)heroRadius else rowRadius,if(reverse)rowRadius else heroRadius,reverse,if(reverse&&oldImage is MainActivity.HeroImage)0f else .5f,if(!reverse&&newImage is MainActivity.HeroImage)0f else .5f)
+            val radius=row?.radius?:rowRadius
+            cover=LibraryCoverMotion(host,bitmap,from!!,to!!,if(reverse)heroRadius else radius,if(reverse)radius else heroRadius,reverse,if(reverse&&oldImage is MainActivity.HeroImage)0f else .5f,if(!reverse&&newImage is MainActivity.HeroImage)0f else .5f)
             sharedList=if(reverse)newList else oldList
             sharedKey=if(reverse)returnKey else selectedKey
             sharedList?.hideSharedRow(sharedKey,true,false)
@@ -163,9 +164,9 @@ class LibrarySurfaceTransition(
         cover?.let{art->
             val reveal=p>=1f
             val expanded=if(reverse)1f-raw else raw
-            val handoff=if(dimmer!=null)smooth((expanded-.64f)/.36f) else if(!reverse&&reveal)1f else 0f
+            val handoff=if(dimmer!=null)smooth((expanded-.48f)/.52f) else if(!reverse&&reveal)1f else 0f
             dimmer?.alpha=dimAlpha*handoff
-            heroChrome?.alpha=chromeAlpha*smooth((expanded-.52f)/.48f)
+            heroChrome?.alpha=chromeAlpha*smooth((expanded-.30f)/.70f)
             if(handoff>0f){
                 maskedImage?.visibility=maskedImageVisibility
                 maskedImage?.alpha=maskedImageAlpha

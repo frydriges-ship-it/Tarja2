@@ -150,7 +150,7 @@ final class SettingsHub {
                 break;
             case 1:
                 section("Обложка");
-                flag("От края до края","fullBleedMuse",true);
+                if(!h.fullBleed())range("Размер обложки","playingArtSize",55,100,86,"%");
                 range("Масштаб на паузе","pausedArtSize",105,112,105,"%");
                 range("Смена обложки","artTransitionMs",240,1000,540," мс");
                 section("Отражение");
@@ -217,6 +217,10 @@ final class SettingsHub {
         boolean inside=q.isEmpty()&&h.hubGroup>=0&&h.hubGroup<groups.size();
         heading.setText(inside?groups.get(h.hubGroup).name:"Настройки");
         search.setVisibility(inside?View.GONE:View.VISIBLE);
+        if(q.isEmpty()&&(!inside||h.hubGroup==1||h.hubGroup==2||h.hubGroup==5)){
+            h.add(list,h.settingsLink("editor","Оформление","Вид плеера, материал, переходы и ЦУНАМИ",()->new AppearanceStudio(h)));
+            h.gap(list,8);
+        }
         if(inside){
             int id=h.hubGroup;
             Group g=groups.get(id);
@@ -224,7 +228,7 @@ final class SettingsHub {
                 h.add(list,h.settingsLink("forward",e.title,e.detail,e.open));
             direct(id);
             if(id!=0&&id!=3&&id!=4){
-                section("Другие параметры");
+                section("Подробные настройки");
                 for(Entry e:g.entries){
                     if(id==2&&e.title.equals("Случайность"))continue;
                     h.add(list,h.settingsLink("forward",e.title,e.detail,e.open));
