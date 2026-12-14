@@ -232,13 +232,15 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             (art.background as? GradientDrawable)?.cornerRadius=host.dp((if(geometry.custom())geometry.radius else host.listRadius).toFloat()).toFloat()
             box.contentDescription=e.name;name.text=e.name;val textFactor=if(geometry.custom())geometry.text/100f else 1f;val limit=if(grid&&geometry.count()>=5)12f else 100f;name.setTextSize(((if(track||grid)host.listText else host.listText+2)*host.uiDensity/100f*textFactor).coerceAtMost(limit));sub.setTextSize((host.skin.listSub*host.uiDensity/100f*textFactor).coerceAtMost(limit));meta.setTextSize((host.skin.listMeta*host.uiDensity/100f*textFactor).coerceAtMost(limit));
             sub.text=if(track)if(grid)e.track.artist else e.track.artist+" · "+e.track.album else {
-                val n=e.count
-                val unit=when { n%100 in 11..14 -> "треков";n%10==1 -> "трек";n%10 in 2..4 -> "трека";else -> "треков" }
                 val detail=if(filter=="Альбомы"&&!grid)e.track?.artist.orEmpty() else host.durationTotal(e.duration)
-                "$n $unit"+if(detail.isBlank())"" else " · $detail"
+                host.trackCount(e.count)+(if(detail.isBlank())"" else " · $detail")
             }
-            meta.text=if(track)(if(e.track.formatName().isEmpty())"" else e.track.formatName()+" · ")+host.format(e.track.duration)else (if(e.track!=null&&e.track.year>0&&(e.kind=="artistAlbum"||filter=="Альбомы"))e.track.year.toString()+" · " else "")+e.count+" треков · "+host.durationTotal(e.duration)
-            labels.visibility=if(grid&&geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;sub.visibility=if(geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;meta.visibility=if((!geometry.custom()&&!grid&&host.skin.listMetadata)||(geometry.custom()&&geometry.labels==2))View.VISIBLE else View.GONE;more.visibility=if(!grid&&!sessions&&host.skin.listMenu)View.VISIBLE else View.GONE
+            meta.text=when{
+                track -> (if(e.track.formatName().isEmpty())"" else e.track.formatName()+" · ")+host.format(e.track.duration)
+                filter=="Альбомы"&&!grid -> (e.track?.year?.takeIf{it>0}?.let{"$it · "}?:"")+host.durationTotal(e.duration)
+                else -> ""
+            }
+            labels.visibility=if(grid&&geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;sub.visibility=if(geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;meta.visibility=if(meta.text.isNotEmpty()&&((!geometry.custom()&&!grid&&host.skin.listMetadata)||(geometry.custom()&&geometry.labels==2)))View.VISIBLE else View.GONE;more.visibility=if(!grid&&!sessions&&host.skin.listMenu)View.VISIBLE else View.GONE
             art.visibility=if(!geometry.cover())View.GONE else View.VISIBLE
             if(!grid&&!sessions&&geometry.cover()){val side=geometry.artSize(track).coerceAtMost((host.resources.configuration.screenWidthDp-120).coerceAtLeast(40));art.layoutParams=LinearLayout.LayoutParams(host.dp(side.toFloat()),host.dp(side.toFloat())).apply{rightMargin=host.dp(12f)}}
             highlight(e)

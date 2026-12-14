@@ -19,7 +19,10 @@ final class TsunamiDeck {
        if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&scrollMotion!=null){scrollMotion.cancel();scrollMotion=null;revealPending=false;}
        return super.dispatchTouchEvent(e);
      }
-     @Override protected void onMeasure(int ws,int hs){int height=View.MeasureSpec.getSize(hs);if(height>0&&first.getLayoutParams()!=null)first.getLayoutParams().height=Math.max(dp(180),height);if(height>0&&library.getMinimumHeight()!=height)library.setMinimumHeight(height);super.onMeasure(ws,hs);}};
+     @Override protected void onMeasure(int ws,int hs){int height=View.MeasureSpec.getSize(hs);
+       int inset=Math.max(dp(26),host.libraryTopInset())+dp(12);
+       if(library.getPaddingTop()!=inset)library.setPadding(dp(16),inset,dp(16),dp(24)+host.dockOverlapPx());
+       if(height>0&&first.getLayoutParams()!=null)first.getLayoutParams().height=Math.max(dp(180),height);if(height>0&&library.getMinimumHeight()!=height)library.setMinimumHeight(height);super.onMeasure(ws,hs);}};
    scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{float f=Math.max(0,Math.min(1,y/(float)Math.max(1,first.getHeight())));hero.back.setAlpha(1-f*f*(3-2*f));});scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(true);scroll.setBackgroundColor(Color.TRANSPARENT);
    first.addView(hero,new LinearLayout.LayoutParams(-1,0,1));recentSize=host.designInt("tsunamiRecentSize",62);
    if(host.designFlag("tsunamiRecentWheel",true)){
