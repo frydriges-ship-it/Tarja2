@@ -312,7 +312,11 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         }
         retain(if(commit)s.current else s.old)
         metrics.finish()
-        if(notify&&!host.destroyed)host.motionFinished(!commit)
+        if(notify&&!host.destroyed){
+            host.motionFinished(!commit)
+            host.mixBackdrop?.postInvalidateOnAnimation()
+            host.waveOrb?.postInvalidateOnAnimation()
+        }
     }
     fun beginLibraryProbe(){metrics.finish();metrics.begin()}
     fun finishLibraryProbe(){metrics.finish()}

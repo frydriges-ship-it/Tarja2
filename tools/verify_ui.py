@@ -270,6 +270,15 @@ try:
     for depth,label in enumerate(["storage","emulated","0","Music","TarjaSmoke","AlbumA","Nested"]):
         folders=wait_label("02a-folder-"+str(depth),label)
         if dock_bounds(folders)!=expected_dock: raise AssertionError("Dock geometry changed at "+label+": "+str(dock_bounds(folders)))
+        if label=="Nested":
+            def cover_width(key):
+                row=next(n for n in folders.iter("node") if n.get("content-desc")==key)
+                art=next(n for n in row if n.get("class")=="android.widget.ImageView")
+                l,t,r,b=map(int,re.findall(r"[0-9]+",art.get("bounds")))
+                return r-l
+            if cover_width("Nested")<=cover_width("TarjaSmokeA"):
+                raise AssertionError("Folder and track thumbnail sizes were not separated")
+            shot("02a-mixed-sizes")
         tap_label(folders,label)
         alive()
     shot("02a-nested")

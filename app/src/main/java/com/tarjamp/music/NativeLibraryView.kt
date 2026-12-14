@@ -29,7 +29,11 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     private val filter=host.filter
     private val sessions=filter=="Плейлисты"&&host.selectedGroup==null&&!grid
     private val folder=host.leaf(host.folderPath)
-    private val layout:LinearLayoutManager=if(grid)GridLayoutManager(host,geometry.count()) else LinearLayoutManager(host)
+    private val folders=filter=="Папки"
+    private val folderArt=LibraryAppearance.folderSize(host,false)
+    private val folderColumns=LibraryAppearance.folderSize(host,true)
+    private fun spans()=geometry.count()*(if(folders)folderColumns else 1)
+    private val layout:LinearLayoutManager=if(grid)GridLayoutManager(host,spans()) else LinearLayoutManager(host)
     private var entries:List<MainActivity.LibraryEntry> = emptyList()
     private var collapseStart=0
     private var restoring=false
@@ -41,6 +45,13 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     fun atStart()=!list.canScrollVertically(-1)
     private val alphabet=AlphabetRail()
     init{
+        if(folders&&layout is GridLayoutManager){
+            layout.spanSizeLookup=object:GridLayoutManager.SpanSizeLookup(){
+                init { setSpanIndexCacheEnabled(true);setSpanGroupIndexCacheEnabled(true) }
+                override fun getSpanSize(position:Int):Int =
+                    if(entries.getOrNull(position)?.kind=="folder")geometry.count() else folderColumns
+            }
+        }
         list.layoutManager=layout;list.adapter=rows;list.itemAnimator=null
         if(host.bannerContent!=null)list.overScrollMode=View.OVER_SCROLL_NEVER
         list.setHasFixedSize(true);list.setItemViewCacheSize(20);layout.isItemPrefetchEnabled=true;layout.initialPrefetchItemCount=12;list.clipToPadding=false
@@ -111,7 +122,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
                         geometry=chosen;host.libraryView=chosen.mode;host.gridMode=chosen.grid()
                         list.stopScroll();list.scaleX=1f;list.scaleY=1f
                         list.recycledViewPool.clear()
-                        if(layout is GridLayoutManager)layout.spanCount=chosen.count()
+                        if(layout is GridLayoutManager)layout.spanCount=spans()
                         rows.notifyDataSetChanged()
                         list.recycledViewPool.clear()
                         restorePosition(anchor,offset)
@@ -226,7 +237,8 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         fun updatePulse(){val e=entry?:return;val current=e.kind=="track"&&host.isPlayingTrack(e.track);val playing=current&&host.service?.isPlaying()==true;val label=if(current)(if(playing)"▶  " else "Ⅱ  ")+e.name else e.name;if(name.text.toString()!=label&&hiddenTitle!=id(e))name.text=label;pulse.bind(if(current&&!grid)e.track else null)}
         fun mask(key:String){
             name.alpha=if(hiddenTitle==key)0f else 1f
-            art.visibility=if(!geometry.cover())View.GONE else if(hiddenCover==key)View.INVISIBLE else View.VISIBLE
+            val visible=if(folders&&entry?.kind=="folder")grid||folderArt>0 else geometry.cover()
+            art.visibility=if(!visible)View.GONE else if(hiddenCover==key)View.INVISIBLE else View.VISIBLE
         }
         fun highlight(e:MainActivity.LibraryEntry){
             val track=e.kind=="track";val current=track&&host.isPlayingTrack(e.track);val selected=track&&host.selectingTracks&&host.selectedTracks.contains(e.track.id)
@@ -251,16 +263,20 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         }
         fun bind(e:MainActivity.LibraryEntry,index:Int){
             task?.let{it.cancel(true);(it as? Runnable)?.let{r->host.thumbs.remove(r)}};entry=e;val track=e.kind=="track";val artist=e.kind=="group"&&filter=="Артисты"
+            val directory=folders&&e.kind=="folder"
+            val columns=if(directory)folderColumns else geometry.count()
+            val rowSize=if(directory){if(folderArt==0)0 else folderArt.coerceAtLeast(24)}else if(geometry.cover())geometry.artSize(track) else 0
+            val rowCover=grid||rowSize>0
             val rowGap=host.dp((if(geometry.custom())geometry.gap else host.skin.rowGap).toFloat());val inner=if(appearance==0)rowGap else host.dp(8f)
-            val pad=if(grid&&geometry.count()>4)host.dp(2f) else cardInset
+            val pad=if(grid&&columns>4)host.dp(2f) else cardInset
             box.setPadding(pad,inner,pad,inner)
             val bounds=box.layoutParams as RecyclerView.LayoutParams
             bounds.topMargin=if(appearance==0)0 else rowGap/2
             bounds.bottomMargin=bounds.topMargin
             if(!grid&&geometry.custom())box.minimumHeight=host.dp(44f)
-            if(grid){val lp=box.layoutParams as RecyclerView.LayoutParams;val limit=((host.resources.configuration.screenWidthDp-host.skin.listInset*2)/geometry.count()/3).coerceAtLeast(0);lp.leftMargin=host.dp((if(geometry.custom())geometry.gap.coerceAtMost(limit) else host.skin.gridGap)/2f);lp.rightMargin=lp.leftMargin;box.layoutParams=lp}
+            if(grid){val lp=box.layoutParams as RecyclerView.LayoutParams;val limit=((host.resources.configuration.screenWidthDp-host.skin.listInset*2)/columns/3).coerceAtLeast(0);lp.leftMargin=host.dp((if(geometry.custom())geometry.gap.coerceAtMost(limit) else host.skin.gridGap)/2f);lp.rightMargin=lp.leftMargin;box.layoutParams=lp}
             (art.background as? GradientDrawable)?.cornerRadius=if(circular)10000f else host.dp((if(geometry.custom())geometry.radius else host.listRadius).toFloat()).toFloat()
-            box.contentDescription=e.name;name.text=e.name;val textFactor=if(geometry.custom())geometry.text/100f else 1f;val limit=if(grid&&geometry.count()>=5)12f else 100f;name.setTextSize(((if(track||grid)host.listText else host.listText+2)*host.uiDensity/100f*textFactor).coerceAtMost(limit));sub.setTextSize((host.skin.listSub*host.uiDensity/100f*textFactor).coerceAtMost(limit));meta.setTextSize((host.skin.listMeta*host.uiDensity/100f*textFactor).coerceAtMost(limit));
+            box.contentDescription=e.name;name.text=e.name;val textFactor=if(geometry.custom())geometry.text/100f else 1f;val limit=if(grid&&columns>=5)12f else 100f;name.setTextSize(((if(track||grid)host.listText else host.listText+2)*host.uiDensity/100f*textFactor).coerceAtMost(limit));sub.setTextSize((host.skin.listSub*host.uiDensity/100f*textFactor).coerceAtMost(limit));meta.setTextSize((host.skin.listMeta*host.uiDensity/100f*textFactor).coerceAtMost(limit));
             sub.text=if(track)if(grid)e.track.artist else e.track.artist+" · "+e.track.album else {
                 val detail=if(filter=="Альбомы"&&!grid)e.track?.artist.orEmpty() else host.durationTotal(e.duration)
                 host.trackCount(e.count)+(if(detail.isBlank())"" else " · $detail")
@@ -271,8 +287,8 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
                 else -> ""
             }
             labels.visibility=if(grid&&geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;sub.visibility=if(geometry.custom()&&geometry.labels==0)View.GONE else View.VISIBLE;meta.visibility=if(meta.text.isNotEmpty()&&((!geometry.custom()&&!grid&&host.skin.listMetadata)||(geometry.custom()&&geometry.labels==2)))View.VISIBLE else View.GONE;more.visibility=if(!grid&&!sessions&&host.skin.listMenu)View.VISIBLE else View.GONE
-            art.visibility=if(!geometry.cover())View.GONE else View.VISIBLE
-            if(!grid&&!sessions&&geometry.cover()){val side=geometry.artSize(track).coerceAtMost((host.resources.configuration.screenWidthDp-120).coerceAtLeast(40));art.layoutParams=LinearLayout.LayoutParams(host.dp(side.toFloat()),host.dp(side.toFloat())).apply{rightMargin=host.dp(12f)}}
+            art.visibility=if(!rowCover)View.GONE else View.VISIBLE
+            if(!grid&&!sessions&&rowCover){val side=rowSize.coerceAtMost((host.resources.configuration.screenWidthDp-120).coerceAtLeast(40));art.layoutParams=LinearLayout.LayoutParams(host.dp(side.toFloat()),host.dp(side.toFloat())).apply{rightMargin=host.dp(12f)}}
             highlight(e)
             val key=host.entryKey(e)
             art.scaleType=ImageView.ScaleType.CENTER_CROP
