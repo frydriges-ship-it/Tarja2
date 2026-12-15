@@ -15,6 +15,17 @@ final class TsunamiDeck {
  void mount(LinearLayout parent,boolean reveal){
    column=host.vertical();first=host.vertical();first.setBackgroundColor(Color.TRANSPARENT);library=host.vertical();library.setPadding(dp(16),host.libraryTopInset()+dp(12),dp(16),dp(24)+host.dockOverlapPx());library.setBackgroundColor(Color.TRANSPARENT);
    scroll=new ScrollView(host){
+     private boolean initialLibraryPosition=reveal;
+     @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+       super.onLayout(changed,l,t,r,b);
+       // Back previews can draw immediately after layout, before posted work runs.
+       if(initialLibraryPosition && b>t && library.getTop()>0){
+         scrollTo(0,library.getTop());
+         hero.back.setAlpha(0f);
+         initialLibraryPosition=false;
+         revealPending=false;
+       }
+     }
      @Override public boolean dispatchTouchEvent(MotionEvent e){
        if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&scrollMotion!=null){scrollMotion.cancel();scrollMotion=null;revealPending=false;}
        return super.dispatchTouchEvent(e);
@@ -32,7 +43,7 @@ final class TsunamiDeck {
    }
    TextView down=host.text("Медиатека  ↓",13,0xffd7d4e0);down.setGravity(Gravity.CENTER);down.setContentDescription("Открыть медиатеку ниже");down.setOnClickListener(v->openLibrary());first.addView(down,new LinearLayout.LayoutParams(-1,dp(30)));
    column.addView(first,new LinearLayout.LayoutParams(-1,dp(480)));host.add(column,library);scroll.addView(column,new FrameLayout.LayoutParams(-1,-2));parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-   buildLibrary();refresh();revealPending=reveal;if(reveal)scroll.post(()->{scroll.scrollTo(0,library.getTop());revealPending=false;});
+   buildLibrary();refresh();revealPending=reveal;
  }
  boolean inLibrary(){return revealPending||scroll!=null&&first.getHeight()>0&&scroll.getScrollY()>first.getHeight()/2;}
  void openLibrary(){scrollSection(true);}
