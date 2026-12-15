@@ -93,10 +93,14 @@ class LibrarySurfaceTransition(
         viewport.requestLayout();viewport.invalidate()
     }
     private fun prepareShared(){
+        val reverse=direction<0
+        childHero=if(reverse)oldHero else newHero
+        heroAlpha=childHero?.alpha?:1f
+        heroChrome=(childHero as? FrameLayout)?.let{if(it.childCount>=3)it.getChildAt(it.childCount-1) else null}
+        chromeAlpha=heroChrome?.alpha?:1f
         if(mode!=0)return
         val hero=(if(direction<0)oldHero else newHero) as? MainActivity.LibraryHeroFrame
         if(hero!=null&&hero.hidden>0)return
-        val reverse=direction<0
         val row=if(reverse)newList?.sharedRow(returnKey) else oldList?.sharedRow(selectedKey)
         val from=if(reverse)heroBounds(oldImage,oldHero)?:previousBounds else row?.art?:selectedBounds
         val to=if(reverse)row?.art?:returnBounds else heroBounds(newImage,newHero)
@@ -111,10 +115,6 @@ class LibrarySurfaceTransition(
             maskedImageVisibility=maskedImage?.visibility?:View.VISIBLE
             maskedImageAlpha=maskedImage?.alpha?:1f
             maskedImage?.visibility=View.INVISIBLE
-            childHero=if(reverse)oldHero else newHero
-            heroAlpha=childHero?.alpha?:1f
-            heroChrome=(childHero as? FrameLayout)?.let{if(it.childCount>=3)it.getChildAt(it.childCount-1) else null}
-            chromeAlpha=heroChrome?.alpha?:1f
             dimmer=(childHero as? FrameLayout)?.let{if(it.childCount>=3)it.getChildAt(1) else null}
             dimAlpha=dimmer?.alpha?:1f
             val startTitle=if(reverse)LibrarySharedTitle.anchor(host,oldTitle) else row?.title
@@ -161,12 +161,15 @@ class LibrarySurfaceTransition(
         if(mode==1||sceneProfile==0){
             NativeMotion.dissolve(outgoing,incoming,p,reverse,if(mode==1)0f else .055f)
         }else slide(p,reverse)
+        // Header text and controls follow the gesture even on a cold artwork cache.
+        val headerProgress=smooth((if(reverse) 1f-raw else raw)/.93f)
+        heroChrome?.alpha=chromeAlpha*headerProgress
         cover?.let{art->
             val reveal=p>=1f
             val expanded=if(reverse)1f-raw else raw
             val handoff=smooth((expanded-.54f)/.46f)
             dimmer?.alpha=dimAlpha*handoff
-            heroChrome?.alpha=chromeAlpha*smooth((expanded-.30f)/.70f)
+
             if(handoff>0f){
                 maskedImage?.visibility=maskedImageVisibility
                 maskedImage?.alpha=maskedImageAlpha*handoff

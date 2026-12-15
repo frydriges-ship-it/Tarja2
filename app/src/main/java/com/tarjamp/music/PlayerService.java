@@ -48,7 +48,7 @@ public class PlayerService extends Service {
     int duration(){return ready&&bassEngine!=null?bassEngine.duration():ready&&player!=null?player.getDuration():current()==null?0:(int)current().duration;}
     long queueRevision=0;
     void setQueue(List<Track> list,int selected,boolean random){if(selected<0||selected>=list.size()||list.get(selected).id==editingTrackId)return;shuffle=random;shuffleMode=random?Math.max(1,shuffleMode):0;setQueue(list,selected);}
-    void setQueue(List<Track> list,int selected){if(selected<0||selected>=list.size()||list.get(selected).id==editingTrackId)return;releasePlayer();if(scope==1)repeat=false;scope=0;originalList.clear();queueRevision++;queue.clear();queue.addAll(list);shuffleBag.clear();history.clear();index=selected;if(shuffle)refillShuffle();open(selected);saveQueue();}
+    void setQueue(List<Track> list,int selected){if(selected<0||selected>=list.size()||list.get(selected).id==editingTrackId)return;releasePlayer();if(scope==1)repeat=false;scope=0;originalList.clear();queueRevision++;queue.clear();queue.addAll(list);playedTrail.clear();trailCurrent=null;shuffleBag.clear();history.clear();index=selected;if(shuffle)refillShuffle();open(selected);saveQueue();}
     void open(int i){openInternal(i,true,0);}
     void openInternal(int i,boolean autoplay,int position){
         if(i<0||i>=queue.size()||queue.get(i).id==editingTrackId)return; releasePlayer();gain=1f;historyMs=0;historyTick=0;historyCounted=false;index=i; ready=false; error=""; playWhenReady=autoplay;restorePosition=position;audioDescription="";trackGenre="";
@@ -255,7 +255,17 @@ if((!manual||isPlaying()||playWhenReady)&&bassEngine!=null&&transitionMode!=0&&(
         }else{getSystemService(NotificationManager.class).cancel(NOTICE);session.setMetadata(null);}
         publishWidget();if(listener!=null)listener.run();
     }
-    void publishWidget(){Track t=current();int following=upcomingIndex();Track next=repeat?t:following>=0&&following<queue.size()?queue.get(following):null;MuseWidget.publish(this,t,sessionArt,isPlaying(),audioDescription,next,position(),duration(),t!=null&&getSharedPreferences("design",0).getStringSet("favorites",Collections.emptySet()).contains(Long.toString(t.id)));}
+    final ArrayDeque<Track> playedTrail=new ArrayDeque<>();
+    private Track trailCurrent;
+    private void notePlayback(Track t){
+        if(t==null){playedTrail.clear();trailCurrent=null;return;}
+        if(!isPlaying()||t==trailCurrent)return;
+        playedTrail.remove(t);
+        if(trailCurrent!=null)playedTrail.addFirst(trailCurrent);
+        while(playedTrail.size()>32)playedTrail.removeLast();
+        trailCurrent=t;
+    }
+    void publishWidget(){Track t=current();notePlayback(t);int following=upcomingIndex();Track next=repeat?t:following>=0&&following<queue.size()?queue.get(following):null;MuseWidget.publish(this,t,sessionArt,isPlaying(),audioDescription,next,position(),duration(),t!=null&&getSharedPreferences("design",0).getStringSet("favorites",Collections.emptySet()).contains(Long.toString(t.id)));}
     PendingIntent action(String a,int r){return PendingIntent.getService(this,r,new Intent(this,PlayerService.class).setAction(a),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
     Notification notification(Track t){return new Notification.Builder(this,"playback").setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(t.title).setContentText(t.artist).setLargeIcon(sessionArt).setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("notificationPage",getSharedPreferences("design",0).getInt("notificationTarget",0)==1?"queue":"player"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)).setVisibility(Notification.VISIBILITY_PUBLIC).setOnlyAlertOnce(true).setColorized(getSharedPreferences("design",0).getBoolean("notificationColor",false)).setColor(getSharedPreferences("design",0).getInt("accent",0xFFA9B7FF)).addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous,"Назад",action(PREV,1)).build()).addAction(new Notification.Action.Builder(isPlaying()?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,isPlaying()?"Пауза":"Играть",action(TOGGLE,2)).build()).addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next,"Вперёд",action(NEXT,3)).build()).setDeleteIntent(action(STOP,4)).setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2)).build();}
     @Override public void onDestroy(){closing=true;sessionArtGeneration++;if(sessionArtTask!=null)sessionArtTask.cancel(true);sessionArtWorker.shutdownNow();savePosition();handler.removeCallbacksAndMessages(null);tagReader.shutdownNow();listener=null;unregisterReceiver(noisy);releasePlayer();audio.abandonAudioFocusRequest(focus);session.release();super.onDestroy();}
