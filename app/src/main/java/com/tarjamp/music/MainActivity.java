@@ -1413,7 +1413,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             TextView stats=bannerStats;
             boolean late=stats.isLaidOut()&&motionFor("libraryMotion");
             stats.setText(details);
-            if(late){stats.animate().cancel();stats.setAlpha(0f);stats.animate().alpha(1f).setDuration(210).start();}
+            if(late){stats.setAlpha(0f);NativeMotion.transform(stats,0,0,1,1,210,null);}
         }updateBanner(all);}if(libraryAdapter==null)libraryAdapter=new LibraryAdapter(entries);else libraryAdapter.replace(entries);libraryList.replace(entries);updateSelectionBar();android.util.Log.i("TarjaMotion","libraryDataMs="+(android.os.SystemClock.elapsedRealtime()-started)+" entries="+entries.size()+" tracks="+all.size());
     }
     void openNativeLibraryEntry(LibraryEntry e,Bitmap bitmap,RectF windowRect){
