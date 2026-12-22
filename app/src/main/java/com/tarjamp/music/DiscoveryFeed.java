@@ -19,7 +19,7 @@ final class DiscoveryFeed {
  void add(LinearLayout p,View v){host.add(p,v);}
  void gap(LinearLayout p,int n){host.gap(p,n);}
  void mount(LinearLayout parent){
-   LinearLayout header=host.horizontal();header.setGravity(Gravity.CENTER_VERTICAL);TextView title=words("Что послушать",28,host.fg);title.setTypeface(FontCatalog.medium(host.fontStyle));host.weighted(header,title);
+   LinearLayout header=host.horizontal();header.setGravity(Gravity.CENTER_VERTICAL);TextView title=words("Что послушать",host.designInt("deTitle_discover",28),host.fg);title.setTypeface(FontCatalog.medium(host.fontStyle));host.weighted(header,title);
    header.addView(host.glyph("search",host.fg,23,host::globalSearch),new LinearLayout.LayoutParams(dp(42),dp(46)));header.addView(host.glyph("refresh",host.fg,21,()->{stamp=Long.MIN_VALUE;refreshIfChanged();if(online!=null&&online.attached)online.refresh(true);}),new LinearLayout.LayoutParams(dp(38),dp(46)));add(parent,header);
    LinearLayout tabs=host.horizontal();
    tabs.setGravity(Gravity.CENTER_VERTICAL);

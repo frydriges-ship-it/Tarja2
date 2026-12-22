@@ -239,6 +239,7 @@ final class SettingsHub {
         heading.setText(inside?groups.get(h.hubGroup).name:"Настройки");
         search.setVisibility(inside?View.GONE:View.VISIBLE);
         if(q.isEmpty()&&!inside){
+            h.add(list,h.settingsLink("editor","Настройки интерфейса",h.deProfiles.name(),()->DeSettings.open(h,DeSettings.THEMES)));
             h.add(list,h.settingsLink("editor","Оформление",(h.fullBleed()?"От края до края":"Классический")+"  ·  "+(h.liquid()?"Стекло":"Матовый")+"  ·  "+AppearanceStudio.transitions[Math.max(0,Math.min(AppearanceStudio.effects.length-1,h.designInt("artTransition",0)))],()->new AppearanceStudio(h)));
             h.gap(list,8);
         }

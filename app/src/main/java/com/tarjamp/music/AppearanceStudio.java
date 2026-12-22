@@ -39,7 +39,7 @@ final class AppearanceStudio {
         ScrollView scroll=new ScrollView(h);rows=h.vertical();scroll.addView(rows);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout actions=h.horizontal();h.weighted(actions,h.button("Отмена",dialog::dismiss));h.gap(actions,8);
         h.weighted(actions,h.button("Применить",()->{
-            h.rememberDesign(null);h.prefs.edit().putBoolean("fullBleedMuse",choices[0]==0).putBoolean("darkLiquidGlass",choices[1]==0)
+            h.deProfiles.select((choices[0]==0?0:2)+(DeProfiles.light(h.deProfiles.active())?1:0));h.rememberDesign(null);h.prefs.edit().putBoolean("darkLiquidGlass",choices[1]==0&&!DeProfiles.light(h.deProfiles.active()))
                 .putInt("artTransition",choices[2]).putInt("orbForm",choices[3]).putInt("waveScene",choices[4]).apply();
             h.parkedPlayer=null;h.parkedFolders.clear();h.loadDesign();dialog.dismiss();h.build();
         }));h.add(root,actions);
