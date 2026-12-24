@@ -4,7 +4,7 @@ import java.util.regex.*;
 
 /** Strict import of common AutoEQ/Equalizer APO parametric text; no download or implied hardware calibration. */
 final class DeAutoEq {
-    static final class Band {final boolean enabled;final int type,hz,gain,width;Band(boolean on,int type,int hz,int gain,int width){this.enabled=on;this.type=type;this.hz=hz;this.gain=gain;this.width=width;}}
+    static final class Band {final boolean enabled;final int type,hz,gain,width;final double q;Band(boolean on,int type,int hz,int gain,int width,double q){this.enabled=on;this.type=type;this.hz=hz;this.gain=gain;this.width=width;this.q=q;}}
     static final class Profile {int preamp;final List<Band> bands=new ArrayList<>();}
     static Profile parse(String raw){
         if(raw==null||raw.length()>32000)throw new IllegalArgumentException("Profile too large");
@@ -18,8 +18,8 @@ final class DeAutoEq {
             int type=k.equals("PK")?0:k.startsWith("LS")?1:k.startsWith("HS")?2:k.equals("LP")?3:4;
             if(type<3&&b.group(5)==null)throw new IllegalArgumentException("Gain required");
             double hz=Double.parseDouble(b.group(4)),gain=b.group(5)==null?0:Double.parseDouble(b.group(5)),q=Double.parseDouble(b.group(6));
-            if(!Double.isFinite(hz)||!Double.isFinite(gain)||!Double.isFinite(q)||hz<20||hz>20000||gain< -15||gain>15||q<DeBiquad.qFromWidth(36)||q>12)throw new IllegalArgumentException("Parameter outside supported range");
-            out.bands.add(new Band(b.group(2).equalsIgnoreCase("ON"),type,(int)Math.round(hz),(int)Math.round(gain*10),DeBiquad.widthFromQ(q)));
+            if(!Double.isFinite(hz)||!Double.isFinite(gain)||!Double.isFinite(q)||hz<20||hz>20000||gain< -15||gain>15||q<.1||q>12)throw new IllegalArgumentException("Parameter outside supported range");
+            out.bands.add(new Band(b.group(2).equalsIgnoreCase("ON"),type,(int)Math.round(hz),(int)Math.round(gain*10),DeBiquad.widthFromQ(q),q));
         }
         if(out.bands.isEmpty())throw new IllegalArgumentException("No supported filters");return out;
     }

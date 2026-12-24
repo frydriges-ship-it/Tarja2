@@ -241,13 +241,24 @@ jobs:
     if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0395-tm' || github.ref == 'refs/heads/tsuna-ui-rebuild' || github.ref == 'refs/heads/tsuna-de' || github.ref == 'refs/heads/tsuna-de-1.1'
     needs: apk
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: Tsuna-APK
           path: apk
+      - name: Download TsunaDE 1.0 for signed upgrade check
+        if: github.ref == 'refs/heads/tsuna-de-1.1'
+        uses: actions/download-artifact@v4
+        with:
+          name: Tsuna-APK
+          path: previous-apk
+          run-id: 51129947369
+          github-token: ${{ github.token }}
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -279,7 +290,7 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swangle -noaudio -no-boot-anim -camera-back none
           script: |
-            python3 -c 'from pathlib import Path; import subprocess, sys; apks = list(Path("apk").glob("Tsuna-*.apk")); assert len(apks) == 1, apks; import os; extra = ["--de11"] if os.environ.get("GITHUB_REF", "").endswith("/tsuna-de-1.1") else []; subprocess.run([sys.executable, "tools/verify_ui.py", str(apks[0]), *extra], check=True)'
+            python3 -c 'from pathlib import Path; import subprocess, sys; apks = list(Path("apk").glob("Tsuna-*.apk")); assert len(apks) == 1, apks; import os; extra = ["--de11", str(next(Path("previous-apk").glob("Tsuna-*.apk")))] if os.environ.get("GITHUB_REF", "").endswith("/tsuna-de-1.1") else []; subprocess.run([sys.executable, "tools/verify_ui.py", str(apks[0]), *extra], check=True)'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

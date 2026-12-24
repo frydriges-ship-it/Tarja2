@@ -229,6 +229,38 @@ try:
     with tempfile.TemporaryDirectory() as classes:
         subprocess.run(["javac","-d",classes,"app/src/main/java/com/tarjamp/music/PreviewBuffer.java","tools/PreviewBufferTest.java"],check=True)
         subprocess.run(["java","-cp",classes,"com.tarjamp.music.PreviewBufferTest"],check=True)
+    if len(sys.argv)>3 and sys.argv[2]=="--de11":
+        previous=sys.argv[3]
+        print("Upgrade check: install TsunaDE 1.0, save a named preset, then replace with 1.1")
+        adb("shell","wm","size","720x1560")
+        adb("shell","wm","density","280")
+        assert "Success" in adb("install","-r","-g",previous)
+        adb("shell","pm","grant",PACKAGE,"android.permission.READ_MEDIA_AUDIO")
+        adb("shell","am","start","-W","-n",PACKAGE+"/.MainActivity")
+        tap_label(wait_label("00-old-settings","Настройки"),"Настройки")
+        tap_label(wait_label("00-old-hub","Настройки интерфейса"),"Настройки интерфейса")
+        tap_label(wait_label("00-old-themes","DeTits Light"),"DeTits Light")
+        tap_label(wait_label("00-old-profile","Сохранить пресет"),"Сохранить пресет")
+        field=wait_label("00-old-preset-input","Название пресета")
+        tap_label(field,"Название пресета")
+        adb("shell","input","text","MigrationSmoke")
+        tap_label(wait_label("00-old-save","Сохранить"),"Сохранить")
+        tap_label(wait_label("00-old-presets","Мои пресеты"),"Мои пресеты")
+        wait_label("00-old-preset-confirm","MigrationSmoke")
+        shot("00-before-upgrade")
+        adb("shell","am","force-stop",PACKAGE)
+        assert "Success" in adb("install","-r","-g",sys.argv[1]),"Upgrade install failed"
+        adb("shell","am","start","-W","-n",PACKAGE+"/.MainActivity")
+        tap_label(wait_label("00-new-settings","Настройки"),"Настройки")
+        tap_label(wait_label("00-new-hub","Настройки интерфейса"),"Настройки интерфейса")
+        tap_label(wait_label("00-new-themes","DeTits Light"),"DeTits Light")
+        tap_label(wait_label("00-new-profile","Мои пресеты"),"Мои пресеты")
+        wait_label("00-new-preset-confirm","MigrationSmoke")
+        shot("00-after-upgrade")
+        print("In-place signed upgrade preserved named preset")
+        # Reset only the disposable emulator after the upgrade check; legacy smoke begins from clean state.
+        adb("shell","am","force-stop",PACKAGE)
+        adb("shell","pm","clear",PACKAGE)
     result = adb("install", "-r", "-g", sys.argv[1])
     print(result)
     if "Success" not in result:
