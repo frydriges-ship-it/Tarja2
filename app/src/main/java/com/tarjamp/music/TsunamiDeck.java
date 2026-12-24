@@ -40,6 +40,8 @@ final class TsunamiDeck {
      recentHeading=host.text("Очередь",14,Color.WHITE);recentHeading.setPadding(dp(16),0,dp(16),dp(4));recentHeading.setTypeface(FontCatalog.medium(host.fontStyle));host.add(first,recentHeading);
      wheel=new HorizontalScrollView(host);wheel.setHorizontalScrollBarEnabled(false);wheel.setClipToPadding(false);wheel.setFillViewport(false);wheel.setOverScrollMode(View.OVER_SCROLL_NEVER);wheelRow=host.horizontal();wheelRow.setGravity(Gravity.CENTER_VERTICAL);wheel.addView(wheelRow,new FrameLayout.LayoutParams(-2,-1));first.addView(wheel,new LinearLayout.LayoutParams(-1,dp(recentSize+16)));
      wheel.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)centerQueue();});
+     wheel.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN){wheelBrowsing=true;for(int i=0;i<wheelRow.getChildCount();i++){View child=wheelRow.getChildAt(i);NativeMotion.cancelView(child);child.setTranslationX(0);}updateWheelFocus();}return false;});
+     wheel.setOnScrollChangeListener((v,x,y,ox,oy)->{if(wheelBrowsing)updateWheelFocus();});
    }
    TextView down=host.text("Медиатека  ↓",13,0xffd7d4e0);down.setGravity(Gravity.CENTER);down.setContentDescription("Открыть медиатеку ниже");down.setOnClickListener(v->openLibrary());first.addView(down,new LinearLayout.LayoutParams(-1,dp(30)));
    column.addView(first,new LinearLayout.LayoutParams(-1,dp(480)));host.add(column,library);scroll.addView(column,new FrameLayout.LayoutParams(-1,-2));parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -102,10 +104,15 @@ final class TsunamiDeck {
  int active=-1,queueAnimationGeneration;
  PlayerService boundService;
  long revision=-1,epoch=-1;
- int position=-2,trailSize=-1;
+ int position=-2,trailSize=-1;boolean wheelBrowsing;
  final ArrayList<Integer> displayedSlots=new ArrayList<>();
  Track trailHead,selectedTrack;
  boolean shuffled;
+ void updateWheelFocus(){
+   float center=wheel.getScrollX()+wheel.getWidth()*.5f;
+   float step=dp(recentSize+2*Math.max(2,Math.min(18,host.designInt("deWheelGap",6))));
+   for(int i=0;i<wheelRow.getChildCount();i++){View child=wheelRow.getChildAt(i);float dist=Math.min(1f,Math.abs((child.getLeft()+child.getRight())*.5f-center)/Math.max(1,step*2));float scale=1.09f-(1.09f-Math.max(.65f,Math.min(1f,host.designInt("deWheelScale",89)/100f)))*dist;child.setScaleX(scale);child.setScaleY(scale);}
+ }
  void centerQueue(){
    if(active<0||wheel.getWidth()<=0)return;
    int side=dp(recentSize),margin=dp(Math.max(2,Math.min(18,host.designInt("deWheelGap",6))));
@@ -122,7 +129,7 @@ final class TsunamiDeck {
    Map<Integer,float[]> old=new HashMap<>();Map<Integer,ImageView> reusable=new HashMap<>();
    for(int i=0;i<wheelRow.getChildCount();i++){View v=wheelRow.getChildAt(i);if(i<displayedSlots.size()){int slot=displayedSlots.get(i);if(animate)old.put(slot,new float[]{v.getX()-wheel.getScrollX(),v.getScaleX(),v.getAlpha()});if(v instanceof ImageView)reusable.put(slot,(ImageView)v);}NativeMotion.cancelView(v);}
    int generation=++queueAnimationGeneration;
-   boundService=service;position=at;selectedTrack=now;wheelRow.removeAllViews();displayedSlots.clear();active=-1;
+   wheelBrowsing=false;boundService=service;position=at;selectedTrack=now;wheelRow.removeAllViews();displayedSlots.clear();active=-1;
    if(now==null){recentHeading.setText("Очередь пуста");wheelRow.setPadding(0,0,0,0);return;}
    revision=service.queueRevision;epoch=service.shuffleEpoch;shuffled=service.shuffle;
    trailSize=service.playedTrail.size();trailHead=service.playedTrail.peek();
@@ -137,7 +144,10 @@ final class TsunamiDeck {
      for(Track t:service.playedTrail){Integer j=slots.get(t);if(j!=null&&!order.contains(j))order.add(j);}
    }
    active=DeThemeModel.reverseQueue(order,active);displayedSlots.addAll(order);
-   recentHeading.setText("Очередь   ·   "+(at+1)+" / "+service.queue.size());
+   int next=service.upcomingIndex();
+   recentHeading.setSingleLine(true);recentHeading.setEllipsize(TextUtils.TruncateAt.END);
+   recentHeading.setText(next>=0&&next<service.queue.size()?"Далее →  "+service.queue.get(next).title:"Очередь · "+(at+1)+" / "+service.queue.size());
+   recentHeading.setContentDescription("Очередь. Слева история, справа следующие треки. "+recentHeading.getText());
    int side=dp(recentSize),margin=dp(Math.max(2,Math.min(18,host.designInt("deWheelGap",6))));
    android.graphics.ColorMatrix gray=new android.graphics.ColorMatrix();gray.setSaturation(0);
    android.graphics.ColorMatrixColorFilter mono=new android.graphics.ColorMatrixColorFilter(gray);

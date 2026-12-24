@@ -1,0 +1,22 @@
+package com.tarjamp.music;
+import java.util.*;
+public class PlaybackPolicyTest {
+ static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
+ public static void main(String[] args){
+  List<String> groups=Arrays.asList("A","A","B","B","C","C");
+  for(int mode=1;mode<=4;mode++)for(int current=0;current<groups.size();current++){
+    List<Integer> p=ShufflePolicy.plan(groups,current,mode,19);
+    check(p.size()==5&&new HashSet<>(p).size()==5&&!p.contains(current),"permutation");
+    check(p.equals(ShufflePolicy.plan(groups,current,mode,19)),"stable next");
+  }
+  List<Integer> p=ShufflePolicy.plan(groups,2,2,19);
+  check(p.get(0)==3&&p.containsAll(Arrays.asList(4,5))&&p.indexOf(4)<p.indexOf(0)&&p.indexOf(5)<p.indexOf(0),"category rotation");
+  List<Integer> ordered=new ArrayList<>(Arrays.asList(1,2,3,4,5));
+  ShufflePolicy.wave(ordered,0,new Random(1));check(ordered.equals(Arrays.asList(1,2,3,4,5)),"zero");
+  ShufflePolicy.wave(ordered,100,new Random(1));check(!ordered.equals(Arrays.asList(1,2,3,4,5))&&new HashSet<>(ordered).size()==5,"full");
+  check(LyricsPolicy.upgrade("plain","[00:02.30] synced"),"plain upgrade");
+  check(!LyricsPolicy.upgrade("[00:02] original","plain"),"no downgrade");
+  check(!LyricsPolicy.upgrade("[00:02] original","[00:04] other"),"preserve edited sync");
+  System.out.println("Playback and lyrics policy OK");
+ }
+}

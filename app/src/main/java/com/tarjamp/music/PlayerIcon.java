@@ -5,7 +5,7 @@ import android.graphics.drawable.Drawable;
 /** One coherent vector family, drawn independently of legacy resource packs. */
 final class PlayerIcon extends Drawable {
  static final String[] PACKS={"Muse Round","Muse Precision","Muse Fine","Muse Solid"},TRANSPORT_PACKS=PACKS;
- static int defaultPack=0,transportPack=0;static void configure(int general,int controls){defaultPack=clampPack(general);transportPack=clampPack(controls);}static int clampPack(int n){return Math.max(0,Math.min(PACKS.length-1,n));}static int selected(String id){switch(id){case "play":case "pause":case "prev":case "next":case "shuffle":case "repeat":case "repeatOne":return transportPack;default:return defaultPack;}}
+ static int defaultPack=0,transportPack=0;static void configure(int general,int controls){defaultPack=clampPack(general);transportPack=clampPack(controls);}static int clampPack(int n){return Math.max(0,Math.min(PACKS.length-1,n));}static int selected(String id){if(id.startsWith("shuffle"))return transportPack;switch(id){case "play":case "pause":case "prev":case "next":case "shuffle":case "repeat":case "repeatOne":return transportPack;default:return defaultPack;}}
  static final String[] CATALOG={"play","pause","prev","next","shuffle","repeat","repeatOne","home","eq","mix","search","editor","library","artist","album","folder","lyrics","queue","heart","heartFill","timer","info","more","menu","back","forward","check","edit","download","close","add","sort","refresh","player","music"};
  static void init(Context c){}
  final String id;final int col,size,pack;int opacity=255;final Paint p=new Paint(3);final Path path=new Path();
@@ -20,6 +20,14 @@ final class PlayerIcon extends Drawable {
  case "play":if(pack==2){line(c,5,3,20,12,5,21,5,3);}else triangle(c,3,1,22,23,3.8f);break;
  case "pause":rounded(c,4,2,10,22,2.1f,pack!=2);rounded(c,14,2,20,22,2.1f,pack!=2);break;
  case "prev":case "next":if(id.equals("prev")){c.translate(24,0);c.scale(-1,1);}if(pack==1||pack==3){triangle(c,3,3,17,21,2.5f);rounded(c,18,3,21,21,1.5f,true);}else if(pack==2){line(c,3,5,12,12,3,19);line(c,12,5,21,12,12,19);}else{triangle(c,1.8f,4,13.2f,20,2.5f);triangle(c,10.8f,4,22.2f,20,2.5f);}break;
+ case "shuffleOff":line(c,3,7,21,7);line(c,17,3,21,7,17,11);line(c,3,17,21,17);line(c,17,13,21,17,17,21);break;
+ case "shuffleTracks":case "shuffleGroups":case "shuffleBoth":case "shuffleAlbums":
+   c.save();c.scale(.72f,.72f,0,0);path.reset();path.moveTo(3,5);path.cubicTo(12,5,12,19,21,19);path.moveTo(3,19);path.cubicTo(12,19,12,5,21,5);c.drawPath(path,p);line(c,18,2,21,5,18,8);line(c,18,16,21,19,18,22);c.restore();
+   if(id.equals("shuffleAlbums")){c.drawCircle(18.5f,18.5f,4,p);c.drawCircle(18.5f,18.5f,1,p);}
+   else if(id.equals("shuffleTracks")){line(c,19,14,19,21,16,21);line(c,19,14,22,16);}
+   else if(id.equals("shuffleGroups")){rounded(c,13,16,23,22,1,false);line(c,13,16,13,14,17,14,18,16);}
+   else{rounded(c,12,16,22,22,1,false);line(c,12,16,12,14,16,14,17,16);line(c,18,18,18,22);}
+   break;
  case "shuffle":path.reset();path.moveTo(3,5);path.cubicTo(12,5,12,19,21,19);path.moveTo(3,19);path.cubicTo(12,19,12,5,21,5);c.drawPath(path,p);line(c,18,2,21,5,18,8);line(c,18,16,21,19,18,22);break;
  case "repeat":case "repeatOne":c.drawArc(3,3,21,21,52,302,false,p);line(c,21,15,20,19,16,18);if(id.equals("repeatOne"))line(c,10,10,12,8,12,16);break;
  case "eq":case "mix":p.setStrokeWidth(pack==2?1.55f:pack==1?2f:pack==3?3.8f:3.2f);if(pack==1){for(int i=0;i<3;i++){float x=5+i*7,y=7+i%2*8;line(c,x,3,x,21);rounded(c,x-2,y-2,x+2,y+2,.2f,true);}}else if(pack==2&&id.equals("mix")){line(c,2,12,5,12,8,5,12,19,16,7,19,12,22,12);}else{line(c,5,9,5,15);line(c,12,3,12,21);line(c,19,7,19,17);}break;

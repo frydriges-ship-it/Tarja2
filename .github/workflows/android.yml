@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, compose-classic, tarja-muse-native, tarja-muse-0395-tm, tsuna-ui-rebuild, tsuna-de, tsuna-de-1.1]
+    branches: [main, compose-classic, tarja-muse-native, tarja-muse-0395-tm, tsuna-ui-rebuild, tsuna-de, tsuna-de-1.1, tsuna-de-1.1.1]
 permissions:
   contents: read
 concurrency:
@@ -47,6 +47,11 @@ jobs:
           mkdir -p /tmp/tsunade-tests
           javac -encoding UTF-8 -d /tmp/tsunade-tests app/src/main/java/com/tarjamp/music/DeThemeModel.java tools/DeThemeModelTest.java
           java -cp /tmp/tsunade-tests com.tarjamp.music.DeThemeModelTest
+      - name: Test playback order and lyrics upgrade
+        run: |
+          mkdir -p /tmp/tsuna-policy-tests
+          javac -encoding UTF-8 -d /tmp/tsuna-policy-tests app/src/main/java/com/tarjamp/music/ShufflePolicy.java app/src/main/java/com/tarjamp/music/LyricsPolicy.java tools/PlaybackPolicyTest.java
+          java -cp /tmp/tsuna-policy-tests com.tarjamp.music.PlaybackPolicyTest
       - name: Test ReplayGain policy
         run: |
           mkdir -p /tmp/tsunade-rg-tests
@@ -238,7 +243,7 @@ jobs:
           if-no-files-found: error
 
   classic-ui-smoke:
-    if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0395-tm' || github.ref == 'refs/heads/tsuna-ui-rebuild' || github.ref == 'refs/heads/tsuna-de' || github.ref == 'refs/heads/tsuna-de-1.1'
+    if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0395-tm' || github.ref == 'refs/heads/tsuna-ui-rebuild' || github.ref == 'refs/heads/tsuna-de' || github.ref == 'refs/heads/tsuna-de-1.1' || github.ref == 'refs/heads/tsuna-de-1.1.1'
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 40

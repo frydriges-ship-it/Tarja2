@@ -8,12 +8,8 @@ final class WaveOrder {
         int n=tracks.size();
         if(n<2)return;
         Random r=new Random(seed);
-        double p=Math.min(100,Math.max(0,percent))/100d;
-        int range=(int)Math.round((n-1)*p*p);
-        for(int i=0;i<n-1;i++){
-            int span=Math.min(n-i-1,range);
-            if(span>0)Collections.swap(tracks,i,i+r.nextInt(span+1));
-        }
+        ShufflePolicy.wave(tracks,percent,r);
+        if(percent==0){if(tracks.get(0).id==playing){for(int j=1;j<n;j++)if(tracks.get(j).id!=playing){Collections.swap(tracks,0,j);break;}}return;}
         int count=Math.min(8,Math.max(1,n/3));
         for(int i=0;i<count;i++){
             int best=i;
@@ -22,8 +18,8 @@ final class WaveOrder {
                 Track t=tracks.get(j);
                 int cost=j-i;
                 if(i==0&&t.id==playing)cost+=10000;
-                if(previous.contains(t.id))cost+=80;
-                if(i>0&&Objects.equals(tracks.get(i-1).artist,t.artist))cost+=18;
+                if(previous.contains(t.id))cost+=Math.max(1,percent/2);
+                if(i>0&&Objects.equals(tracks.get(i-1).artist,t.artist))cost+=Math.max(1,percent/5);
                 if(cost<score){score=cost;best=j;}
                 if(score==0)break;
             }
