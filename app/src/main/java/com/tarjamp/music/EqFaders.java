@@ -23,7 +23,7 @@ final class EqFaders extends View{
       c.drawLine(step*.4f,y,getWidth()-step*.4f,y,p);
    }
    for(int i=0;i<10;i++){
-      float x=(i+.5f)*step,y=zero-t.gain[i]/150f*(bottom()-top())*.5f;
+      boolean adjustable=t.bandOn[i]&&t.type[i]<3;float x=(i+.5f)*step,y=adjustable?zero-t.gain[i]/150f*(bottom()-top())*.5f:zero;
       boolean focus=selected==i||active==i;
       if(focus){
          p.setColor(SkinUi.mix(panel,accent,.11f));
@@ -47,12 +47,12 @@ final class EqFaders extends View{
       if(labels[i]==null||oldHz[i]!=t.hz[i]){oldHz[i]=t.hz[i];labels[i]=freq(t.hz[i]);}
       p.setColor(focus?accent:fg);
       p.setTextSize(Math.min(11*d,step*.31f));
-      c.drawText(gains[i],x,14*d,p);
+      c.drawText(adjustable?gains[i]:"—",x,14*d,p);
       p.setColor(focus?fg:muted);p.setTextSize(Math.min(12*d,step*.37f));
       c.drawText(labels[i],x,getHeight()-7*d,p);
    }
  }
- void update(float y,boolean done){if(active<0)return;int n=Math.max(-150,Math.min(150,Math.round((center()-y)*300/(bottom()-top()))));if(Math.abs(n)<=2)n=0;int before=t.gain[active];boolean changed=before!=n;t.gain[active]=n;if(changed&&(n==0||before/10!=n/10)&&getContext() instanceof MainActivity)((MainActivity)getContext()).haptic(this);invalidate();long now=android.os.SystemClock.uptimeMillis();if(listener!=null&&(done||changed&&now-lastUpdate>=32)){lastUpdate=now;listener.changed(active,done);}}
+ void update(float y,boolean done){if(active<0)return;if(!t.bandOn[active]||t.type[active]>=3){if(done&&listener!=null)listener.changed(active,true);return;}int n=Math.max(-150,Math.min(150,Math.round((center()-y)*300/(bottom()-top()))));if(Math.abs(n)<=2)n=0;int before=t.gain[active];boolean changed=before!=n;t.gain[active]=n;if(changed&&(n==0||before/10!=n/10)&&getContext() instanceof MainActivity)((MainActivity)getContext()).haptic(this);invalidate();long now=android.os.SystemClock.uptimeMillis();if(listener!=null&&(done||changed&&now-lastUpdate>=32)){lastUpdate=now;listener.changed(active,done);}}
  @Override public boolean onTouchEvent(MotionEvent e){switch(e.getActionMasked()){case MotionEvent.ACTION_DOWN:active=Math.max(0,Math.min(9,(int)(e.getX()*10/Math.max(1,getWidth()))));selected=active;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);update(e.getY(),false);return true;case MotionEvent.ACTION_MOVE:update(e.getY(),false);return true;case MotionEvent.ACTION_UP:update(e.getY(),true);active=-1;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);performClick();return true;case MotionEvent.ACTION_CANCEL:if(active>=0&&listener!=null)listener.changed(active,true);active=-1;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);return true;default:return true;}}
  @Override public boolean performClick(){super.performClick();return true;}
 }

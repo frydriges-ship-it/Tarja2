@@ -52,6 +52,11 @@ jobs:
           mkdir -p /tmp/tsunade-rg-tests
           javac -encoding UTF-8 -d /tmp/tsunade-rg-tests app/src/main/java/com/tarjamp/music/ReplayGainPolicy.java tools/ReplayGainPolicyTest.java
           java -cp /tmp/tsunade-rg-tests com.tarjamp.music.ReplayGainPolicyTest
+      - name: Test additional DSP filters and AutoEQ import
+        run: |
+          mkdir -p /tmp/tsunade-eq-tests
+          javac -encoding UTF-8 -d /tmp/tsunade-eq-tests app/src/main/java/com/tarjamp/music/DeBiquad.java app/src/main/java/com/tarjamp/music/DeAutoEq.java tools/DeBiquadTest.java
+          java -cp /tmp/tsunade-eq-tests com.tarjamp.music.DeBiquadTest
       - name: Test playback clock
         run: |
           mkdir -p /tmp/tarja-clock-tests
