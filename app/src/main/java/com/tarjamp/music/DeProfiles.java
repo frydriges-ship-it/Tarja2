@@ -6,11 +6,12 @@ import java.util.*;
 
 /** Only appearance keys are copied. Music, playback, paths, tags and collections stay in place. */
 final class DeProfiles {
-    static final String[] NAMES={"DeBoobs Night","DeBoobs Light","DeTits Night","DeTits Light"};
+    static final String[] NAMES=new String[DeThemeModel.COUNT];
+    static {for(int i=0;i<NAMES.length;i++)NAMES[i]=DeThemeModel.name(i);}
     static final String ACTIVE="de.active";
     final MainActivity h;
     DeProfiles(MainActivity h){this.h=h;}
-    int active(){return Math.max(0,Math.min(3,h.prefs.getInt(ACTIVE,0)));}
+    int active(){return DeThemeModel.normalize(h.prefs.getInt(ACTIVE,0));}
     String name(){return NAMES[active()];}
     static boolean full(int id){return DeThemeModel.full(id);}
     static boolean light(int id){return DeThemeModel.light(id);}
@@ -36,7 +37,7 @@ final class DeProfiles {
         JSONObject d=new JSONObject(),l=new JSONObject(),result=new JSONObject();
         for(Map.Entry<String,?> e:h.prefs.getAll().entrySet())if(designKey(e.getKey()))put(d,e.getKey(),e.getValue());
         for(Map.Entry<String,?> e:h.libraryPrefs().getAll().entrySet())if(libraryKey(e.getKey()))put(l,e.getKey(),e.getValue());
-        put(result,"design",d);put(result,"library",l);return result;
+        put(result,"schema",2);put(result,"themeId",active());put(result,"design",d);put(result,"library",l);return result;
     }
     static JSONObject factory(int id){
         boolean light=light(id);
@@ -50,7 +51,21 @@ final class DeProfiles {
         put(d,"playerBlocks","cover,counter,info,seek,controls,tools,volume,footer");
         put(d,"globalArtBackdrop",false);put(d,"artColors",!light);put(d,"playerBackdropMode",light?2:1);
         put(d,"dockFrost",!light);put(d,"seekDesign",5);put(d,"seekBehavior",1);put(d,"waveHeight",44);
-        put(result,"design",d);put(result,"library",new JSONObject());return result;
+        int family=DeThemeModel.family(id);
+        if(family==2){ // Glass: a distinct translucent control panel with art-driven backdrop.
+            put(d,"playingArtSize",83);put(d,"radius",28);put(d,"blur",78);put(d,"gradient",true);put(d,"artColors",!light);put(d,"artButtonTint",true);put(d,"playerBackdropMode",light?2:1);put(d,"textSize",28);put(d,"playerSpacing",10);put(d,"deGlassIntensity",72);
+            put(d,"playerBlocks","cover,info,controls,seek,tools,footer,counter,volume");
+        }else if(family==3){ // Analog: compact artwork, meter and technical transport.
+            put(d,"skinBackground",light?0xffeee7d8:0xff211d18);put(d,"skinPanel",light?0xffd9cdb7:0xff302a22);put(d,"skinText",light?0xff28221b:0xfff3e5c7);put(d,"skinMuted",light?0xff675c4d:0xffc4b095);put(d,"accent",light?0xff80501e:0xffefb66a);put(d,"playingArtSize",78);put(d,"radius",5);put(d,"secondaryStyle",3);put(d,"artColors",false);put(d,"playerSpacing",8);put(d,"playerBlocks","cover,info,seek,controls,tools,footer,counter,volume");
+        }else if(family==4){ // Cinema: large title above artwork, wider visual field.
+            put(d,"playingArtSize",100);put(d,"textSize",31);put(d,"subtitleSize",17);put(d,"artistPhoto",false);put(d,"coverTop",0);put(d,"radius",6);put(d,"artColors",!light);put(d,"gradient",true);put(d,"blur",42);put(d,"artTransitionMs",850);put(d,"playerSpacing",6);
+            put(d,"playerBlocks","info,cover,seek,controls,tools,footer,counter,volume");
+        }else if(family==5){ // Minimal: low visual cost, small cover, compact transport.
+            put(d,"playingArtSize",65);put(d,"radius",12);put(d,"buttonSize",52);put(d,"sideButtonSize",42);put(d,"playerSpacing",5);put(d,"artistPhoto",false);put(d,"gradient",false);put(d,"artColors",false);put(d,"coverShadow",false);put(d,"seekDesign",0);put(d,"playerMirrorOpacity",0);put(d,"playerBlocks","info,cover,seek,controls,tools,footer,counter,volume");
+        }else if(family==6){ // Spectrum: signal panel embedded next to the seek and transport.
+            put(d,"playingArtSize",72);put(d,"radius",8);put(d,"waveHeight",40);put(d,"artColors",false);put(d,"playerSpacing",6);put(d,"playerBlocks","info,cover,seek,controls,footer,tools,counter,volume");
+        }
+        put(result,"schema",2);put(result,"themeId",id);put(result,"design",d);put(result,"library",new JSONObject());return result;
     }
     void initialize(){
         if(h.prefs.contains(ACTIVE))return;
@@ -59,7 +74,7 @@ final class DeProfiles {
         String old=capture().toString();
         h.prefs.edit().putInt(ACTIVE,id).putString(work(id),old).putString("de.previous.1.7.1",old).apply();
     }
-    JSONObject parse(String raw,int id){try{JSONObject j=new JSONObject(raw);if(j.optJSONObject("design")==null||j.optJSONObject("library")==null)throw new IllegalArgumentException();return j;}catch(Exception e){return factory(id);}}
+    JSONObject parse(String raw,int id){try{JSONObject j=new JSONObject(raw);if(j.optInt("schema",1)>2||j.optJSONObject("design")==null||j.optJSONObject("library")==null)throw new IllegalArgumentException();return j;}catch(Exception e){return factory(id);}}
     JSONObject defaults(){return parse(h.prefs.getString(baseline(active()),factory(active()).toString()),active());}
     void apply(JSONObject profile,int id,boolean switchTheme){
         JSONObject d=profile.optJSONObject("design"),l=profile.optJSONObject("library");
@@ -74,7 +89,7 @@ final class DeProfiles {
         le.apply();ed.apply();
         h.designUndo.clear();h.designRedo.clear();h.designBefore=null;h.parkedPlayer=null;h.parkedFolders.clear();
     }
-    void select(int id){if(id!=active())apply(parse(h.prefs.getString(work(id),factory(id).toString()),id),id,true);}
+    void select(int id){if(id>=0&&id<NAMES.length&&id!=active())apply(parse(h.prefs.getString(work(id),factory(id).toString()),id),id,true);}
     void restore(boolean factory){apply(factory?factory(active()):defaults(),active(),false);}
     void resetKeys(Collection<String> keys){
         JSONObject d=defaults().optJSONObject("design");SharedPreferences.Editor e=h.prefs.edit();

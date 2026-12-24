@@ -24,7 +24,7 @@ final class DeSettings {
     void reload(){h.loadDesign();h.applyWindowBehavior();h.transitionDirection=0;h.build();}
     void themes(){
         for(int i=0;i<DeProfiles.NAMES.length;i++){
-            int id=i;link(DeProfiles.NAMES[i],(id==p.active()?"Активная · ":"")+(DeProfiles.full(id)?"Обложка от края до края":"Классическая обложка"),()->{
+            int id=i;link(DeProfiles.NAMES[i],(id==p.active()?"Активная · ":"")+DeThemeModel.FAMILIES[DeThemeModel.family(id)]+(DeProfiles.light(id)?" · светлая":" · тёмная"),()->{
                 p.select(id);h.hubGroup=PROFILE;h.loadDesign();h.applyWindowBehavior();h.renderedScreen="";h.build();
             });
         }
@@ -34,6 +34,9 @@ final class DeSettings {
         h.add(rows,h.text("По умолчанию: "+p.defaultName(),13,h.muted));
         link("Сохранить пресет","Снимок текущей темы",()->name("Сохранить пресет",null,p.capture().toString(),false));
         link("Мои пресеты","Загрузить, назначить по умолчанию, переименовать или удалить",this::presets);
+        link("Экспорт пресета","Поделиться текущим оформлением в формате JSON",()->exportPreset(p.capture().toString()));
+        link("Импорт пресета","Проверить JSON и сохранить в текущей теме",this::importPreset);
+        link("Копировать компоновку","Перенести размеры и расположение между светлой и тёмной темой одной семьи",this::copyLayout);
         link("Назначить текущий по умолчанию","Сохранить текущие настройки как точку восстановления",()->{p.makeDefault(p.capture().toString(),"Текущее оформление");reload();});
         link("Восстановить по умолчанию",p.defaultName(),()->confirm(false));
         link("Заводское оформление","Сбросить только оформление этой темы",()->confirm(true));
@@ -49,23 +52,62 @@ final class DeSettings {
             if(p.presets().contains(n)&&!n.equals(old))new MuseDialogs.Builder(h).setTitle("Заменить пресет?").setPositiveButton("Заменить",(a,b)->save.run()).setNegativeButton("Отмена",null).show();else save.run();
         }).setNegativeButton("Отмена",null).show();
     }
+    void exportPreset(String raw){
+        android.content.Intent send=new android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,raw);
+        h.startActivity(android.content.Intent.createChooser(send,"Экспорт пресета · "+p.name()));
+    }
+    void importPreset(){
+        EditText field=h.museField();field.setMinLines(3);field.setHint("JSON пресета");
+        new MuseDialogs.Builder(h).setTitle("Импорт пресета").setView(field).setPositiveButton("Проверить",(d,i)->{
+            try{org.json.JSONObject profile=DePresetValidator.read(field.getText().toString(),p.active());name("Сохранить импортированный пресет",null,profile.toString(),false);}
+            catch(Exception e){Toast.makeText(h,"Не удалось импортировать: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+        }).setNegativeButton("Отмена",null).show();
+    }
+    void copyLayout(){
+        int other=p.active()^1;
+        new MuseDialogs.Builder(h).setTitle("Копировать из "+DeProfiles.NAMES[other]+"?").setMessage("Текущие размеры, видимость и порядок блоков будут заменены. Цвета, материал и пресеты останутся прежними.")
+        .setPositiveButton("Копировать",(d,i)->{
+            org.json.JSONObject source=p.parse(h.prefs.getString(p.work(other),DeProfiles.factory(other).toString()),other);
+            org.json.JSONObject target=p.capture(),from=source.optJSONObject("design"),to=target.optJSONObject("design");
+            for(String key:MainActivity.THEME_KEYS)if(key.startsWith("blockGap_")||key.startsWith("blockInset_")||key.startsWith("deInset_")||key.startsWith("deTitle_")||Arrays.asList("playerBlocks","playingArtSize","pausedArtSize","padding","coverTop","coverInfoGap","playerSpacing","playerStack","textSize","subtitleSize","buttonSize","sideButtonSize","controlSpacing","artistPhoto","showTools","showSeek","playerVolume","upNextVisible","artistVisible","showAlbum","miniSize","deQueueArt","deQueueText").contains(key)){
+                to.remove(key);if(from.has(key))DeProfiles.put(to,key,from.opt(key));
+            }
+            DeProfiles.put(target,"library",source.optJSONObject("library"));
+            p.apply(target,p.active(),false);reload();
+        }).setNegativeButton("Отмена",null).show();
+    }
     void presets(){
         ArrayList<String> names=p.presets();if(names.isEmpty()){Toast.makeText(h,"Нет сохранённых пресетов",0).show();return;}
         h.actionSheet("Пресеты · "+p.name(),"",names.toArray(new String[0]),null,i->{String n=names.get(i),raw=p.raw(n);
-            h.actionSheet(n,"",new String[]{"Применить","Назначить по умолчанию","Переименовать","Дублировать","Удалить"},null,j->{
+            h.actionSheet(n,"",new String[]{"Применить","Назначить по умолчанию","Переименовать","Дублировать","Экспортировать","Удалить"},null,j->{
                 if(j==0){p.apply(p.parse(raw,p.active()),p.active(),false);h.renderedScreen="";reload();}
                 else if(j==1){p.makeDefault(raw,n);reload();}
                 else if(j==2)name("Переименовать",n,raw,true);
                 else if(j==3)name("Дублировать",null,raw,false);
+                else if(j==4)exportPreset(raw);
                 else new MuseDialogs.Builder(h).setTitle("Удалить пресет?").setMessage(n).setPositiveButton("Удалить",(d,k)->{p.remove(n);reload();}).setNegativeButton("Отмена",null).show();
             });
+        });
+    }
+    void motionProfiles(){
+        String[] names={"Без анимаций","Быстрый","Плавный","Кинематографический","Пользовательский"};
+        h.actionSheet("Профиль движения","Настройки сохраняются отдельно для каждой темы",names,null,i->{
+            android.content.SharedPreferences.Editor e=h.prefs.edit().putInt("deMotionProfile",i);
+            if(i<4){e.putBoolean("motion",i!=0).putInt("motionDuration",i==1?190:i==3?580:360).putInt("artTransitionMs",i==1?250:i==3?850:540).putInt("motionSpring",i==1?40:65);}
+            e.apply();reload();
         });
     }
     void screen(int n){
         String route=ROUTES[n];h.add(rows,h.text(p.name(),13,h.muted));
         for(int tab:TABS[n])link(h.editorNames[tab],"Редактор с предпросмотром",()->{h.settingsScroll.remove(tab);h.openEditorTab(tab);});
         if(n==14){link("Конструктор виджетов","Макеты и слои установленных виджетов",()->WidgetStudio.open(h));return;}
-        if(n==0||n==1||n==3||n==6||n==8||n==15||n==16)return;
+        if(n==0){int family=DeThemeModel.family(p.active());
+            if(family==2)h.slider(rows,"Интенсивность стекла","deGlassIntensity",0,100,72,"%");
+            if(family==3||family==6){h.toggle(rows,"Показывать измеритель сигнала","deSignalEnabled",true);h.slider(rows,"Высота измерителя","deSignalHeight",30,86,48," dp");}
+            return;}
+        if(n==6){h.slider(rows,"Расстояние между обложками","deWheelGap",2,18,6," dp");h.slider(rows,"Масштаб соседних обложек","deWheelScale",65,100,89,"%");h.slider(rows,"Длительность движения очереди","deWheelMotion",120,700,380," мс");return;}
+        if(n==16){link("Профиль движения","Без анимаций, быстрый, плавный, кинематографический",this::motionProfiles);return;}
+        if(n==1||n==3||n==8||n==15)return;
         LinearLayout sample=h.vertical();sample.setBackground(h.skin.sheet());h.add(rows,sample);
         Runnable draw=()->{
             sample.removeAllViews();if(n==13)sample.setBackground(h.shape(h.panel,h.designInt("deSheetRadius",24)));int gap=h.dp(h.designInt("deInset_"+route,12));
@@ -78,12 +120,13 @@ final class DeSettings {
         if(n==4||n==5){String kind=n==4?"Артисты":"Альбомы";h.audioValueSlider(rows,"Высота шапки",50,135,LibraryStyle.global(h,kind),v->v+"%",v->{h.libraryPrefs().edit().putInt("hero."+kind,v).apply();h.parkedFolders.clear();sample.setMinimumHeight(h.dp(v));});}
         if(n==13)h.audioValueSlider(rows,"Скругление окна",0,36,h.designInt("deSheetRadius",24),v->v+" dp",v->{h.prefs.edit().putInt("deSheetRadius",v).apply();draw.run();});else h.audioValueSlider(rows,"Размер заголовка",18,36,h.designInt("deTitle_"+route,26),v->v+" sp",v->{h.prefs.edit().putInt("deTitle_"+route,v).apply();draw.run();});
         h.audioValueSlider(rows,"Боковые отступы",0,28,h.designInt("deInset_"+route,12),v->v+" dp",v->{h.prefs.edit().putInt("deInset_"+route,v).apply();draw.run();});
+        if(n==2)DeHomeLayout.edit(h,rows,this::reload);
         if(n==7){
             h.audioValueSlider(rows,"Размер обложки",32,72,h.designInt("deQueueArt",48),v->v+" dp",v->{h.prefs.edit().putInt("deQueueArt",v).apply();draw.run();});
             h.audioValueSlider(rows,"Размер текста трека",12,22,h.designInt("deQueueText",15),v->v+" sp",v->{h.prefs.edit().putInt("deQueueText",v).apply();draw.run();});
         }
         h.add(rows,h.button("Восстановить параметры экрана",()->{
-            p.resetKeys(Arrays.asList("deTitle_"+route,"deInset_"+route,n==7?"deQueueArt":"",n==7?"deQueueText":"",n==13?"deSheetRadius":""));
+            p.resetKeys(Arrays.asList("deTitle_"+route,"deInset_"+route,n==7?"deQueueArt":"",n==7?"deQueueText":"",n==13?"deSheetRadius":"",n==2?"deHomeOrder":"",n==2?"deHomeHidden":""));
             if(n==4||n==5)p.resetLibraryHeader(n==4?"Артисты":"Альбомы");reload();
         }));
     }

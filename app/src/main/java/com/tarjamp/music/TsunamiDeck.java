@@ -108,7 +108,7 @@ final class TsunamiDeck {
  boolean shuffled;
  void centerQueue(){
    if(active<0||wheel.getWidth()<=0)return;
-   int side=dp(recentSize),margin=dp(6);
+   int side=dp(recentSize),margin=dp(Math.max(2,Math.min(18,host.designInt("deWheelGap",6))));
    int pad=Math.max(0,(wheel.getWidth()-side)/2-margin);
    wheelRow.setPadding(pad,0,pad,0);
    wheel.scrollTo(active*(side+2*margin),0);
@@ -138,7 +138,7 @@ final class TsunamiDeck {
    }
    active=DeThemeModel.reverseQueue(order,active);displayedSlots.addAll(order);
    recentHeading.setText("Очередь   ·   "+(at+1)+" / "+service.queue.size());
-   int side=dp(recentSize),margin=dp(6);
+   int side=dp(recentSize),margin=dp(Math.max(2,Math.min(18,host.designInt("deWheelGap",6))));
    android.graphics.ColorMatrix gray=new android.graphics.ColorMatrix();gray.setSaturation(0);
    android.graphics.ColorMatrixColorFilter mono=new android.graphics.ColorMatrixColorFilter(gray);
    for(int i=0;i<order.size();i++){
@@ -147,7 +147,7 @@ final class TsunamiDeck {
      image.setBackground(host.shape(0xff292936,12));image.setClipToOutline(true);
      image.setContentDescription((live?"Сейчас":past?"Прослушано":"Далее")+" · "+t.title+" · "+t.artist);
      host.loadThumb(image,t);if(past)image.setColorFilter(mono);else image.clearColorFilter();
-     image.setAlpha(past?.72f:1f);float scale=live?1.09f:.89f;image.setScaleX(scale);image.setScaleY(scale);
+     image.setAlpha(past?.72f:1f);float scale=live?1.09f:Math.max(.65f,Math.min(1f,host.designInt("deWheelScale",89)/100f));image.setScaleX(scale);image.setScaleY(scale);
      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(side,side);lp.gravity=Gravity.CENTER_VERTICAL;
      lp.leftMargin=lp.rightMargin=margin;wheelRow.addView(image,lp);
      image.setOnClickListener(v->{if(host.service!=service||slot>=service.queue.size()||service.queue.get(slot)!=t)return;
@@ -166,7 +166,7 @@ final class TsunamiDeck {
          float dx=prev==null?dp(24):prev[0]-(child.getLeft()-wheel.getScrollX());
          child.setTranslationX(Math.max(-wheel.getWidth(),Math.min(wheel.getWidth(),dx)));
          child.setAlpha(prev==null?0:prev[2]);child.setScaleX(prev==null?scale:prev[1]);child.setScaleY(child.getScaleX());
-         NativeMotion.transform(child,0,0,alpha,scale,host.motionTime(1f,260,480),null);
+         NativeMotion.transform(child,0,0,alpha,scale,Math.max(120,Math.min(700,host.designInt("deWheelMotion",host.motionTime(1f,260,480)))),null);
        }
        return true;
      }
@@ -177,6 +177,7 @@ final class TsunamiDeck {
    return v;
  }
  void buildLibrary(){
+   Map<String,List<View>> groups=new LinkedHashMap<>();int startIndex=0;
    FrameLayout banner=new FrameLayout(host);
    banner.setBackground(host.shape(0xff00ac41,20));banner.setClipToOutline(true);
    light=new CollectionMark(host);banner.addView(light,-1,-1);
@@ -191,7 +192,7 @@ final class TsunamiDeck {
    edge.setStroke(dp(1),0x51ffffff);banner.setForeground(edge);
    banner.setMinimumHeight(dp(74));banner.setContentDescription("Запустить волну");
    banner.setOnClickListener(v->host.startMix());host.press(banner);host.add(library,banner);
-   host.gap(library,20);
+   host.gap(library,20);startIndex=group(groups,"wave",startIndex);
    LinearLayout all=host.horizontal();all.setGravity(Gravity.CENTER_VERTICAL);
    all.addView(symbol("music",34),dp(68),dp(68));host.gap(all,12);
    LinearLayout words=host.vertical();LinearLayout title=host.horizontal();title.setGravity(Gravity.CENTER_VERTICAL);
@@ -202,8 +203,8 @@ final class TsunamiDeck {
    TextView total=host.text("",14,host.muted);total.setTag("collection-count:Треки");host.add(words,total);
    host.weighted(all,words);all.setOnClickListener(v->host.openCategory("Треки"));host.press(all);
    TextView search=host.glyph("search",host.fg,22,host::globalSearch);search.setContentDescription("Поиск по медиатеке");
-   all.addView(search,dp(44),dp(48));host.add(library,all);host.gap(library,9);
-   fresh=new CollectionStrip(host);host.add(library,fresh);host.gap(library,16);
+   all.addView(search,dp(44),dp(48));host.add(library,all);host.gap(library,9);startIndex=group(groups,"tracks",startIndex);
+   fresh=new CollectionStrip(host);host.add(library,fresh);host.gap(library,16);startIndex=group(groups,"recent",startIndex);
    String[] names={"Папки","Артисты","Альбомы","Плейлисты","Избранное"};
    for(int i=0;i<names.length;i++){
      String section=names[i];LinearLayout row=host.horizontal();row.setGravity(Gravity.CENTER_VERTICAL);
@@ -213,7 +214,7 @@ final class TsunamiDeck {
      TextView arrow=host.glyph("forward",host.muted,16,()->{});arrow.setClickable(false);arrow.setFocusable(false);
      row.addView(arrow,dp(35),dp(42));row.setOnClickListener(v->host.openCategory(section));host.press(row);host.add(library,row);
    }
-   host.gap(library,18);
+   host.gap(library,18);startIndex=group(groups,"categories",startIndex);
    LinearLayout stats=host.horizontal();stats.setBackground(host.shape(host.panel,18));
    String[] labels={"История","Частое","Статистика"};
    for(int i=0;i<3;i++){
@@ -221,11 +222,12 @@ final class TsunamiDeck {
      link.setOnClickListener(v->{host.statsTab=tab;host.go("stats");});host.press(link);
      stats.addView(link,new LinearLayout.LayoutParams(0,dp(50),1));
    }
-   host.add(library,stats);host.gap(library,14);
+   host.add(library,stats);host.gap(library,14);startIndex=group(groups,"stats",startIndex);
    shortcut("Музыкальные папки","folder",host::chooseRoot);
    shortcut("Обновить медиатеку","refresh",host::requestLibrary);
-   host.gap(library,12);host.add(library,host.button("↑  Вернуться к ЦУНАМИ",this::openWave));
+   host.gap(library,12);group(groups,"shortcuts",startIndex);View tail=host.button("↑  Вернуться к ЦУНАМИ",this::openWave);host.add(library,tail);DeHomeLayout.apply(host,library,groups,tail);
  }
+ int group(Map<String,List<View>> groups,String id,int start){ArrayList<View> views=new ArrayList<>();int end=library.getChildCount();for(int i=start;i<end;i++)views.add(library.getChildAt(i));groups.put(id,views);return end;}
  void shortcut(String name,String icon,Runnable action){
    LinearLayout line=host.horizontal();line.setGravity(Gravity.CENTER_VERTICAL);
    TextView mark=host.glyph(icon,host.muted,20,()->{});mark.setClickable(false);mark.setFocusable(false);

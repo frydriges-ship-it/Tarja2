@@ -3,9 +3,10 @@ import java.util.*;
 public final class DeThemeModelTest {
     private static void check(boolean value) { if (!value) throw new AssertionError(); }
     public static void main(String[] args) {
-        for (int i=0;i<4;i++) {
+        for (int i=0;i<DeThemeModel.COUNT;i++) {
             check(DeThemeModel.full(i)==(i==0||i==1));
-            check(DeThemeModel.light(i)==(i==1||i==3));
+            check(DeThemeModel.light(i)==(i%2==1));
+            check(DeThemeModel.name(i).endsWith(i%2==1?" Light":" Night"));
         }
         List<Integer> order=new ArrayList<>(Arrays.asList(5,4,3,2,1));
         int active=DeThemeModel.reverseQueue(order,2);

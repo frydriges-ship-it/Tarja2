@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, compose-classic, tarja-muse-native, tarja-muse-0395-tm, tsuna-ui-rebuild, tsuna-de]
+    branches: [main, compose-classic, tarja-muse-native, tarja-muse-0395-tm, tsuna-ui-rebuild, tsuna-de, tsuna-de-1.1]
 permissions:
   contents: read
 concurrency:
@@ -47,6 +47,11 @@ jobs:
           mkdir -p /tmp/tsunade-tests
           javac -encoding UTF-8 -d /tmp/tsunade-tests app/src/main/java/com/tarjamp/music/DeThemeModel.java tools/DeThemeModelTest.java
           java -cp /tmp/tsunade-tests com.tarjamp.music.DeThemeModelTest
+      - name: Test ReplayGain policy
+        run: |
+          mkdir -p /tmp/tsunade-rg-tests
+          javac -encoding UTF-8 -d /tmp/tsunade-rg-tests app/src/main/java/com/tarjamp/music/ReplayGainPolicy.java tools/ReplayGainPolicyTest.java
+          java -cp /tmp/tsunade-rg-tests com.tarjamp.music.ReplayGainPolicyTest
       - name: Test playback clock
         run: |
           mkdir -p /tmp/tarja-clock-tests
@@ -228,7 +233,7 @@ jobs:
           if-no-files-found: error
 
   classic-ui-smoke:
-    if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0395-tm' || github.ref == 'refs/heads/tsuna-ui-rebuild' || github.ref == 'refs/heads/tsuna-de'
+    if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0395-tm' || github.ref == 'refs/heads/tsuna-ui-rebuild' || github.ref == 'refs/heads/tsuna-de' || github.ref == 'refs/heads/tsuna-de-1.1'
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -269,7 +274,7 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swangle -noaudio -no-boot-anim -camera-back none
           script: |
-            python3 -c 'from pathlib import Path; import subprocess, sys; apks = list(Path("apk").glob("Tsuna-*.apk")); assert len(apks) == 1, apks; subprocess.run([sys.executable, "tools/verify_ui.py", str(apks[0])], check=True)'
+            python3 -c 'from pathlib import Path; import subprocess, sys; apks = list(Path("apk").glob("Tsuna-*.apk")); assert len(apks) == 1, apks; import os; extra = ["--de11"] if os.environ.get("GITHUB_REF", "").endswith("/tsuna-de-1.1") else []; subprocess.run([sys.executable, "tools/verify_ui.py", str(apks[0]), *extra], check=True)'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

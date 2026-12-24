@@ -41,21 +41,44 @@ def check_cover(name, channel):
 def dump(name):
     print("Hierarchy: "+name, flush=True)
     error = None
-    for _ in range(4):
+    traces = []
+    # UiAutomator sometimes returns 0 even when it cannot acquire an idle window.
+    # Check its actual output and the XML; never accept an empty hierarchy.
+    path = "/data/local/tmp/tsunade-window.xml"
+    for attempt in range(6):
         try:
-            adb("shell", "rm", "-f", "/sdcard/window.xml")
-            adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
-            data = adb("shell", "cat", "/sdcard/window.xml")
-            ET.fromstring(data)
+            adb("shell", "rm", "-f", path)
+            args = ["shell", "uiautomator", "dump"]
+            if attempt % 2:
+                args.append("--compressed")
+            output = adb(*args, path)
+            traces.append(f"{attempt+1}: {output.strip()}")
+            if "ERROR" in output.upper():
+                raise RuntimeError(output.strip())
+            data = adb("shell", "cat", path)
+            root = ET.fromstring(data)
+            if not any(n.get("package")==PACKAGE for n in root.iter("node")):
+                # The permission/immersive tutorial is a legitimate system window.
+                if not any(n.get("package") in ("android","com.android.permissioncontroller","com.google.android.permissioncontroller") for n in root.iter("node")):
+                    raise RuntimeError("No application or expected system nodes")
+            if attempt:
+                (OUT / (name+"-dump-retries.txt")).write_text("\n".join(traces), encoding="utf-8")
             break
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ET.ParseError) as e:
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ET.ParseError, RuntimeError) as e:
             error = e
-            time.sleep(1)
+            traces.append(repr(e))
+            time.sleep(1.2)
     else:
+        (OUT / (name+"-dump-errors.txt")).write_text("\n".join(traces), encoding="utf-8")
+        for label, args in [("window",("shell","dumpsys","window")),("activity",("shell","dumpsys","activity","activities")),("media",("shell","dumpsys","media_session")),("events",("logcat","-d","-b","events"))]:
+            try:
+                (OUT / (name+"-"+label+".txt")).write_text(adb(*args),encoding="utf-8")
+            except Exception as diagnostic:
+                print("Diagnostic capture failed:",repr(diagnostic))
         shot(name+"-dump-failed")
         raise AssertionError("UI hierarchy unavailable: "+name) from error
     (OUT / (name + ".xml")).write_text(data, encoding="utf-8")
-    return ET.fromstring(data)
+    return root
 
 def label_matches(node, label):
     for value in (node.get("text",""), node.get("content-desc","")):
@@ -589,6 +612,34 @@ try:
     alive()
     shot("14-cached-restart")
     print("Classic signed APK install, navigation and MediaSession playback checks passed")
+    if len(sys.argv)>2 and sys.argv[2]=="--de11":
+        # Fresh catalog and real playback above are unchanged; now check every profile and screenshot.
+        themes = [family+" "+palette for family in ("DeBoobs","DeTits","DeGlass","DeAnalog","DeCinema","DeMinimal","DeSpectrum") for palette in ("Night","Light")]
+        def scroll_label(name,label):
+            for attempt in range(7):
+                root=dump(name+"-"+str(attempt))
+                if has_label(root,label): return root
+                adb("shell","input","swipe","360","1190","360","440","450")
+                time.sleep(.65)
+            raise AssertionError("Profile not found: "+label)
+        for i,theme in enumerate(themes):
+            tag="15-theme-"+str(i)
+            tap_label(wait_label(tag+"-settings","Настройки"),"Настройки")
+            tap_label(wait_label(tag+"-hub","Настройки интерфейса"),"Настройки интерфейса")
+            tap_label(scroll_label(tag+"-choose",theme),theme)
+            wait_label(tag+"-profile",theme)
+            shot(tag+"-profile")
+            for _ in range(3):
+                adb("shell","input","keyevent","4")
+                time.sleep(.75)
+            tap_label(wait_label(tag+"-mini","Открыть плеер"),"Открыть плеер")
+            wait_label(tag+"-player","Обложка плеера")
+            shot(tag+"-player")
+            adb("shell","input","keyevent","4")
+            time.sleep(.9)
+            alive()
+        print("All 14 player theme screens opened on emulator")
+
 
 finally:
     try:

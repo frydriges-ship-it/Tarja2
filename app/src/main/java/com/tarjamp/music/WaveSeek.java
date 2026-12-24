@@ -20,13 +20,14 @@ final class WaveSeek extends SeekBar{
  boolean needsPeaks(){return waveStyle&&mode!=3&&mode!=6&&mode!=9;}
  @Override protected void onDetachedFromWindow(){if(tracking){tracking=false;timeline.cancel();if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);if(cancelCallback!=null)cancelCallback.run();}if(revealMotion!=null){revealMotion.cancel();revealMotion=null;}if(peakMotion!=null){peakMotion.cancel();peakMotion=null;}previousPeaks=null;peakBlend=1;super.onDetachedFromWindow();}
  void setPlayback(int position,int duration,boolean active,float speed){setPlayback(position,duration,active,speed,0);}
+ long accessibilityProgressAt;
  void setPlayback(int position,int duration,boolean active,float speed,long id){
    long now=android.os.SystemClock.uptimeMillis();boolean changed=playbackId!=id||playDuration!=duration;
    if(!changed&&!active&&!playing&&!tracking&&playPos==position&&playSpeed==speed)return;
    boolean cancelled=timeline.update(id,position,duration,active,speed,now);
    playbackId=id;playDuration=duration;playPos=position;playAt=now;playing=active;playSpeed=speed;
    if(cancelled){tracking=false;moved=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);if(cancelCallback!=null)cancelCallback.run();}
-   if(!tracking){int value=Math.round(timeline.position(now)*getMax());if(getProgress()!=value)setProgress(value);}
+   if(!tracking&&(changed||!active||now-accessibilityProgressAt>=2000)){accessibilityProgressAt=now;int value=Math.round(timeline.position(now)*getMax());if(getProgress()!=value)setProgress(value);}
    postInvalidateOnAnimation();
  }
  float touchFraction(float x){float inset=Math.max(9,thumbSize+3)*getResources().getDisplayMetrics().density;return (x-inset)/Math.max(1,getWidth()-2*inset);}
