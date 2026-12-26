@@ -2,12 +2,12 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, compose-classic, tarja-muse-native, tarja-muse-0395-tm, tsuna-ui-rebuild, tsuna-de, tsuna-de-1.1, tsuna-de-1.1.1, tsuna-de-1.2, tsuna-de-1.2.1, tsuna-de-1.3]
+    branches: [main, compose-classic, tarja-muse-native, tarja-muse-0395-tm, tsuna-ui-rebuild, tsuna-de, tsuna-de-1.1, tsuna-de-1.1.1, tsuna-de-1.2, tsuna-de-1.2.1, tsuna-de-1.3, tsuna-de-1.4]
 permissions:
   contents: read
 concurrency:
   group: android-apk-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/tsuna-de-1.2.1' || github.ref == 'refs/heads/tsuna-de-1.3' }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/tsuna-de-1.2.1' || github.ref == 'refs/heads/tsuna-de-1.3' || github.ref == 'refs/heads/tsuna-de-1.4' }}
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -67,6 +67,11 @@ jobs:
           mkdir -p /tmp/tsunade-eq-tests
           javac -encoding UTF-8 -d /tmp/tsunade-eq-tests app/src/main/java/com/tarjamp/music/DeBiquad.java app/src/main/java/com/tarjamp/music/DeAutoEq.java tools/DeBiquadTest.java
           java -cp /tmp/tsunade-eq-tests com.tarjamp.music.DeBiquadTest
+      - name: Test crossfade continuity and headroom
+        run: |
+          mkdir -p /tmp/tsuna-crossfade
+          javac -encoding UTF-8 -d /tmp/tsuna-crossfade app/src/main/java/com/tarjamp/music/FadeCurve.java tools/CrossfadeContinuityTest.java
+          java -cp /tmp/tsuna-crossfade com.tarjamp.music.CrossfadeContinuityTest
       - name: Test playback clock
         run: |
           mkdir -p /tmp/tarja-clock-tests
@@ -248,7 +253,7 @@ jobs:
           if-no-files-found: error
 
   classic-ui-smoke:
-    if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0395-tm' || github.ref == 'refs/heads/tsuna-ui-rebuild' || github.ref == 'refs/heads/tsuna-de' || github.ref == 'refs/heads/tsuna-de-1.1' || github.ref == 'refs/heads/tsuna-de-1.1.1' || github.ref == 'refs/heads/tsuna-de-1.2' || github.ref == 'refs/heads/tsuna-de-1.2.1' || github.ref == 'refs/heads/tsuna-de-1.3'
+    if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0395-tm' || github.ref == 'refs/heads/tsuna-ui-rebuild' || github.ref == 'refs/heads/tsuna-de' || github.ref == 'refs/heads/tsuna-de-1.1' || github.ref == 'refs/heads/tsuna-de-1.1.1' || github.ref == 'refs/heads/tsuna-de-1.2' || github.ref == 'refs/heads/tsuna-de-1.2.1' || github.ref == 'refs/heads/tsuna-de-1.3' || github.ref == 'refs/heads/tsuna-de-1.4'
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 40
