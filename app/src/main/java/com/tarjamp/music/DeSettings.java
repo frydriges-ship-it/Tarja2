@@ -19,14 +19,14 @@ final class DeSettings {
         ScrollView scroll=new ScrollView(h);rows=h.vertical();rows.setPadding(h.dp(6),h.dp(8),h.dp(6),h.dp(16));scroll.addView(rows);h.body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         if(h.hubGroup==THEMES)themes();else if(h.hubGroup==PROFILE)profile();else screen(FIRST-h.hubGroup);
     }
-    static void open(MainActivity h,int route){h.hubGroup=route;h.editorTab=-1;h.hubQuery="";h.hubY=0;h.transitionDirection=1;h.build();}
+    static void open(MainActivity h,int route){if(h.hubGroup!=route)h.settingsHubBack.push(h.hubGroup);h.hubGroup=route;h.editorTab=-1;h.hubQuery="";h.hubY=0;h.transitionDirection=1;h.build();}
     void link(String label,String detail,Runnable action){h.add(rows,h.settingsLink("forward",label,detail,action));}
     void reload(){h.loadDesign();h.applyWindowBehavior();h.transitionDirection=0;h.build();}
     void themes(){
         h.add(rows,h.text("Две компоновки · светлая и тёмная. Все размеры, эффекты и расположение редактируются отдельно.",14,h.muted));
         for(int i=0;i<DeProfiles.NAMES.length;i++){
             int id=i;link(DeProfiles.NAMES[i],(id==p.active()?"Активная · ":"")+DeThemeModel.FAMILIES[DeThemeModel.family(id)]+(DeProfiles.light(id)?" · светлая":" · тёмная"),()->{
-                p.select(id);h.hubGroup=PROFILE;h.loadDesign();h.applyWindowBehavior();h.renderedScreen="";h.build();
+                p.select(id);h.settingsHubBack.push(h.hubGroup);h.hubGroup=PROFILE;h.loadDesign();h.applyWindowBehavior();h.renderedScreen="";h.build();
             });
         }
         h.add(rows,h.text("Выбранная тема применяется сразу. Изменения каждой темы остаются в её собственном профиле.",13,h.muted));
@@ -103,7 +103,7 @@ final class DeSettings {
         for(int tab:TABS[n])link(h.editorNames[tab],"Редактор с предпросмотром",()->{h.settingsScroll.remove(tab);h.openEditorTab(tab);});
         if(n==14){link("Конструктор виджетов","Макеты и слои установленных виджетов",()->WidgetStudio.open(h));return;}
         if(n==0)return;
-        if(n==6){h.slider(rows,"Расстояние между обложками","deWheelGap",2,18,6," dp");h.slider(rows,"Масштаб соседних обложек","deWheelScale",65,100,89,"%");h.slider(rows,"Длительность движения очереди","deWheelMotion",120,700,380," мс");return;}
+        if(n==6)return;
         if(n==16){link("Профиль движения","Без анимаций, быстрый, плавный, кинематографический",this::motionProfiles);return;}
         if(n==1||n==3||n==8||n==15)return;
         LinearLayout sample=h.vertical();sample.setBackground(h.skin.sheet());h.add(rows,sample);
