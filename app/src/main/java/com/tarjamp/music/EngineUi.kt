@@ -1,3 +1,5 @@
+@file:Suppress("EXPOSED_PARAMETER_TYPE", "EXPOSED_PROPERTY_TYPE", "EXPOSED_RETURN_TYPE")
+
 package com.tarjamp.music
 
 import android.graphics.Bitmap
@@ -45,6 +47,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
 import java.util.function.Consumer
 import kotlinx.coroutines.flow.collect
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -80,7 +84,7 @@ object EngineUi {
                                     AndroidView(factory = { ctx ->
                                         ImageView(ctx).apply {
                                             scaleType = ImageView.ScaleType.CENTER_INSIDE
-                                            setImageDrawable(PlayerIcon(entry.icon, h.accent, h.dp(24)))
+                                            setImageDrawable(PlayerIcon(entry.icon, h.accent, h.dp(24f)))
                                             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
                                         }
                                     }, modifier = Modifier.size(32.dp))
@@ -128,7 +132,7 @@ object EngineUi {
                         items(photos, key = { it.url }) { photo ->
                             Column(Modifier.fillMaxWidth().clickable { selected.accept(photo) }) {
                                 AsyncImage(
-                                    model = ImageRequest.Builder(LocalContext.current).data(photo.thumb).crossfade(true).build(),
+                                    model = ImageRequest.Builder(LocalContext.current).data(photo.thumb).httpHeaders(NetworkHeaders.Builder().set("User-Agent",OnlineArt.AGENT).build()).crossfade(true).build(),
                                     contentDescription = photo.title,
                                     modifier = Modifier.fillMaxWidth().aspectRatio(1f)
                                         .clip(RoundedCornerShape(12.dp)).background(Color(h.panel)),
@@ -167,7 +171,7 @@ object EngineUi {
                                 androidx.compose.foundation.Image(image.asImageBitmap(), null, Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                             } else if (image != null) {
-                                AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(image).crossfade(true).build(),
+                                AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(image).httpHeaders(NetworkHeaders.Builder().set("User-Agent",OnlineArt.AGENT).build()).crossfade(true).build(),
                                     contentDescription = "Фото артиста ${index + 1}", modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                             }
