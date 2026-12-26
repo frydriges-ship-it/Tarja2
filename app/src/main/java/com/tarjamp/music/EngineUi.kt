@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.activity.ComponentDialog
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,12 +121,14 @@ object EngineUi {
         }
 
     /** The grid receives metadata immediately. Coil independently loads only visible thumbnails. */
-    class PhotoGrid(private val h: MainActivity, private val selected: Consumer<PhotoCatalog.Photo>) {
+    class PhotoGrid(private val h: MainActivity, dialog: ComponentDialog, private val selected: Consumer<PhotoCatalog.Photo>) {
+        private var closed = false
         private var photoItems by mutableStateOf<List<PhotoCatalog.Photo>>(emptyList())
         val view = ComposeView(h).apply {
-            setViewTreeLifecycleOwner(h)
-            setViewTreeSavedStateRegistryOwner(h)
+            setViewTreeLifecycleOwner(dialog)
+            setViewTreeSavedStateRegistryOwner(dialog)
             setViewTreeViewModelStoreOwner(h)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 Scheme(h) {
                     LazyVerticalGrid(columns = GridCells.Adaptive(140.dp),
@@ -151,7 +155,8 @@ object EngineUi {
                 }
             }
         }
-        fun setPhotos(value: List<PhotoCatalog.Photo>) { photoItems = value.toList() }
+        fun setPhotos(value: List<PhotoCatalog.Photo>) { if (!closed) photoItems = value.distinctBy { it.url }.take(240) }
+        fun close() { closed = true; view.disposeComposition() }
     }
 
     /** Real pager follows the finger and uses Foundation snap/fling; dots follow settled page. */
