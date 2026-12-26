@@ -38,7 +38,7 @@ final class TsunamiDeck {
    first.addView(hero,new LinearLayout.LayoutParams(-1,0,1));recentSize=host.designInt("tsunamiRecentSize",62);
    if(host.designFlag("tsunamiRecentWheel",true)){
      queuePanel=host.vertical();queuePanel.setClipChildren(true);first.addView(queuePanel,new LinearLayout.LayoutParams(-1,0));recentHeading=host.text("Очередь",14,Color.WHITE);recentHeading.setPadding(dp(16),0,dp(16),dp(4));recentHeading.setTypeface(FontCatalog.medium(host.fontStyle));host.add(queuePanel,recentHeading);
-     wheel=new HorizontalScrollView(host);wheel.setHorizontalScrollBarEnabled(false);wheel.setClipToPadding(false);wheel.setFillViewport(false);wheel.setOverScrollMode(View.OVER_SCROLL_NEVER);wheelRow=host.horizontal();wheelRow.setGravity(Gravity.CENTER_VERTICAL);wheel.addView(wheelRow,new FrameLayout.LayoutParams(-2,-1));queuePanel.addView(wheel,new LinearLayout.LayoutParams(-1,dp(recentSize+16)));
+     wheel=new HorizontalScrollView(host);wheel.setHorizontalScrollBarEnabled(false);wheel.setClipToPadding(false);wheel.setFillViewport(false);wheel.setOverScrollMode(View.OVER_SCROLL_NEVER);wheelRow=host.horizontal();wheelRow.setGravity(Gravity.CENTER_VERTICAL);wheelRow.setClipChildren(false);wheelRow.setClipToPadding(false);wheel.addView(wheelRow,new FrameLayout.LayoutParams(-2,-1));queuePanel.addView(wheel,new LinearLayout.LayoutParams(-1,dp(recentSize+16)));
      wheel.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)centerQueue();});
      wheel.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN){wheelBrowsing=true;for(int i=0;i<wheelRow.getChildCount();i++){View child=wheelRow.getChildAt(i);NativeMotion.cancelView(child);child.setTranslationX(0);}updateWheelFocus();}return false;});
      wheel.setOnScrollChangeListener((v,x,y,ox,oy)->{if(wheelBrowsing)updateWheelFocus();});
@@ -116,7 +116,7 @@ final class TsunamiDeck {
  void updateWheelFocus(){
    float center=wheel.getScrollX()+wheel.getWidth()*.5f;
    float step=dp(recentSize+2*Math.max(2,Math.min(18,host.designInt("deWheelGap",6))));
-   for(int i=0;i<wheelRow.getChildCount();i++){View child=wheelRow.getChildAt(i);float dist=Math.min(1f,Math.abs((child.getLeft()+child.getRight())*.5f-center)/Math.max(1,step*2));float scale=1.09f-(1.09f-Math.max(.65f,Math.min(1f,host.designInt("deWheelScale",89)/100f)))*dist;child.setScaleX(scale);child.setScaleY(scale);}
+   for(int i=0;i<wheelRow.getChildCount();i++){View child=wheelRow.getChildAt(i);float dist=Math.min(1f,Math.abs((child.getLeft()+child.getRight())*.5f-center)/Math.max(1,step*2));float scale=1.09f-(1.09f-Math.max(.65f,Math.min(1f,host.designInt("deWheelScale",89)/100f)))*dist;child.setScaleX(scale);child.setScaleY(scale);float signed=Math.max(-1,Math.min(1,((child.getLeft()+child.getRight())*.5f-center)/Math.max(1,step*2)));child.setRotationY(-signed*16);child.setTranslationZ(dp(6*(1-dist)));}
  }
  void centerQueue(){
    if(active<0||wheel.getWidth()<=0)return;
@@ -132,7 +132,7 @@ final class TsunamiDeck {
        trailSize==service.playedTrail.size()&&trailHead==service.playedTrail.peek()))return;
    boolean animate=boundService==service&&selectedTrack!=null&&now!=null&&host.motionFor("screenMotion")&&wheel.getWidth()>0;
    Map<Integer,float[]> old=new HashMap<>();Map<Integer,ImageView> reusable=new HashMap<>();
-   for(int i=0;i<wheelRow.getChildCount();i++){View v=wheelRow.getChildAt(i);if(i<displayedSlots.size()){int slot=displayedSlots.get(i);if(animate)old.put(slot,new float[]{v.getX()-wheel.getScrollX(),v.getScaleX(),v.getAlpha()});if(v instanceof ImageView)reusable.put(slot,(ImageView)v);}NativeMotion.cancelView(v);}
+   for(int i=0;i<wheelRow.getChildCount();i++){View v=wheelRow.getChildAt(i);if(i<displayedSlots.size()){int slot=displayedSlots.get(i);if(animate)old.put(slot,new float[]{v.getX()-wheel.getScrollX(),v.getScaleX(),v.getAlpha(),v.getRotationY(),v.getTranslationZ()});if(v instanceof ImageView)reusable.put(slot,(ImageView)v);}NativeMotion.cancelView(v);}
    int generation=++queueAnimationGeneration;
    wheelBrowsing=false;boundService=service;position=at;selectedTrack=now;wheelRow.removeAllViews();displayedSlots.clear();active=-1;
    if(now==null){recentHeading.setText("Очередь пуста");wheelRow.setPadding(0,0,0,0);return;}
@@ -159,7 +159,10 @@ final class TsunamiDeck {
    for(int i=0;i<order.size();i++){
      int slot=order.get(i);Track t=service.queue.get(slot);boolean live=i==active,past=i<active;
      ImageView existing=reusable.get(slot);ImageView image=existing==null?new ImageView(host):existing;image.setTranslationX(0);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-     image.setBackground(host.shape(0xff292936,12));image.setClipToOutline(true);
+     image.setBackground(host.shape(0xff292936,12));image.setClipToOutline(true);image.setCameraDistance(dp(1000));
+     android.graphics.drawable.GradientDrawable edge=host.shape(android.graphics.Color.TRANSPARENT,12);
+     edge.setStroke(Math.max(1,dp(live?1.5f:.65f)),live?host.blend(host.accent,Color.WHITE,.45f):0x35ffffff);image.setForeground(edge);
+     image.setRotationY(live?0:i<active?13:-13);image.setTranslationZ(dp(live?6:1));
      image.setContentDescription((live?"Сейчас":past?"Прослушано":"Далее")+" · "+t.title+" · "+t.artist);
      host.loadThumb(image,t);if(past)image.setColorFilter(mono);else image.clearColorFilter();
      image.setAlpha(past?.72f:1f);float scale=live?1.09f:Math.max(.65f,Math.min(1f,host.designInt("deWheelScale",89)/100f));image.setScaleX(scale);image.setScaleY(scale);
@@ -176,12 +179,12 @@ final class TsunamiDeck {
        if(generation!=queueAnimationGeneration||host.destroyed)return true;
        centerQueue();
        if(animate)for(int i=0;i<wheelRow.getChildCount();i++){
-         View child=wheelRow.getChildAt(i);float scale=child.getScaleX(),alpha=child.getAlpha();
+         View child=wheelRow.getChildAt(i);float scale=child.getScaleX(),alpha=child.getAlpha(),rotation=child.getRotationY(),z=child.getTranslationZ();
          float[] prev=old.get(displayedSlots.get(i));
          float dx=prev==null?dp(24):prev[0]-(child.getLeft()-wheel.getScrollX());
          child.setTranslationX(Math.max(-wheel.getWidth(),Math.min(wheel.getWidth(),dx)));
-         child.setAlpha(prev==null?0:prev[2]);child.setScaleX(prev==null?scale:prev[1]);child.setScaleY(child.getScaleX());
-         NativeMotion.transform(child,0,0,alpha,scale,Math.max(120,Math.min(700,host.designInt("deWheelMotion",host.motionTime(1f,260,480)))),null);
+         child.setAlpha(prev==null?0:prev[2]);child.setScaleX(prev==null?scale:prev[1]);child.setScaleY(child.getScaleX());child.setRotationY(prev==null?rotation:prev[3]);child.setTranslationZ(prev==null?z:prev[4]);
+         NativeMotion.transformDepth(child,0,0,alpha,scale,rotation,z,Math.max(120,Math.min(700,host.designInt("deWheelMotion",host.motionTime(1f,260,480)))));
        }
        return true;
      }
