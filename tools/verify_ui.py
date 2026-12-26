@@ -309,6 +309,7 @@ try:
     alive()
     shot("02-library")
     library = wait_label("02-library","Папки")
+    print("STARTUP VERIFIED: player launched and library opened", flush=True)
     expected_dock=dock_bounds(library)
     if has_label(library,"0 треков"):
         print("Initial library still loading; requesting indexed refresh")
