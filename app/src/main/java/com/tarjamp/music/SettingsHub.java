@@ -72,44 +72,52 @@ final class SettingsHub {
     }
     int dp(int n){return h.dp(n);}
     void catalogue(){
-        new Group("eq","Звук","Эквалайзер и переходы")
-            .item("Переходы между треками","Кроссфейд, длительность и кривые",h::transitionControls)
+        new Group("eq","Звук","Обработка и порядок воспроизведения")
             .item("Эквалайзер","Частоты, пресеты, баланс и аудиодвижок",()->h.go("eq"))
+            .item("Переходы между треками","Кроссфейд и бесшовное воспроизведение",h::transitionControls)
             .item("Глубина случайности очереди","Перемешивание от 0 до 100%",h::shuffleDepthDialog)
+            .item("ReplayGain","Нормализация громкости",()->DeAudioDiagnostics.replayGain(h))
             .item("Таймер сна","Остановить музыку через заданное время",h::sleepDialog)
-            .item("Диагностика аудиотракта","Исходный файл, DSP и доступные аудиоустройства",h::showOutputInfo)
-            .item("ReplayGain","Режим, предусиление и Peak",()->DeAudioDiagnostics.replayGain(h));
-        new Group("play","Плеер","Обложка, кнопки и текст песни")
-            .tab(1,"Зеркало, стекло и размер обложки")
-            .tab(3,"Кнопки и быстрые действия").tab(4,"Волна и ползунок")
-            .tab(7,"Мини-плеер и нижнее меню").tab(11,"Синхронизация и оформление")
-            .tab(10,"Порядок и интервалы блоков");
-        new Group("mix","ЦУНАМИ","Подборки и сила перемешивания")
-            .item("Случайность","От знакомого порядка до полного перемешивания",h::randomnessDialog)
+            .item("Диагностика аудиотракта","Исходный файл, DSP и устройство вывода",h::showOutputInfo);
+        new Group("play","Плеер","Обложка, кнопки, текст и расположение")
+            .item("Быстрая настройка плеера","Выбрать компоновку, материал и посмотреть переходы",()->new AppearanceStudio(h))
+            .tab(1,"Размер при воспроизведении и паузе, отражение и эффекты")
+            .tab(2,"Название, артист и сведения о файле")
+            .tab(3,"Транспорт, дополнительные действия и значки")
+            .tab(4,"Шкала времени и визуализация")
+            .tab(10,"Перетащи блоки на предпросмотре")
+            .tab(11,"Поиск, сохранение и синхронизация текста");
+        new Group("mix","ЦУНАМИ","Портал, очередь и подбор музыки")
+            .item("Редактор портала","Графика, реакция на звук, обложка и отражение",()->h.openEditorTab(8))
             .item("Фильтры волны","Жанры, темп, годы и настроение",h::tsunamiAllFilters)
             .item("Правила для папок","Языки и жанры",h::waveFolderRules)
-            .item("Анализ музыки","Когда определять темп и настроение",this::analysis)
-            .tab(8,"Оформление экрана волны");
-        new Group("search","Открытия","Похожие артисты, релизы и Murglar")
+            .item("Анализ музыки","Когда определять темп и настроение",this::analysis);
+        new Group("search","Онлайн","Источники музыки и музыкальные открытия")
             .item("Музыка из интернета",TsunaCatalog.enabled(h)?"Подключена":"Отключена",()->{
                 TsunaCatalog.setEnabled(h,!TsunaCatalog.enabled(h));groups.clear();catalogue();render();
             })
             .item("Источники Murglar","Подключить папки и сервисы",()->MurglarFeed.settings(h))
+            .item("Сервисы Murglar","Открыть доступные каталоги",()->ServiceLibrary.show(h))
             .item("Новые релизы","Избранные исполнители",()->TsunaDiscovery.showReleases(h))
             .item("Хочу послушать","Сохранённые рекомендации",()->TsunaDiscovery.saved(h));
-        new Group("folder","Медиатека","Музыкальные папки и списки")
+        new Group("folder","Медиатека","Файлы, карточки и поведение списков")
             .item("Музыкальные папки","Выбрать корневую папку",h::chooseRoot)
             .item("Обновить медиатеку","Проверить аудиофайлы",h::requestLibrary)
             .tab(6,"Сетка, строки и обложки")
-            .item("Восстановление файлов","Резервные копии тегов",()->h.tagEditor.recoveryMenu());
-        new Group("editor","Внешний вид","Цвета, шрифты и движения")
-            .tab(0,"Палитра, фон и стекло").tab(2,"Типографика и данные трека")
-            .tab(5,"Анимации и вибрация").tab(13,"Жесты и удержания")
-            .item("Значок приложения","Оформление Tsuna",()->LauncherIconPicker.show(h));
-        new Group("menu","Приложение","Запуск, виджеты и резервные копии")
+            .item("Страница исполнителя","Высота, заголовок и отступы",()->DeSettings.open(h,DeSettings.FIRST-4))
+            .item("Страница альбома","Высота, заголовок и отступы",()->DeSettings.open(h,DeSettings.FIRST-5));
+        new Group("editor","Внешний вид","Темы, палитра, шрифты и движения")
+            .item("Темы и пресеты",h.deProfiles.name(),()->DeSettings.open(h,DeSettings.THEMES))
+            .item("Мои пресеты","Сохранение, экспорт и восстановление",()->DeSettings.open(h,DeSettings.PROFILE))
+            .tab(0,"Цвета, шрифты и материалы")
+            .tab(5,"Плавность, переходы и вибрация")
+            .tab(7,"Мини-плеер и нижнее меню")
+            .tab(13,"Жесты и удержания")
+            .item("Значок приложения","Оформление ярлыка Tsuna",()->LauncherIconPicker.show(h));
+        new Group("menu","Приложение","Запуск, виджеты и данные")
             .tab(12,"Начальный экран и системные панели").tab(14,"Уведомления и виджеты")
-            .item("Профили оформления","Сохранение, восстановление и экспорт",()->DeSettings.open(h,DeSettings.PROFILE))
-            .item("Подробные настройки",h.prefs.getBoolean("tsunaAdvanced",false)?"Включены":"Выключены",()->{
+            .item("Восстановление файлов","Резервные копии тегов",()->h.tagEditor.recoveryMenu())
+            .item("Подробные параметры",h.prefs.getBoolean("tsunaAdvanced",false)?"Включены":"Выключены",()->{
                 h.prefs.edit().putBoolean("tsunaAdvanced",!h.prefs.getBoolean("tsunaAdvanced",false)).apply();
                 groups.clear();catalogue();render();
             });
@@ -145,85 +153,16 @@ final class SettingsHub {
         });
         h.add(list,sw);
     }
-    int expandedGroup=-1;
     void direct(int id){
-        switch(id){
-            case 0:
-                section("Воспроизведение");
-                flag("Предыдущий трек с начала","previousRestart",true);
-                break;
-            case 1:
-                h.add(list,h.settingsLink("editor","Редактор плеера","Компоновка, обложка, кнопки и предпросмотр",()->DeSettings.open(h,DeSettings.FIRST)));
-                section("Обложка");
-                if(!h.fullBleed())range("Размер обложки","playingArtSize",45,120,86,"%");
-                range("Размер на паузе","pausedArtSize",45,120,95,"%");
-                range("Смена обложки","artTransitionMs",240,1000,540," мс");
-                if(!h.fullBleed())range("Скругление","radius",0,60,16," dp");
-                section("Отражение");
-                range("Яркость","playerMirrorOpacity",0,100,55,"%");
-                range("Глубина","playerMirrorDepth",0,100,22,"%");range("Сдвиг вниз","playerMirrorOffset",0,90,0," dp");range("Растушёвка обложки","coverBottomFade",0,100,0,"%");
-                range("Рассеивание","playerMirrorDiffusion",0,100,70,"%");
-                section("Под обложкой");
-                flag("Фото исполнителя","artistPhoto",true);
-                flag("Название альбома","showAlbum",true);
-                flag("Громкость","playerVolume",false);
-                flag("Формат и битрейт","audioInfoVisible",true);
-                flag("Следующий трек","upNextVisible",true);
-                break;
-            case 2:
-                section("Портал ЦУНАМИ");
-                h.add(list,h.settingsLink("mix","Редактор портала","Обложка, волны, информация и очередь",()->h.openEditorTab(8)));
-                section("Подбор треков");
-                range("Степень случайности","waveRandomness",0,100,35,"%");
-                LinearLayout modes=h.horizontal();
-                String[] labels={"Близкое","Микс","Хаос"};
-                int[] amounts={10,45,100};
-                for(int i=0;i<3;i++){
-                    final int n=i;
-                    h.weighted(modes,h.button(labels[i],()->{
-                        h.prefs.edit().putInt("waveRandomness",amounts[n]).apply();render();
-                    }));
-                }
-                h.add(list,modes);
-                h.gap(list,8);
-                h.add(list,h.text("Слева больше знакомых треков. Справа порядок почти случайный. Новая очередь появится после встряхивания.",13,h.muted));
-                break;
-            case 3:
-                section("Подключения");
-                h.add(list,h.settingsLink("folder","Сервисы Murglar","Открыть папки и послушать фрагменты",()->ServiceLibrary.show(h)));
-                break;
-            case 4:
-                section("Высота шапок");
-                h.add(list,h.text("100% — исходный размер. Индивидуальная высота настраивается внутри раздела через «Вид списка».",13,h.muted));
-                for(String kind:LibraryStyle.HEADER_KINDS){
-                    h.audioValueSlider(list,kind,50,135,LibraryStyle.global(h,kind),n->n+"%",n->{
-                        h.libraryPrefs().edit().putInt("hero."+kind,n).apply();h.parkedFolders.clear();
-                    });
-                }
-                h.add(list,h.button("Вернуть размеры по умолчанию",()->{
-                    for(String kind:LibraryStyle.HEADER_KINDS)h.libraryPrefs().edit().remove("hero."+kind).apply();
-                    render();
-                }));
-                section("Список");
-                flag("Открывать плеер при выборе трека","openPlayerOnTrackTap",false);
-                range("Размер названий","listText",12,22,16," sp");
-                range("Скругление обложек","listRadius",0,28,14," dp");
-                break;
-            case 5:
-                section("Фон и текст");
-                flag("Цвета обложки","artColors",true);
-                range("Затемнение","dim",0,100,65,"%");
-                range("Размер названия","textSize",16,32,25," sp");
-                section("Движение");
-                flag("Анимации","motion",true);
-                flag("Свайп назад","screenSwipeBack",true);
-                range("Длительность","motionDuration",120,600,300," мс");
-                break;
-            case 6:
-                section("Экран");
-                flag("Не выключать экран","keepScreen",false);
-                flag("Подписи скрыты в нижнем меню","navIconsOnly",true);
-                break;
+        if(id==2){
+            section("Подбор треков");
+            range("Степень случайности","waveRandomness",0,100,35,"%");
+        }
+        if(id==4){
+            section("Шапка папок");
+            h.audioValueSlider(list,"Высота шапки папок",50,135,LibraryStyle.global(h,"Папки"),n->n+"%",n->{h.libraryPrefs().edit().putInt("hero.Папки",n).apply();h.parkedFolders.clear();});
+            section("Поведение списка");
+            flag("Открывать плеер при выборе трека","openPlayerOnTrackTap",false);
         }
     }
     void open(int id){
@@ -236,65 +175,38 @@ final class SettingsHub {
         boolean inside=q.isEmpty()&&h.hubGroup>=0&&h.hubGroup<groups.size();
         heading.setText(inside?groups.get(h.hubGroup).name:"Настройки");
         search.setVisibility(inside?View.GONE:View.VISIBLE);
-        if(q.isEmpty()&&!inside){
-            h.add(list,h.settingsLink("editor","Настройки интерфейса",h.deProfiles.name(),()->DeSettings.open(h,DeSettings.THEMES)));
-            h.add(list,h.settingsLink("editor","Оформление","Предпросмотр компоновки и переходов",()->new AppearanceStudio(h)));h.recentSettings(list,null);
-            h.gap(list,8);
-        }
         if(inside){
-            int id=h.hubGroup;
-            Group g=groups.get(id);
-            if(id==0||id==3||id==4)for(Entry e:g.entries)
-                h.add(list,h.settingsLink("forward",e.title,e.detail,e.open));
-            direct(id);
-            if(id!=0&&id!=3&&id!=4){
-                if(id==1){
-                    boolean expanded=expandedGroup==id;
-                    h.add(list,h.settingsLink("editor",expanded?"Свернуть":"Подробные настройки",g.caption,()->{
-                        expandedGroup=expanded?-1:id;render();if(h.motion){list.setAlpha(.65f);NativeMotion.transform(list,0,0,1,1,230,null);}
-                    }));
-                    if(!expanded)return;
-                }else section(id==2?"Выбор музыки и вид волны":id==5?"Стиль и управление":"Система");
-                for(Entry e:g.entries){
-                    if(id==2&&e.title.equals("Случайность"))continue;
-                    h.add(list,h.settingsLink("forward",e.title,e.detail,e.open));
-                }
+            Group g=groups.get(h.hubGroup);
+            for(Entry e:g.entries)h.add(list,h.settingsLink(g.icon,e.title,e.detail,e.open));
+            direct(h.hubGroup);
+            return;
+        }
+        int[] order={5,1,2,4,0,3,6};
+        HashSet<String> seen=new HashSet<>();
+        if(q.isEmpty()){
+            h.recentSettings(list,null);
+            for(int i:order){
+                Group g=groups.get(i);final int id=i;
+                LinearLayout row=h.horizontal();row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(13),dp(10),dp(13),dp(10));row.setMinimumHeight(dp(68));
+                row.setBackground(h.shape(h.panel,16));
+                TextView icon=h.glyph(g.icon,h.accent,23,()->open(id));icon.setClickable(false);icon.setFocusable(false);
+                icon.setBackground(h.shape(h.blend(h.panel,h.accent,.09f),12));
+                row.addView(icon,dp(43),dp(43));h.gap(row,13);
+                LinearLayout copy=h.vertical();
+                TextView name=h.text(g.name,17,h.fg);name.setTypeface(FontCatalog.medium(h.fontStyle));h.add(copy,name);
+                TextView detail=h.text(g.caption,12,h.muted);detail.setMaxLines(2);h.gap(copy,4);h.add(copy,detail);
+                h.weighted(row,copy);TextView arrow=h.glyph("forward",h.muted,18,()->open(id));arrow.setClickable(false);arrow.setFocusable(false);row.addView(arrow,dp(28),dp(35));
+                row.setOnClickListener(v->open(id));h.press(row);h.add(list,row);h.gap(list,8);
             }
             return;
         }
-        expandedGroup=-1;
-        if(!q.isEmpty()&&"оформление материал стекло матовый куб веер классический цунами".contains(q))
-            h.add(list,h.settingsLink("editor","Оформление",(h.fullBleed()?"От края до края":"Классический")+"  ·  "+(h.liquid()?"Стекло":"Матовый")+"  ·  "+AppearanceStudio.transitions[Math.max(0,Math.min(AppearanceStudio.effects.length-1,h.designInt("artTransition",0)))],()->new AppearanceStudio(h)));
-        int[] order={1,5,0,2,4,3,6};
-        LinearLayout block=null;
-        HashSet<String> seen=new HashSet<>();
-        for(int i:order){
-            Group g=groups.get(i);
-            final int id=i;
-            if(q.isEmpty()){
-                if(i==1||i==0||i==4){
-                    section(i==1?"Экран и управление":i==0?"Воспроизведение":"Музыка и приложение");
-                    block=h.vertical();block.setBackground(h.shape(h.panel,19));h.add(list,block);
-                }
-                LinearLayout row=h.horizontal();row.setPadding(dp(15),dp(8),dp(12),dp(8));
-                row.setMinimumHeight(dp(58));
-                TextView icon=h.glyph(g.icon,h.accent,21,()->open(id));icon.setClickable(false);icon.setFocusable(false);
-                row.addView(icon,dp(26),dp(32));h.gap(row,12);
-                LinearLayout copy=h.vertical();
-                TextView name=h.text(g.name,16,h.fg);name.setTypeface(FontCatalog.medium(h.fontStyle));h.add(copy,name);
-                TextView detail=h.text(g.caption,12,h.muted);detail.setMaxLines(2);h.add(copy,detail);
-                h.weighted(row,copy);row.addView(h.text("›",22,h.muted));
-                row.setOnClickListener(v->open(id));h.press(row);h.add(block,row);
-            }else for(Entry e:g.entries)if((g.name+" "+e.title+" "+e.detail).toLowerCase(Locale.ROOT).contains(q)&&seen.add(e.title))
-                h.add(list,h.settingsLink(g.icon,e.title,g.name,e.open));
-        }
-        if(q.isEmpty())return;
+        for(int i:order){Group g=groups.get(i);for(Entry e:g.entries)if((g.name+" "+e.title+" "+e.detail).toLowerCase(Locale.ROOT).contains(q)&&seen.add(e.title))
+            h.add(list,h.settingsLink(g.icon,e.title,g.name,e.open));}
         for(String[] e:h.SETTINGS_INDEX){
             if(!e[1].toLowerCase(Locale.ROOT).contains(q)||!seen.add(e[1])||!h.visibleSetting(e[2]))continue;
             int tab=Integer.parseInt(e[0]);
-            h.add(list,h.settingsLink("search",e[1],h.editorNames[tab],()->{
-                h.pendingSetting=e[2];h.openEditorTab(tab);
-            }));
+            h.add(list,h.settingsLink("search",e[1],h.editorNames[tab],()->{h.pendingSetting=e[2];h.openEditorTab(tab);}));
         }
         if(list.getChildCount()==0)h.add(list,h.text("Ничего не найдено",16,h.muted));
     }
