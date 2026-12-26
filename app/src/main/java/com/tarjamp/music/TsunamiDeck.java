@@ -9,7 +9,7 @@ import java.util.*;
 
 /** One vertically scrolling Tsunami surface, with a cover wheel and the collection directly below. */
 final class TsunamiDeck {
- final MainActivity host; final MainActivity.TsunamiHero hero; ScrollView scroll;LinearLayout column,first,library,wheelRow;HorizontalScrollView wheel;LinearLayout queuePanel;NativeMotion.Handle queueShow;Boolean waveVisible;TextView recentHeading;long lastTrack=Long.MIN_VALUE,stamp=Long.MIN_VALUE;int recentSize;boolean revealPending;NativeMotion.Handle scrollMotion;
+ final MainActivity host; final MainActivity.TsunamiHero hero; ScrollView scroll;LinearLayout column,first,library;EngineUi.QueueWheel composeWheel;LinearLayout queuePanel;NativeMotion.Handle queueShow;Boolean waveVisible;TextView recentHeading;long lastTrack=Long.MIN_VALUE,stamp=Long.MIN_VALUE;int recentSize;boolean revealPending;NativeMotion.Handle scrollMotion;
  TsunamiDeck(MainActivity h,MainActivity.TsunamiHero scene){host=h;hero=scene;}
  int dp(float v){return host.dp(v);}
  void mount(LinearLayout parent,boolean reveal){
@@ -38,19 +38,22 @@ final class TsunamiDeck {
    first.addView(hero,new LinearLayout.LayoutParams(-1,0,1));recentSize=host.designInt("tsunamiRecentSize",62);
    if(host.designFlag("tsunamiRecentWheel",true)){
      queuePanel=host.vertical();queuePanel.setClipChildren(true);first.addView(queuePanel,new LinearLayout.LayoutParams(-1,0));recentHeading=host.text("Очередь",14,Color.WHITE);recentHeading.setPadding(dp(16),0,dp(16),dp(4));recentHeading.setTypeface(FontCatalog.medium(host.fontStyle));host.add(queuePanel,recentHeading);
-     wheel=new HorizontalScrollView(host);wheel.setHorizontalScrollBarEnabled(false);wheel.setClipToPadding(false);wheel.setFillViewport(false);wheel.setOverScrollMode(View.OVER_SCROLL_NEVER);wheelRow=host.horizontal();wheelRow.setGravity(Gravity.CENTER_VERTICAL);wheelRow.setClipChildren(false);wheelRow.setClipToPadding(false);wheel.addView(wheelRow,new FrameLayout.LayoutParams(-2,-1));queuePanel.addView(wheel,new LinearLayout.LayoutParams(-1,dp(recentSize+16)));
-     wheel.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)centerQueue();});
-     wheel.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN){wheelBrowsing=true;for(int i=0;i<wheelRow.getChildCount();i++){View child=wheelRow.getChildAt(i);NativeMotion.cancelView(child);child.setTranslationX(0);}updateWheelFocus();}return false;});
-     wheel.setOnScrollChangeListener((v,x,y,ox,oy)->{if(wheelBrowsing)updateWheelFocus();});
+     composeWheel=new EngineUi.QueueWheel(host,recentSize);
+     queuePanel.addView(composeWheel.getView(),new LinearLayout.LayoutParams(-1,dp(recentSize+16)));
+     queuePanel.getLayoutParams().height=dp(recentSize+44);
+     queuePanel.setAlpha(0f);queuePanel.setVisibility(View.INVISIBLE);
+
    }
    TextView down=host.text("Медиатека  ↓",13,0xffd7d4e0);down.setGravity(Gravity.CENTER);down.setContentDescription("Открыть медиатеку ниже");down.setOnClickListener(v->openLibrary());first.addView(down,new LinearLayout.LayoutParams(-1,dp(30)));
    column.addView(first,new LinearLayout.LayoutParams(-1,dp(480)));host.add(column,library);scroll.addView(column,new FrameLayout.LayoutParams(-1,-2));parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
    buildLibrary();refresh();revealPending=reveal;
  }
- void waveState(boolean active){if(queuePanel==null||Boolean.valueOf(active).equals(waveVisible))return;waveVisible=active;if(queueShow!=null)queueShow.cancel();
-   int from=queuePanel.getLayoutParams().height,target=active?dp(recentSize+44):0;
-   if(!host.motion||!queuePanel.isAttachedToWindow()){queuePanel.getLayoutParams().height=target;queuePanel.setAlpha(active?1:0);queuePanel.requestLayout();return;}
-   queueShow=NativeMotion.tweenFloat(from,target,440,f->{queuePanel.getLayoutParams().height=Math.round(f);queuePanel.setAlpha(Math.min(1,f/Math.max(1,dp(recentSize+44))));queuePanel.requestLayout();},null);
+ void waveState(boolean active){
+   if(queuePanel==null||Boolean.valueOf(active).equals(waveVisible))return;waveVisible=active;if(queueShow!=null)queueShow.cancel();
+   // Reserve geometry once so the GPU portal is not resized on every reveal frame.
+   float from=queuePanel.getAlpha(),target=active?1f:0f;queuePanel.setVisibility(View.VISIBLE);
+   if(!host.motion||!queuePanel.isAttachedToWindow()){queuePanel.setAlpha(target);queuePanel.setVisibility(active?View.VISIBLE:View.INVISIBLE);return;}
+   queueShow=NativeMotion.tweenFloat(from,target,440,f->{queuePanel.setAlpha(f);queuePanel.setTranslationY(dp(10)*(1-f));},()->{queuePanel.setVisibility(active?View.VISIBLE:View.INVISIBLE);queuePanel.setTranslationY(0);queueShow=null;});
  }
  boolean inLibrary(){return revealPending||scroll!=null&&first.getHeight()>0&&scroll.getScrollY()>first.getHeight()/2;}
  void openLibrary(){scrollSection(true);}
@@ -66,7 +69,7 @@ final class TsunamiDeck {
  }
  void refresh(){
    count("Плейлисты",host.playlists.size());count("Избранное",host.favorites.size());
-   Track current=host.service==null?null:host.service.current();long id=current==null?-1:current.id;long next=host.tracks.size()*31L+(host.tracks.isEmpty()?0:host.tracks.get(host.tracks.size()-1).id);if(id!=lastTrack)fresh.highlight();if(wheelRow!=null)bindQueue(host.service,current);if(next==stamp){lastTrack=id;return;}lastTrack=id;stamp=next;
+   Track current=host.service==null?null:host.service.current();long id=current==null?-1:current.id;long next=host.tracks.size()*31L+(host.tracks.isEmpty()?0:host.tracks.get(host.tracks.size()-1).id);if(id!=lastTrack)fresh.highlight();if(composeWheel!=null)bindQueue(host.service,current);if(next==stamp){lastTrack=id;return;}lastTrack=id;stamp=next;
    boolean rebuildStrip=latestStamp!=next;
    int request=++generation;
    if(pending!=null)pending.cancel(true);
@@ -106,36 +109,20 @@ final class TsunamiDeck {
      });
    });
  }
- int active=-1,queueAnimationGeneration;
+ int active=-1;
  PlayerService boundService;
  long revision=-1,epoch=-1;
- int position=-2,trailSize=-1;boolean wheelBrowsing;
+ int position=-2,trailSize=-1;
  final ArrayList<Integer> displayedSlots=new ArrayList<>();
  Track trailHead,selectedTrack;
  boolean shuffled;
- void updateWheelFocus(){
-   float center=wheel.getScrollX()+wheel.getWidth()*.5f;
-   float step=dp(recentSize+2*Math.max(2,Math.min(18,host.designInt("deWheelGap",6))));
-   for(int i=0;i<wheelRow.getChildCount();i++){View child=wheelRow.getChildAt(i);float dist=Math.min(1f,Math.abs((child.getLeft()+child.getRight())*.5f-center)/Math.max(1,step*2));float scale=1.09f-(1.09f-Math.max(.65f,Math.min(1f,host.designInt("deWheelScale",89)/100f)))*dist;child.setScaleX(scale);child.setScaleY(scale);float signed=Math.max(-1,Math.min(1,((child.getLeft()+child.getRight())*.5f-center)/Math.max(1,step*2)));child.setRotationY(-signed*16);child.setTranslationZ(dp(6*(1-dist)));}
- }
- void centerQueue(){
-   if(active<0||wheel.getWidth()<=0)return;
-   int side=dp(recentSize),margin=dp(Math.max(2,Math.min(18,host.designInt("deWheelGap",6))));
-   int pad=Math.max(0,(wheel.getWidth()-side)/2-margin);
-   wheelRow.setPadding(pad,0,pad,0);
-   wheel.scrollTo(active*(side+2*margin),0);
- }
  void bindQueue(PlayerService service,Track now){
    int at=now==null?-1:service.index;
    if(boundService==service&&position==at&&selectedTrack==now&&(now==null||
        revision==service.queueRevision&&epoch==service.shuffleEpoch&&shuffled==service.shuffle&&
        trailSize==service.playedTrail.size()&&trailHead==service.playedTrail.peek()))return;
-   boolean animate=boundService==service&&selectedTrack!=null&&now!=null&&host.motionFor("screenMotion")&&wheel.getWidth()>0;
-   Map<Integer,float[]> old=new HashMap<>();Map<Integer,ImageView> reusable=new HashMap<>();
-   for(int i=0;i<wheelRow.getChildCount();i++){View v=wheelRow.getChildAt(i);if(i<displayedSlots.size()){int slot=displayedSlots.get(i);if(animate)old.put(slot,new float[]{v.getX()-wheel.getScrollX(),v.getScaleX(),v.getAlpha(),v.getRotationY(),v.getTranslationZ()});if(v instanceof ImageView)reusable.put(slot,(ImageView)v);}NativeMotion.cancelView(v);}
-   int generation=++queueAnimationGeneration;
-   wheelBrowsing=false;boundService=service;position=at;selectedTrack=now;wheelRow.removeAllViews();displayedSlots.clear();active=-1;
-   if(now==null){recentHeading.setText("Очередь пуста");wheelRow.setPadding(0,0,0,0);return;}
+   boundService=service;position=at;selectedTrack=now;displayedSlots.clear();active=-1;
+   if(now==null){recentHeading.setText("Очередь пуста");composeWheel.submit(Collections.emptyList(),-1);return;}
    revision=service.queueRevision;epoch=service.shuffleEpoch;shuffled=service.shuffle;
    trailSize=service.playedTrail.size();trailHead=service.playedTrail.peek();
    ArrayList<Integer> order=new ArrayList<>();
@@ -153,42 +140,15 @@ final class TsunamiDeck {
    recentHeading.setSingleLine(true);recentHeading.setEllipsize(TextUtils.TruncateAt.END);
    recentHeading.setText((at+1)+" / "+service.queue.size()+(next>=0&&next<service.queue.size()?"   ·   Далее: "+service.queue.get(next).title:""));
    recentHeading.setContentDescription("Очередь. Слева история, справа следующие треки. "+recentHeading.getText());
-   int side=dp(recentSize),margin=dp(Math.max(2,Math.min(18,host.designInt("deWheelGap",6))));
-   android.graphics.ColorMatrix gray=new android.graphics.ColorMatrix();gray.setSaturation(0);
-   android.graphics.ColorMatrixColorFilter mono=new android.graphics.ColorMatrixColorFilter(gray);
+   ArrayList<EngineUi.QueueItem> items=new ArrayList<>();
    for(int i=0;i<order.size();i++){
-     int slot=order.get(i);Track t=service.queue.get(slot);boolean live=i==active,past=i<active;
-     ImageView existing=reusable.get(slot);ImageView image=existing==null?new ImageView(host):existing;image.setTranslationX(0);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-     image.setBackground(host.shape(0xff292936,12));image.setClipToOutline(true);image.setCameraDistance(dp(1000));
-     android.graphics.drawable.GradientDrawable edge=host.shape(android.graphics.Color.TRANSPARENT,12);
-     edge.setStroke(Math.max(1,dp(live?1.5f:.65f)),live?host.blend(host.accent,Color.WHITE,.45f):0x35ffffff);image.setForeground(edge);
-     image.setRotationY(live?0:i<active?13:-13);image.setTranslationZ(dp(live?6:1));
-     image.setContentDescription((live?"Сейчас":past?"Прослушано":"Далее")+" · "+t.title+" · "+t.artist);
-     host.loadThumb(image,t);if(past)image.setColorFilter(mono);else image.clearColorFilter();
-     image.setAlpha(past?.72f:1f);float scale=live?1.09f:Math.max(.65f,Math.min(1f,host.designInt("deWheelScale",89)/100f));image.setScaleX(scale);image.setScaleY(scale);
-     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(side,side);lp.gravity=Gravity.CENTER_VERTICAL;
-     lp.leftMargin=lp.rightMargin=margin;wheelRow.addView(image,lp);
-     image.setOnClickListener(v->{if(host.service!=service||slot>=service.queue.size()||service.queue.get(slot)!=t)return;
-       if(service.index==slot)service.toggle();else service.selectQueueEntry(slot);host.refresh();});
-     image.setOnLongClickListener(v->{host.trackMenu(t);return true;});
+       int slot=order.get(i);Track t=service.queue.get(slot);boolean past=i<active;
+       items.add(new EngineUi.QueueItem(slot,t,past,()->{
+           if(host.service!=service||slot>=service.queue.size()||service.queue.get(slot)!=t)return;
+           if(service.index==slot)service.toggle();else service.selectQueueEntry(slot);host.refresh();
+       },()->host.trackMenu(t)));
    }
-   final ViewTreeObserver observer=wheelRow.getViewTreeObserver();
-   observer.addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
-     public boolean onPreDraw(){
-       ViewTreeObserver current=wheelRow.getViewTreeObserver();if(current.isAlive())current.removeOnPreDrawListener(this);
-       if(generation!=queueAnimationGeneration||host.destroyed)return true;
-       centerQueue();
-       if(animate)for(int i=0;i<wheelRow.getChildCount();i++){
-         View child=wheelRow.getChildAt(i);float scale=child.getScaleX(),alpha=child.getAlpha(),rotation=child.getRotationY(),z=child.getTranslationZ();
-         float[] prev=old.get(displayedSlots.get(i));
-         float dx=prev==null?dp(24):prev[0]-(child.getLeft()-wheel.getScrollX());
-         child.setTranslationX(Math.max(-wheel.getWidth(),Math.min(wheel.getWidth(),dx)));
-         child.setAlpha(prev==null?0:prev[2]);child.setScaleX(prev==null?scale:prev[1]);child.setScaleY(child.getScaleX());child.setRotationY(prev==null?rotation:prev[3]);child.setTranslationZ(prev==null?z:prev[4]);
-         NativeMotion.transformDepth(child,0,0,alpha,scale,rotation,z,Math.max(120,Math.min(700,host.designInt("deWheelMotion",host.motionTime(1f,260,480)))));
-       }
-       return true;
-     }
-   });
+   composeWheel.submit(items,active);
  }
  TextView symbol(String icon,int size){
    TextView v=host.glyph(icon,host.fg,size,()->{});v.setClickable(false);v.setFocusable(false);
