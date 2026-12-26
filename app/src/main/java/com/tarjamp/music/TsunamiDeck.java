@@ -9,7 +9,7 @@ import java.util.*;
 
 /** One vertically scrolling Tsunami surface, with a cover wheel and the collection directly below. */
 final class TsunamiDeck {
- final MainActivity host; final MainActivity.TsunamiHero hero; ScrollView scroll;LinearLayout column,first,library,wheelRow;HorizontalScrollView wheel;TextView recentHeading;long lastTrack=Long.MIN_VALUE,stamp=Long.MIN_VALUE;int recentSize;boolean revealPending;NativeMotion.Handle scrollMotion;
+ final MainActivity host; final MainActivity.TsunamiHero hero; ScrollView scroll;LinearLayout column,first,library,wheelRow;HorizontalScrollView wheel;LinearLayout queuePanel;NativeMotion.Handle queueShow;Boolean waveVisible;TextView recentHeading;long lastTrack=Long.MIN_VALUE,stamp=Long.MIN_VALUE;int recentSize;boolean revealPending;NativeMotion.Handle scrollMotion;
  TsunamiDeck(MainActivity h,MainActivity.TsunamiHero scene){host=h;hero=scene;}
  int dp(float v){return host.dp(v);}
  void mount(LinearLayout parent,boolean reveal){
@@ -37,8 +37,8 @@ final class TsunamiDeck {
    scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{float f=Math.max(0,Math.min(1,y/(float)Math.max(1,first.getHeight())));hero.back.setAlpha(1-f*f*(3-2*f));if(light!=null&&f>.75f)light.invalidate();});scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(true);scroll.setBackgroundColor(Color.TRANSPARENT);
    first.addView(hero,new LinearLayout.LayoutParams(-1,0,1));recentSize=host.designInt("tsunamiRecentSize",62);
    if(host.designFlag("tsunamiRecentWheel",true)){
-     recentHeading=host.text("Очередь",14,Color.WHITE);recentHeading.setPadding(dp(16),0,dp(16),dp(4));recentHeading.setTypeface(FontCatalog.medium(host.fontStyle));host.add(first,recentHeading);
-     wheel=new HorizontalScrollView(host);wheel.setHorizontalScrollBarEnabled(false);wheel.setClipToPadding(false);wheel.setFillViewport(false);wheel.setOverScrollMode(View.OVER_SCROLL_NEVER);wheelRow=host.horizontal();wheelRow.setGravity(Gravity.CENTER_VERTICAL);wheel.addView(wheelRow,new FrameLayout.LayoutParams(-2,-1));first.addView(wheel,new LinearLayout.LayoutParams(-1,dp(recentSize+16)));
+     queuePanel=host.vertical();queuePanel.setClipChildren(true);first.addView(queuePanel,new LinearLayout.LayoutParams(-1,0));recentHeading=host.text("Очередь",14,Color.WHITE);recentHeading.setPadding(dp(16),0,dp(16),dp(4));recentHeading.setTypeface(FontCatalog.medium(host.fontStyle));host.add(queuePanel,recentHeading);
+     wheel=new HorizontalScrollView(host);wheel.setHorizontalScrollBarEnabled(false);wheel.setClipToPadding(false);wheel.setFillViewport(false);wheel.setOverScrollMode(View.OVER_SCROLL_NEVER);wheelRow=host.horizontal();wheelRow.setGravity(Gravity.CENTER_VERTICAL);wheel.addView(wheelRow,new FrameLayout.LayoutParams(-2,-1));queuePanel.addView(wheel,new LinearLayout.LayoutParams(-1,dp(recentSize+16)));
      wheel.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)centerQueue();});
      wheel.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN){wheelBrowsing=true;for(int i=0;i<wheelRow.getChildCount();i++){View child=wheelRow.getChildAt(i);NativeMotion.cancelView(child);child.setTranslationX(0);}updateWheelFocus();}return false;});
      wheel.setOnScrollChangeListener((v,x,y,ox,oy)->{if(wheelBrowsing)updateWheelFocus();});
@@ -46,6 +46,11 @@ final class TsunamiDeck {
    TextView down=host.text("Медиатека  ↓",13,0xffd7d4e0);down.setGravity(Gravity.CENTER);down.setContentDescription("Открыть медиатеку ниже");down.setOnClickListener(v->openLibrary());first.addView(down,new LinearLayout.LayoutParams(-1,dp(30)));
    column.addView(first,new LinearLayout.LayoutParams(-1,dp(480)));host.add(column,library);scroll.addView(column,new FrameLayout.LayoutParams(-1,-2));parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
    buildLibrary();refresh();revealPending=reveal;
+ }
+ void waveState(boolean active){if(queuePanel==null||Boolean.valueOf(active).equals(waveVisible))return;waveVisible=active;if(queueShow!=null)queueShow.cancel();
+   int from=queuePanel.getLayoutParams().height,target=active?dp(recentSize+44):0;
+   if(!host.motion||!queuePanel.isAttachedToWindow()){queuePanel.getLayoutParams().height=target;queuePanel.setAlpha(active?1:0);queuePanel.requestLayout();return;}
+   queueShow=NativeMotion.tweenFloat(from,target,440,f->{queuePanel.getLayoutParams().height=Math.round(f);queuePanel.setAlpha(Math.min(1,f/Math.max(1,dp(recentSize+44))));queuePanel.requestLayout();},null);
  }
  boolean inLibrary(){return revealPending||scroll!=null&&first.getHeight()>0&&scroll.getScrollY()>first.getHeight()/2;}
  void openLibrary(){scrollSection(true);}
@@ -146,7 +151,7 @@ final class TsunamiDeck {
    active=DeThemeModel.reverseQueue(order,active);displayedSlots.addAll(order);
    int next=service.upcomingIndex();
    recentHeading.setSingleLine(true);recentHeading.setEllipsize(TextUtils.TruncateAt.END);
-   recentHeading.setText(next>=0&&next<service.queue.size()?"Далее →  "+service.queue.get(next).title:"Очередь · "+(at+1)+" / "+service.queue.size());
+   recentHeading.setText((at+1)+" / "+service.queue.size()+(next>=0&&next<service.queue.size()?"   ·   Далее: "+service.queue.get(next).title:""));
    recentHeading.setContentDescription("Очередь. Слева история, справа следующие треки. "+recentHeading.getText());
    int side=dp(recentSize),margin=dp(Math.max(2,Math.min(18,host.designInt("deWheelGap",6))));
    android.graphics.ColorMatrix gray=new android.graphics.ColorMatrix();gray.setSaturation(0);

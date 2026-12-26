@@ -23,6 +23,7 @@ final class DeSettings {
     void link(String label,String detail,Runnable action){h.add(rows,h.settingsLink("forward",label,detail,action));}
     void reload(){h.loadDesign();h.applyWindowBehavior();h.transitionDirection=0;h.build();}
     void themes(){
+        h.add(rows,h.text("Две компоновки · светлая и тёмная. Все размеры, эффекты и расположение редактируются отдельно.",14,h.muted));
         for(int i=0;i<DeProfiles.NAMES.length;i++){
             int id=i;link(DeProfiles.NAMES[i],(id==p.active()?"Активная · ":"")+DeThemeModel.FAMILIES[DeThemeModel.family(id)]+(DeProfiles.light(id)?" · светлая":" · тёмная"),()->{
                 p.select(id);h.hubGroup=PROFILE;h.loadDesign();h.applyWindowBehavior();h.renderedScreen="";h.build();
@@ -101,10 +102,7 @@ final class DeSettings {
         String route=ROUTES[n];h.add(rows,h.text(p.name(),13,h.muted));
         for(int tab:TABS[n])link(h.editorNames[tab],"Редактор с предпросмотром",()->{h.settingsScroll.remove(tab);h.openEditorTab(tab);});
         if(n==14){link("Конструктор виджетов","Макеты и слои установленных виджетов",()->WidgetStudio.open(h));return;}
-        if(n==0){int family=DeThemeModel.family(p.active());
-            if(family==2)h.slider(rows,"Интенсивность стекла","deGlassIntensity",0,100,72,"%");
-            if(family==3||family==6){h.toggle(rows,"Показывать измеритель сигнала","deSignalEnabled",true);h.slider(rows,"Высота измерителя","deSignalHeight",30,86,48," dp");}
-            return;}
+        if(n==0)return;
         if(n==6){h.slider(rows,"Расстояние между обложками","deWheelGap",2,18,6," dp");h.slider(rows,"Масштаб соседних обложек","deWheelScale",65,100,89,"%");h.slider(rows,"Длительность движения очереди","deWheelMotion",120,700,380," мс");return;}
         if(n==16){link("Профиль движения","Без анимаций, быстрый, плавный, кинематографический",this::motionProfiles);return;}
         if(n==1||n==3||n==8||n==15)return;

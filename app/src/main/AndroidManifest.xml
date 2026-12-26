@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
         <package android:name="com.badmanners.murglar" />
+        <package android:name="deezer.android.app" />
+        <package android:name="ru.yandex.music" />
         <provider android:authorities="com.badmanners.murglar.provider.nodes" />
     </queries>
     <uses-permission android:name="android.permission.INTERNET" />

@@ -97,7 +97,7 @@ final class DePresetValidator {
             case "navHeight": return n>=40&&n<=72;
             case "navIcon": return n>=18&&n<=32;
             case "padding": return n>=8&&n<=32;
-            case "pausedArtSize": return n>=101&&n<=112;
+            case "pausedArtSize": return n>=45&&n<=120;
             case "playPlateRadius": return n>=0&&n<=42;
             case "playerInfoSize": return n>=9&&n<=16;
             case "playerMirrorBlur": return n>=0&&n<=48;
@@ -105,7 +105,7 @@ final class DePresetValidator {
             case "playerMirrorDiffusion": return n>=0&&n<=100;
             case "playerMirrorOpacity": return n>=0&&n<=100;
             case "playerSpacing": return n>=0&&n<=20;
-            case "playingArtSize": return n>=55&&n<=100;
+            case "playingArtSize": return n>=45&&n<=120;
             case "radius": return n>=0&&n<=60;
             case "rowArt": return n>=40&&n<=84;
             case "rowGap": return n>=2&&n<=14;
@@ -158,6 +158,10 @@ final class DePresetValidator {
             case "waveSplitGap": return n>=0&&n<=10;
             case "waveThumbSize": return n>=2&&n<=7;
             case "waveWindow": return n>=15&&n<=120;
+            case "portalRings":return n>=1&&n<=7;
+            case "portalIntensity":case "coverBottomFade":return n>=0&&n<=100;
+            case "coverPauseEffect":return n>=0&&n<=5;
+            case "playerMirrorOffset":return n>=0&&n<=90;
             default:return n>=-5000&&n<=5000;
         }
     }

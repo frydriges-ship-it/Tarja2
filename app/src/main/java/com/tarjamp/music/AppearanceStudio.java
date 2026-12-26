@@ -40,7 +40,7 @@ final class AppearanceStudio {
         LinearLayout actions=h.horizontal();h.weighted(actions,h.button("Отмена",dialog::dismiss));h.gap(actions,8);
         h.weighted(actions,h.button("Применить",()->{
             if(DeThemeModel.family(h.deProfiles.active())<2||choices[0]==0)h.deProfiles.select((choices[0]==0?0:2)+(DeProfiles.light(h.deProfiles.active())?1:0));h.rememberDesign(null);h.prefs.edit().putBoolean("darkLiquidGlass",choices[1]==0&&!DeProfiles.light(h.deProfiles.active()))
-                .putInt("artTransition",choices[2]).putInt("orbForm",choices[3]).putInt("waveScene",choices[4]).apply();
+                .putInt("artTransition",choices[2]).apply();
             h.parkedPlayer=null;h.parkedFolders.clear();h.loadDesign();dialog.dismiss();h.build();
         }));h.add(root,actions);
         for(int i=0;i<2;i++){
@@ -70,7 +70,7 @@ final class AppearanceStudio {
         preview.removeAllViews();if(groups.isEmpty()){
         group(0,"ПЛЕЕР","От края до края","Классический");
         group(1,"МАТЕРИАЛ","Стекло","Матовый");
-        group(2,"СМЕНА ОБЛОЖКИ",transitions);group(3,"ФОРМА КНОПКИ",forms);group(4,"ЭКРАН ЦУНАМИ",scenes);h.gap(rows,12);
+        group(2,"СМЕНА ОБЛОЖКИ",transitions);h.gap(rows,12);
         }
         updateChoices();
         if(h.motion){NativeMotion.cancelView(preview);preview.setAlpha(.65f);NativeMotion.transform(preview,0,0,1,1,240,null);}
@@ -81,20 +81,10 @@ final class AppearanceStudio {
             @Override protected void onDraw(Canvas c){art.drawReflection(c,getHeight());}
         };
         art.reflectionLayer=reflection;
-        preview.addView(reflection,new FrameLayout.LayoutParams(coverSide,-1,Gravity.START|Gravity.TOP));
-        preview.addView(art,new FrameLayout.LayoutParams(coverSide,coverSide,Gravity.START|Gravity.TOP));
-        WaveOrb orb=new WaveOrb(h,h.accent,h.motion);orb.form=choices[3];orb.glass=choices[1]==0;orb.glowEnabled=false;
-        FrameLayout wave=new FrameLayout(h);
-        preview.addView(wave,new FrameLayout.LayoutParams(side,side,Gravity.END|Gravity.CENTER_VERTICAL));
-        if(choices[4]!=0){
-            MixBackdrop water=new MixBackdrop(h,h.accent,h.bg);water.tsunami=true;water.waveScene=choices[4];
-            water.setTsunamiEdge(side/2);water.animated=h.motion;water.bokeh=0;water.setPortrait(samples[page%2]);
-            wave.addView(water,-1,-1);wave.setBackground(h.shape(h.panel,16));wave.setClipToOutline(true);
-        }
-        int diameter=choices[4]==0?side:side/2;
-        wave.addView(orb,new FrameLayout.LayoutParams(diameter,diameter,Gravity.CENTER));
-        art.present(page,samples[page%2],1,0,0);orb.setPortrait(samples[page%2]);orb.showArtist(true);
+        preview.addView(reflection,new FrameLayout.LayoutParams(coverSide,-1,Gravity.CENTER_HORIZONTAL|Gravity.TOP));
+        preview.addView(art,new FrameLayout.LayoutParams(coverSide,coverSide,Gravity.CENTER_HORIZONTAL|Gravity.TOP));
+        art.present(page,samples[page%2],1,0,0);
         Runnable test=()->{if(art.getParent()!=preview)return;page++;art.present(page,samples[page%2],1,effects[choices[2]],h.designInt("artTransitionMs",540));};
-        art.setOnClickListener(v->test.run());orb.setOnClickListener(v->test.run());if(h.motion)art.postDelayed(test,280);
+        art.setOnClickListener(v->test.run());if(h.motion)art.postDelayed(test,280);
     }
 }

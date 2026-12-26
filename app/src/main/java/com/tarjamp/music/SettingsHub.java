@@ -45,7 +45,7 @@ final class SettingsHub {
         h.add(h.body,bar);
         search=h.museField();
         search.setSingleLine(true);
-        search.setHint("Поиск по настройкам");
+        search.setHint("Поиск настройки");
         search.setHintTextColor(h.muted);
         search.setTextColor(h.fg);
         search.setTextSize(15);
@@ -107,7 +107,7 @@ final class SettingsHub {
             .item("Значок приложения","Оформление Tsuna",()->LauncherIconPicker.show(h));
         new Group("menu","Приложение","Запуск, виджеты и резервные копии")
             .tab(12,"Начальный экран и системные панели").tab(14,"Уведомления и виджеты")
-            .tab(9,"Сохранить или импортировать оформление")
+            .item("Профили оформления","Сохранение, восстановление и экспорт",()->DeSettings.open(h,DeSettings.PROFILE))
             .item("Подробные настройки",h.prefs.getBoolean("tsunaAdvanced",false)?"Включены":"Выключены",()->{
                 h.prefs.edit().putBoolean("tsunaAdvanced",!h.prefs.getBoolean("tsunaAdvanced",false)).apply();
                 groups.clear();catalogue();render();
@@ -152,15 +152,15 @@ final class SettingsHub {
                 flag("Предыдущий трек с начала","previousRestart",true);
                 break;
             case 1:
-                h.add(list,h.settingsLink("editor","Вид плеера","Размер, материал и смена обложки",()->new AppearanceStudio(h)));
+                h.add(list,h.settingsLink("editor","Редактор плеера","Компоновка, обложка, кнопки и предпросмотр",()->DeSettings.open(h,DeSettings.FIRST)));
                 section("Обложка");
-                if(!h.fullBleed())range("Размер обложки","playingArtSize",55,100,86,"%");
-                range("Масштаб на паузе","pausedArtSize",101,112,105,"%");
+                if(!h.fullBleed())range("Размер обложки","playingArtSize",45,120,86,"%");
+                range("Размер на паузе","pausedArtSize",45,120,95,"%");
                 range("Смена обложки","artTransitionMs",240,1000,540," мс");
                 if(!h.fullBleed())range("Скругление","radius",0,60,16," dp");
                 section("Отражение");
                 range("Яркость","playerMirrorOpacity",0,100,55,"%");
-                range("Глубина","playerMirrorDepth",0,100,22,"%");
+                range("Глубина","playerMirrorDepth",0,100,22,"%");range("Сдвиг вниз","playerMirrorOffset",0,90,0," dp");range("Растушёвка обложки","coverBottomFade",0,100,0,"%");
                 range("Рассеивание","playerMirrorDiffusion",0,100,70,"%");
                 section("Под обложкой");
                 flag("Фото исполнителя","artistPhoto",true);
@@ -170,14 +170,8 @@ final class SettingsHub {
                 flag("Следующий трек","upNextVisible",true);
                 break;
             case 2:
-                section("Вид ЦУНАМИ");
-                for(int n=0;n<AppearanceStudio.scenes.length;n++){
-                    int mode=n;String name=AppearanceStudio.scenes[n];
-                    boolean active=h.designInt("waveScene",0)==n;
-                    h.add(list,h.settingsLink("mix",name,active?"Выбрано":n==1?"Движущаяся вода и отражение":n==2?"Световые волны":"Портрет и мягкий свет",()->{
-                        h.prefs.edit().putInt("waveScene",mode).apply();h.parkedFolders.clear();render();
-                    }));
-                }
+                section("Портал ЦУНАМИ");
+                h.add(list,h.settingsLink("mix","Редактор портала","Обложка, волны, информация и очередь",()->h.openEditorTab(8)));
                 section("Подбор треков");
                 range("Степень случайности","waveRandomness",0,100,35,"%");
                 LinearLayout modes=h.horizontal();
@@ -210,6 +204,7 @@ final class SettingsHub {
                     render();
                 }));
                 section("Список");
+                flag("Открывать плеер при выборе трека","openPlayerOnTrackTap",false);
                 range("Размер названий","listText",12,22,16," sp");
                 range("Скругление обложек","listRadius",0,28,14," dp");
                 break;
@@ -242,7 +237,7 @@ final class SettingsHub {
         search.setVisibility(inside?View.GONE:View.VISIBLE);
         if(q.isEmpty()&&!inside){
             h.add(list,h.settingsLink("editor","Настройки интерфейса",h.deProfiles.name(),()->DeSettings.open(h,DeSettings.THEMES)));
-            h.add(list,h.settingsLink("editor","Оформление",(h.fullBleed()?"От края до края":"Классический")+"  ·  "+(h.liquid()?"Стекло":"Матовый")+"  ·  "+AppearanceStudio.transitions[Math.max(0,Math.min(AppearanceStudio.effects.length-1,h.designInt("artTransition",0)))],()->new AppearanceStudio(h)));
+            h.add(list,h.settingsLink("editor","Оформление","Предпросмотр компоновки и переходов",()->new AppearanceStudio(h)));h.recentSettings(list,null);
             h.gap(list,8);
         }
         if(inside){

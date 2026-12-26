@@ -32,7 +32,7 @@ final class AlbumTracks {
         h.add(c,message);
         message.setOnClickListener(v->stop());
         rows=h.vertical();h.add(c,rows);
-        h.add(c,h.button("Открыть в Murglar",()->{stop();ReleaseLink.open(h,album);}));
+        h.add(c,h.button("Открыть в музыкальном сервисе",()->{stop();ServiceLinks.show(h,album,true);}));
         dialog=h.showControls(c);
         dialog.setOnDismissListener(d->{closed=true;stop();});
         long id=album.optLong("collectionId");
@@ -64,8 +64,8 @@ final class AlbumTracks {
             h.weighted(row,h.settingsLink(available?"play":"search",name,available?"Послушать фрагмент":"Найти в Murglar",()->{
                 if(available)play(url,name);else{stop();ServicePicker.find(h,artist,name);}
             }));
-            TextView open=h.glyph("more",h.muted,20,()->{stop();ServicePicker.find(h,artist,name);});
-            open.setContentDescription("Найти в Murglar · "+name);
+            TextView open=h.glyph("more",h.muted,20,()->{stop();ServiceLinks.show(h,x,false);});
+            open.setContentDescription("Открыть в сервисе · "+name);
             row.addView(open,new LinearLayout.LayoutParams(h.dp(44),h.dp(56)));
             h.add(rows,row);
         }

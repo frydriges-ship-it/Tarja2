@@ -465,17 +465,20 @@ try:
     adb("shell","input","keyevent","4")
     hub=wait_label("08-after-heights","Внешний вид")
     tap_label(hub,"Плеер")
-    wait_label("08-player-settings","Масштаб на паузе")
+    wait_label("08-player-settings","Размер на паузе")
     shot("08-player-settings")
     swipe_fraction(.18,.12,.29,.12,760,"08-settings-cancel")
-    wait_label("08-after-cancel","Масштаб на паузе")
+    wait_label("08-after-cancel","Размер на паузе")
     swipe_fraction(.12,.12,.91,.12,620,"08-settings-commit")
     hub=wait_label("08-settings-back","Внешний вид")
     tap_label(hub,"ЦУНАМИ")
     wait_label("08-wave-settings","Степень случайности")
     shot("08-wave-settings")
-    tap_label(wait_label("08-tide-choice","Прилив"),"Прилив")
-    shot("08-tide-enabled")
+    tap_label(wait_label("08-portal-choice","Редактор портала"),"Редактор портала")
+    wait_label("08-portal-editor","Количество волн")
+    shot("08-portal-editor")
+    adb("shell","input","keyevent","4")
+    time.sleep(.5)
     adb("shell","input","keyevent","4")
     wait_label("08-settings-home","Внешний вид")
     frames = adb("logcat", "-d", "-s", "TarjaMotion:I", "*:S")
@@ -520,7 +523,7 @@ try:
     check_cover("11-paused-art",0)
     paused=wait_label("11-player-art","Обложка плеера")
     if not has_label(paused,"Папка") and not has_label(paused,"folder"): raise AssertionError("Missing folder shortcut")
-    for key,choice,tag in [("Перемешивание","Случайные альбомы","order"),("Режим воспроизведения","Текущая папка","scope")]:
+    for key,choice,tag in [("Перемешивание","Альбомы случайно, треки по порядку","order"),("Режим воспроизведения","Текущая папка","scope")]:
         node=next(n for n in paused.iter("node") if label_matches(n,key))
         l,t,r,b=map(int,re.findall(r"[0-9]+",node.attrib["bounds"]))
         x,y=str((l+r)//2),str((t+b)//2)
@@ -560,30 +563,30 @@ try:
     adb("shell","input","keyevent","4")
     wait_label("13-track-list","TarjaSmokeA")
     alive()
-    # Tsunami: playback outside the wave is visible, the mini-player remains available,
-    # and recommendations are now a separate scrollable page.
+    # The portal is inactive even when another library queue is playing.
     adb("shell","input","keyevent","4")
     mix_nav=wait_label("13a-tsunami-nav","ЦУНАМИ")
     tap_label(mix_nav,"ЦУНАМИ")
-    tsunami=wait_label("13b-tsunami","Обложка: информация об артисте")
+    tsunami=wait_label("13b-tsunami","Цунами: включить или остановить волну")
     def bounds_for(root, label):
         for node in root.iter("node"):
             if label_matches(node,label):
                 b=tuple(map(int,re.findall(r"\d+",node.get("bounds",""))))
                 if len(b)==4 and b[2]>b[0] and b[3]>b[1]: return b
         raise AssertionError("Missing Tsunami element: "+label)
-    cover_before=bounds_for(tsunami,"Обложка: информация об артисте")
-    mini_before=bounds_for(tsunami,"Открыть плеер")
-    bounds_for(tsunami,"Пауза")
+    bounds_for(tsunami,"Цунами: включить или остановить волну")
+    bounds_for(tsunami,"Открыть плеер")
     bounds_for(tsunami,"Логотип ЦУНАМИ")
-    for node in tsunami.iter("node"):
-        if "Категории ЦУНАМИ. Горизонтальный" in node.get("content-desc",""):
-            raise AssertionError("Carousel must not appear on the wave")
+    if any(" / " in n.get("text","") and "Далее:" in n.get("text","") for n in tsunami.iter("node")):
+        raise AssertionError("Queue displayed before portal activation")
     shot("13c-tsunami-full-width")
-    bounds_for(tsunami,"Открыть медиатеку ниже")
-    after=tsunami
-    tap_label(after,"Пауза")
-    wait_media("13d-tsunami-pause","TarjaSmokeB",2)
+    tap_label(tsunami,"Цунами: включить или остановить волну")
+    wait_media("13d-tsunami-play","TarjaSmoke",3)
+    time.sleep(1)
+    active=dump("13d-portal-active")
+    shot("13d-portal-active")
+    tap_label(active,"Цунами: включить или остановить волну")
+    wait_media("13d-tsunami-pause","TarjaSmoke",2)
     alive()
     lower=wait_label("13d-library-link","Открыть медиатеку ниже")
     swipe_fraction(.5,.62,.5,.18,650,"13d-wave-scroll")

@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, compose-classic, tarja-muse-native, tarja-muse-0395-tm, tsuna-ui-rebuild, tsuna-de, tsuna-de-1.1, tsuna-de-1.1.1]
+    branches: [main, compose-classic, tarja-muse-native, tarja-muse-0395-tm, tsuna-ui-rebuild, tsuna-de, tsuna-de-1.1, tsuna-de-1.1.1, tsuna-de-1.2]
 permissions:
   contents: read
 concurrency:
@@ -243,7 +243,7 @@ jobs:
           if-no-files-found: error
 
   classic-ui-smoke:
-    if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0395-tm' || github.ref == 'refs/heads/tsuna-ui-rebuild' || github.ref == 'refs/heads/tsuna-de' || github.ref == 'refs/heads/tsuna-de-1.1' || github.ref == 'refs/heads/tsuna-de-1.1.1'
+    if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0395-tm' || github.ref == 'refs/heads/tsuna-ui-rebuild' || github.ref == 'refs/heads/tsuna-de' || github.ref == 'refs/heads/tsuna-de-1.1' || github.ref == 'refs/heads/tsuna-de-1.1.1' || github.ref == 'refs/heads/tsuna-de-1.2'
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 40

@@ -46,29 +46,19 @@ final class DeProfiles {
         put(d,"skinBackground",light?0xfff4f2ef:0xff101113);put(d,"skinPanel",light?0xffe6e2de:0xff202124);
         put(d,"skinText",light?0xff20212a:0xfff5f4f2);put(d,"skinMuted",light?0xff62636b:0xffa4a4aa);
         put(d,"accent",light?0xff354d9e:0xffe6e2dc);put(d,"playingArtSize",full(id)?100:86);
-        put(d,"pausedArtSize",105);put(d,"radius",16);put(d,"motion",true);put(d,"screenMotion",true);
+        put(d,"pausedArtSize",95);put(d,"fontStyle",14);put(d,"playerMirrorOpacity",0);put(d,"radius",16);put(d,"motion",true);put(d,"screenMotion",true);
         put(d,"screenSwipeBack",true);put(d,"motionDuration",380);put(d,"artTransitionMs",540);
         put(d,"playerBlocks","cover,counter,info,seek,controls,tools,volume,footer");
         put(d,"globalArtBackdrop",false);put(d,"artColors",!light);put(d,"playerBackdropMode",light?2:1);
         put(d,"dockFrost",!light);put(d,"seekDesign",5);put(d,"seekBehavior",1);put(d,"waveHeight",44);
-        int family=DeThemeModel.family(id);
-        if(family==2){ // Glass: a distinct translucent control panel with art-driven backdrop.
-            put(d,"playingArtSize",83);put(d,"radius",28);put(d,"blur",78);put(d,"gradient",true);put(d,"artColors",!light);put(d,"artButtonTint",true);put(d,"playerBackdropMode",light?2:1);put(d,"textSize",28);put(d,"playerSpacing",10);put(d,"deGlassIntensity",72);
-            put(d,"playerBlocks","cover,info,controls,seek,tools,footer,counter,volume");
-        }else if(family==3){ // Analog: compact artwork, meter and technical transport.
-            put(d,"skinBackground",light?0xffeee7d8:0xff211d18);put(d,"skinPanel",light?0xffd9cdb7:0xff302a22);put(d,"skinText",light?0xff28221b:0xfff3e5c7);put(d,"skinMuted",light?0xff675c4d:0xffc4b095);put(d,"accent",light?0xff80501e:0xffefb66a);put(d,"playingArtSize",78);put(d,"radius",5);put(d,"secondaryStyle",3);put(d,"artColors",false);put(d,"playerSpacing",8);put(d,"playerBlocks","cover,info,seek,controls,tools,footer,counter,volume");
-        }else if(family==4){ // Cinema: large title above artwork, wider visual field.
-            put(d,"playingArtSize",100);put(d,"textSize",31);put(d,"subtitleSize",17);put(d,"artistPhoto",false);put(d,"coverTop",0);put(d,"radius",6);put(d,"artColors",!light);put(d,"gradient",true);put(d,"blur",42);put(d,"artTransitionMs",850);put(d,"playerSpacing",6);
-            put(d,"playerBlocks","info,cover,seek,controls,tools,footer,counter,volume");
-        }else if(family==5){ // Minimal: low visual cost, small cover, compact transport.
-            put(d,"playingArtSize",65);put(d,"radius",12);put(d,"buttonSize",52);put(d,"sideButtonSize",42);put(d,"playerSpacing",5);put(d,"artistPhoto",false);put(d,"gradient",false);put(d,"artColors",false);put(d,"coverShadow",false);put(d,"seekDesign",0);put(d,"playerMirrorOpacity",0);put(d,"playerBlocks","info,cover,seek,controls,tools,footer,counter,volume");
-        }else if(family==6){ // Spectrum: signal panel embedded next to the seek and transport.
-            put(d,"playingArtSize",72);put(d,"radius",8);put(d,"waveHeight",40);put(d,"artColors",false);put(d,"playerSpacing",6);put(d,"playerBlocks","info,cover,seek,controls,footer,tools,counter,volume");
-        }
         put(result,"schema",2);put(result,"themeId",id);put(result,"design",d);put(result,"library",new JSONObject());return result;
     }
     void initialize(){
-        if(h.prefs.contains(ACTIVE))return;
+        if(h.prefs.contains(ACTIVE)){
+            int old=h.prefs.getInt(ACTIVE,0),next=DeThemeModel.normalize(old);
+            if(old!=next){String archived=capture().toString();h.prefs.edit().putString("de.archived."+old,archived).putString(work(old),archived).apply();apply(parse(h.prefs.getString(work(next),factory(next).toString()),next),next,false);}
+            return;
+        }
         int id=(h.prefs.getBoolean("fullBleedMuse",true)?0:2)+(!h.prefs.getBoolean("darkLiquidGlass",true)&&"Porcelain".equals(h.prefs.getString("theme","Midnight"))?1:0);
         // Keep the installed appearance exactly as it is, including local library sizing overrides.
         String old=capture().toString();

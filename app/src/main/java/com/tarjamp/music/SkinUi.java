@@ -29,11 +29,11 @@ final class SkinUi{
  Drawable libraryCard(boolean grid){if(darkLiquid)return grid?glass(16,false):row(false,false);int mode=pref("libraryCardStyle",0,0,3);if(mode==0)return row(false,false);int color=mix(bg,panel,.65f);GradientDrawable plate=mode==3?new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{mix(color,accent,.13f),color}):rounded(mode==2?Color.TRANSPARENT:color,12);plate.setCornerRadius(dp(12));if(mode==2)plate.setStroke(dp(1),mix(panel,muted,.22f));return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x20000000),plate,rounded(Color.WHITE,12));}
  Drawable collectionTile(){return glass(16,false);}
  Drawable button(boolean action){if(darkLiquid)return glass(action?18:16,false);int style=action?actionStyle:1;GradientDrawable d=rounded(style==1?panel:style==0?mix(bg,panel,.48f):Color.TRANSPARENT,action?12:12);if(style==0)d.setStroke(dp(1),mix(panel,muted,.17f));return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x24000000),d,rounded(Color.WHITE,12));}
- Drawable row(boolean selected,boolean playing){if(darkLiquid&&(selected||playing))return glass(14,true);
+ Drawable row(boolean selected,boolean playing){if(darkLiquid&&selected)return glass(14,true);
    if(selected)return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x20000000),rounded(mix(bg,accent,.18f),10),rounded(Color.WHITE,10));
    if(!playing)return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x20000000),rounded(Color.TRANSPARENT,10),rounded(Color.WHITE,10));
-   int style=pref("activeRowStyle",0,0,4),radius=pref("activeRowRadius",10,0,32),color=prefs.getInt("activeRowColor",accent);
-   float strength=pref("activeRowStrength",10,0,100)/100f;
+   int style=pref("activeRowStyle",4,0,4),radius=pref("activeRowRadius",10,0,32),color=prefs.getInt("activeRowColor",accent);
+   float strength=pref("activeRowStrength",16,0,100)/100f;
    GradientDrawable fill=rounded(style==0?mix(bg,color,strength):style==1?Color.TRANSPARENT:style==4?mix(panel,color,strength):Color.TRANSPARENT,radius);
    if(style==2){fill=new GradientDrawable(angle(pref("activeRowAngle",0,0,359)),new int[]{mix(bg,color,strength),bg});fill.setCornerRadius(dp(radius));}
    if(style==3||prefs.getBoolean("activeRowStroke",false))fill.setStroke(dp(pref("activeRowStrokeWidth",1,1,3)),color);

@@ -37,7 +37,9 @@ public final class TsunaReleaseJob extends JobService {
    SharedPreferences p=TsunaCatalog.prefs(c);p.edit().putString(status,"Проверяем каталог…").apply();
    try{
      ArrayList<JSONObject> found=matches(TsunaCatalog.search(artist,true),artist);
-     if(found.isEmpty()&&!TsunaCatalog.country().equals("us")){Thread.sleep(1100);found=matches(TsunaCatalog.search(artist,true,"us"),artist);}
+     if(!TsunaCatalog.country().equals("us")){try{Thread.sleep(350);found.addAll(matches(TsunaCatalog.search(artist,true,"us"),artist));}catch(java.io.IOException ignored){}}
+     LinkedHashSet<Long> artistIds=new LinkedHashSet<>();for(JSONObject item:found){long id=item.optLong("artistId");if(id>0)artistIds.add(id);}
+     int checked=0;for(long id:artistIds){if(checked++>=2||Thread.currentThread().isInterrupted())break;try{found.addAll(matches(TsunaCatalog.fetch("https://itunes.apple.com/lookup?id="+id+"&entity=album&limit=200&country="+TsunaCatalog.country()),artist));}catch(java.io.IOException ignored){}}
      if(Thread.currentThread().isInterrupted()||!TsunaCatalog.enabled(c))return;
      if(found.isEmpty()){p.edit().putString(status,"Артист не найден в iTunes · проверь написание имени").apply();return;}
      long now=System.currentTimeMillis();Set<String> seen=new HashSet<>(p.getStringSet(key,Collections.emptySet()));boolean baseline=p.contains(key);Set<String> current=new HashSet<>(seen);ArrayList<JSONObject> news=new ArrayList<>(),latest=new ArrayList<>();
