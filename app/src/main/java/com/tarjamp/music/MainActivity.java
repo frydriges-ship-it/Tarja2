@@ -1390,14 +1390,14 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         bannerImage=new HeroImage(this);bannerImage.setScaleType(ImageView.ScaleType.MATRIX);group.addView(bannerImage,new FrameLayout.LayoutParams(-1,libraryTopInset()+dp(46)+dp(h)));
         ArtMorph heroSeed=localCoverSeed!=null&&!localCoverReverse?localCoverSeed:pendingMorph!=null&&pendingMorph.destination==2?pendingMorph:null;if(heroSeed!=null&&heroSeed.bitmap!=null){bannerImage.setImageBitmap(heroSeed.bitmap);HeroImage seeded=(HeroImage)bannerImage;seeded.tone=seeded.toneFrom=seeded.toneTo=posterTone(heroSeed.bitmap);}
         View scrim=new View(this);bannerScrim=scrim;
-        scrim.setBackground(posterGradient(blend(0xff17181e,artworkAccent,.40f)));group.addView(scrim,new FrameLayout.LayoutParams(-1,libraryTopInset()+dp(46)+dp(h)));
+        scrim.setBackground(posterGradient(posterTone(null)));group.addView(scrim,new FrameLayout.LayoutParams(-1,libraryTopInset()+dp(46)+dp(h)));
         LinearLayout stack=vertical();stack.setPadding(0,libraryTopInset(),0,0);stack.setClipChildren(true);group.addView(stack,new FrameLayout.LayoutParams(-1,-2));body.removeView(header);header.setPadding(dp(9),0,dp(9),0);stack.addView(header,new LinearLayout.LayoutParams(-1,dp(46)));header.setTranslationZ(dp(1));
         if(artist){TextView about=glyph("info",Color.WHITE,21,()->showArtistBio(selectedGroup));about.setContentDescription("Об артисте");header.addView(about,header.getChildCount()-1,new LinearLayout.LayoutParams(dp(42),dp(44)));}
         LinearLayout shell=vertical();shell.setClipChildren(true);shell.setClipToPadding(true);bannerContent=shell;bannerFullHeight=dp(h);stack.addView(shell,new LinearLayout.LayoutParams(-1,bannerFullHeight));
         LinearLayout info=vertical();info.setGravity(Gravity.BOTTOM);info.setPadding(dp(designInt(artist?"deInset_artist":"deInset_album",16)),dp(6),dp(designInt(artist?"deInset_artist":"deInset_album",16)),dp(12));shell.addView(info,new LinearLayout.LayoutParams(-1,bannerFullHeight));
-        HeroImage hero=(HeroImage)bannerImage;LinearLayout pager=horizontal();pager.setGravity(Gravity.CENTER);TextView prev=glyph("back",Color.WHITE,16,()->hero.stepPoster(-1)),next=glyph("forward",Color.WHITE,16,()->hero.stepPoster(1));prev.setContentDescription("Предыдущий постер");next.setContentDescription("Следующий постер");hero.indicator=text("",12,0xffeeeeee);hero.indicator.setGravity(Gravity.CENTER);pager.addView(prev,dp(42),dp(32));pager.addView(hero.indicator,dp(90),dp(32));pager.addView(next,dp(42),dp(32));hero.pager=pager;pager.setVisibility(View.GONE);add(info,pager);
-        TextView n=text(name,designInt(artist?"deTitle_artist":"deTitle_album",tight?23:artist?34:30),Color.WHITE);libraryHeroTitle=n;n.setTypeface(FontCatalog.medium(fontStyle));n.setMaxLines(tight?1:2);n.setEllipsize(TextUtils.TruncateAt.END);n.setShadowLayer(0,0,0,Color.TRANSPARENT);n.setGravity(Gravity.CENTER);add(info,n);gap(info,5);
-        TextView subtitle=text(artist?"Артист":filter.equals("Альбомы")&&selectedGroup!=null?AlbumArtKey.artist(selectedGroup):artistAlbumFilter!=null?selectedGroup:libraryParent(),14,0xFFE6E6E9);subtitle.setSingleLine(true);subtitle.setEllipsize(TextUtils.TruncateAt.END);subtitle.setGravity(Gravity.CENTER);if(!artist)add(info,subtitle);gap(info,5);
+        HeroImage hero=(HeroImage)bannerImage;LinearLayout pager=horizontal();pager.setGravity(Gravity.CENTER);TextView prev=glyph("back",Color.WHITE,16,()->hero.stepPoster(-1)),next=glyph("forward",Color.WHITE,16,()->hero.stepPoster(1));prev.setContentDescription("Предыдущий постер");next.setContentDescription("Следующий постер");hero.previousButton=prev;hero.nextButton=next;hero.indicator=text("",12,0xffeeeeee);hero.indicator.setGravity(Gravity.CENTER);pager.addView(prev,dp(42),dp(32));pager.addView(hero.indicator,dp(90),dp(32));pager.addView(next,dp(42),dp(32));hero.pager=pager;pager.setVisibility(View.GONE);add(info,pager);
+        TextView n=text(name,designInt(artist?"deTitle_artist":"deTitle_album",tight?23:artist?34:30),Color.WHITE);libraryHeroTitle=n;hero.sectionTitle=n;n.setTypeface(FontCatalog.medium(fontStyle));n.setMaxLines(tight?1:2);n.setEllipsize(TextUtils.TruncateAt.END);n.setShadowLayer(0,0,0,Color.TRANSPARENT);n.setGravity(Gravity.CENTER);add(info,n);gap(info,5);
+        TextView subtitle=text(artist?"Артист":filter.equals("Альбомы")&&selectedGroup!=null?AlbumArtKey.artist(selectedGroup):artistAlbumFilter!=null?selectedGroup:libraryParent(),14,0xFFE6E6E9);subtitle.setSingleLine(true);subtitle.setEllipsize(TextUtils.TruncateAt.END);subtitle.setGravity(Gravity.CENTER);hero.sectionSubtitle=subtitle;if(!artist)add(info,subtitle);gap(info,5);
         bannerStats=text("",12,0xFFF0F0F2);bannerStats.setMaxLines(2);bannerStats.setGravity(Gravity.CENTER);bannerStats.setEllipsize(TextUtils.TruncateAt.END);add(info,bannerStats);
         gap(info,tight?6:15);LinearLayout actions=horizontal();actions.setGravity(Gravity.CENTER_VERTICAL);
         artistControl(actions,"play","Слушать",true,true,()->playCollection(false));
@@ -1411,18 +1411,19 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x50000000,0x00000000, tone&0xffffff,blend(tone,0xff101116,.12f),tone});
     }
     int posterTone(Bitmap photo){
-        if(photo==null||photo.isRecycled())return blend(0xff17181e,artworkAccent,.40f);
+        boolean lightTheme=Color.red(bg)+Color.green(bg)+Color.blue(bg)>450;int base=lightTheme?blend(bg,Color.WHITE,.18f):0xff16171d;
+        if(photo==null||photo.isRecycled())return blend(base,artworkAccent,lightTheme?.22f:.40f);
         Bitmap small=Bitmap.createScaledBitmap(photo,16,16,true);
         int r=0,g=0,b=0,n=0;
         for(int y=8;y<16;y++)for(int x=0;x<16;x++){int c=small.getPixel(x,y);r+=Color.red(c);g+=Color.green(c);b+=Color.blue(c);n++;}
         if(small!=photo)small.recycle();
         int average=Color.rgb(r/n,g/n,b/n);
-        return blend(0xff16171d,blend(average,artTint(photo),.27f),.64f);
+        return blend(base,blend(average,artTint(photo),.27f),lightTheme?.36f:.64f);
     }
     void applyPosterTone(HeroImage owner,int tone){
         if(owner!=bannerImage||bannerGroup==null||bannerScrim==null)return;
         Drawable scrim=bannerScrim.getBackground();if(scrim instanceof GradientDrawable)((GradientDrawable)scrim).setColors(new int[]{0x50000000,0x00000000,tone&0xffffff,blend(tone,0xff101116,.12f),tone});else bannerScrim.setBackground(posterGradient(tone));
-        bannerGroup.setBackgroundColor(tone);
+        bannerGroup.setBackgroundColor(tone);int ink=readable(tone);if(owner.sectionTitle!=null)owner.sectionTitle.setTextColor(ink);if(owner.sectionSubtitle!=null)owner.sectionSubtitle.setTextColor(blend(tone,ink,.88f));if(bannerStats!=null)bannerStats.setTextColor(blend(tone,ink,.88f));if(owner.indicator!=null)owner.indicator.setTextColor(ink);if(owner.previousButton!=null)symbol(owner.previousButton,"back",ink,16);if(owner.nextButton!=null)symbol(owner.nextButton,"forward",ink,16);
         if(body!=null)body.setBackgroundColor(tone);
         if(libraryViewport!=null)libraryViewport.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{tone,blend(bg,tone,.40f),bg}));
     }
@@ -1432,8 +1433,8 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         Bitmap previous;
         NativeMotion.Handle fade;
         float fraction=1;
-        int tone=blend(0xff17181e,artworkAccent,.40f),toneFrom=tone,toneTo=tone,index=0,posterGeneration;
-        final ArrayList<Track> posters=new ArrayList<>();String carouselKey="";View pager;TextView indicator;
+        int tone=posterTone(null),toneFrom=tone,toneTo=tone,index=0,posterGeneration;
+        final ArrayList<Track> posters=new ArrayList<>();String carouselKey="";View pager;TextView indicator,sectionTitle,sectionSubtitle,previousButton,nextButton;Bitmap pendingPhoto;
         HeroImage(Context c){super(c);}
         void bindPosters(String key,List<Track> all){
             if(carouselKey.equals(key)&&!posters.isEmpty())return;
@@ -1455,7 +1456,8 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             return d instanceof BitmapDrawable?((BitmapDrawable)d).getBitmap():null;
         }
         void crossfadeArtwork(Bitmap next){
-            Bitmap before=previous!=null&&fraction<.5f?previous:bitmap();
+            if(fade!=null&&fraction<1){pendingPhoto=next;return;}
+            Bitmap before=bitmap();
             if(bitmap()==next){if(tone==toneFrom&&toneTo==toneFrom){tone=posterTone(next);toneFrom=toneTo=tone;applyPosterTone(this,tone);}return;}
             if(fade!=null)fade.cancel();
             previous=null;fraction=1;
@@ -1463,7 +1465,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             setImageBitmap(next);
             if(before!=null&&isAttachedToWindow()&&motionFor("libraryMotion")){
                 previous=before;fraction=0;
-                fade=NativeMotion.tweenFloat(0,1,460,p->{fraction=p;tone=blend(toneFrom,toneTo,p);applyPosterTone(this,tone);invalidate();},()->{previous=null;fade=null;fraction=1;tone=toneTo;applyPosterTone(this,tone);invalidate();});
+                fade=NativeMotion.tweenFloat(0,1,460,p->{fraction=p;tone=blend(toneFrom,toneTo,p);applyPosterTone(this,tone);invalidate();},()->{previous=null;fade=null;fraction=1;tone=toneTo;applyPosterTone(this,tone);invalidate();Bitmap pending=pendingPhoto;pendingPhoto=null;if(pending!=null&&pending!=bitmap())crossfadeArtwork(pending);});
             }else{tone=toneTo;applyPosterTone(this,tone);}
         }
         void drawPhoto(Canvas canvas,Bitmap photo,int alpha){
@@ -1477,7 +1479,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             drawPhoto(canvas,previous,255);drawPhoto(canvas,bitmap(),Math.round(255*fraction));
         }
         @Override protected void onDetachedFromWindow(){
-            if(fade!=null)fade.cancel();fade=null;previous=null;fraction=1;super.onDetachedFromWindow();
+            if(fade!=null)fade.cancel();fade=null;previous=null;pendingPhoto=null;fraction=1;super.onDetachedFromWindow();
         }
     }
     final ExecutorService bannerWorker=Executors.newSingleThreadExecutor();Future<?> bannerArtTask;ImageView bannerArtOwner;String bannerArtKey="";long bannerArtTrack=-2;
