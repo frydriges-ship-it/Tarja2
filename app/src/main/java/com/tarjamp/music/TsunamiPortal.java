@@ -16,7 +16,8 @@ final class TsunamiPortal {
     private final Path[] ribbons = new Path[7];
     private final RectF bounds = new RectF();
     private Object gpu;
-    private boolean gpuFailed,loggedFallback;
+    private boolean gpuFailed,loggedFallback,legacy;
+    void setLegacy(boolean enabled){if(legacy!=enabled){legacy=enabled;gpu=null;gpuFailed=false;gpuPaint.setShader(null);}}
     private float smoothedR, smoothedG, smoothedB;
     private boolean tintReady;
     private final float density;
@@ -37,10 +38,10 @@ final class TsunamiPortal {
         else{smoothedR+=(r-smoothedR)*.09f;smoothedG+=(g-smoothedG)*.09f;smoothedB+=(b-smoothedB)*.09f;}
         float strength=Math.max(0,Math.min(1,amount/100f));
         float flow=Math.max(1,Math.min(7,detail));
-        float reach=radius*2.1f;
+        float reach=radius*(legacy?2.35f:2.1f);
         bounds.set(Math.max(0,x-reach),Math.max(0,y-reach),Math.min(w,x+reach),Math.min(h,y+reach));
         if(Build.VERSION.SDK_INT>=33&&c.isHardwareAccelerated()&&!gpuFailed)try{
-            if(gpu==null){gpu=Api33.create();android.util.Log.i("TsunaPortal","renderer=AGSL");}
+            if(gpu==null){gpu=Api33.create(legacy);android.util.Log.i("TsunaPortal","renderer=AGSL");}
             Api33.paint(gpu,c,gpuPaint,bounds,x,y,radius,clock,active,bass,mids,treble,strength,flow,smoothedR,smoothedG,smoothedB);
             return;
         }catch(RuntimeException|LinkageError unavailable){
@@ -126,7 +127,61 @@ final class TsunamiPortal {
                 return half4(half3(rgb*alpha),half(alpha));
             }
             """;
-        static Object create(){return new RuntimeShader(SHADER);}
+        private static final String LEGACY_SHADER = """
+            uniform float2 origin;
+            uniform float radius;
+            uniform float elapsed;
+            uniform float activation;
+            uniform float bass;
+            uniform float mid;
+            uniform float high;
+            uniform float intensity;
+            uniform float detail;
+            uniform float3 tint;
+            float hash(float2 p) { return fract(sin(dot(p,float2(127.1,311.7)))*43758.5453); }
+            float noise(float2 p) {
+                float2 i=floor(p), f=fract(p);
+                f=f*f*(3.0-2.0*f);
+                return mix(mix(hash(i),hash(i+float2(1.0,0.0)),f.x),
+                           mix(hash(i+float2(0.0,1.0)),hash(i+float2(1.0,1.0)),f.x),f.y);
+            }
+            float cloud(float2 p) {
+                return .56*noise(p)+.28*noise(p*2.08+float2(5.3,1.9))+.16*noise(p*4.11-float2(3.1,7.2));
+            }
+            half4 main(float2 pixel) {
+                float2 q=(pixel-origin)/max(radius,1.0);
+                float t=elapsed*.58;
+                float angle=atan(q.y,q.x);
+                float distance=length(q*float2(1.0,1.08));
+                float2 flow=float2(cos(angle),sin(angle));
+                float turbulence=cloud(flow*3.4+float2(t*.31,-t*.21))-.5;
+                float displacement=.075*sin(angle*3.0+t)+.04*sin(angle*7.0-t*.8)+.12*turbulence;
+                float aperture=.91+activation*.09+bass*.085;
+                float d=distance-aperture-displacement;
+                float outer=exp(-abs(d)*3.2);
+                float environment=cloud(q*2.9+float2(t*.12,-t*.08));
+                float wake=exp(-abs(q.y-.13*sin(q.x*4.5+t*1.1))*5.2)
+                           *smoothstep(.72,1.18,abs(q.x))*(1.0-smoothstep(2.0,3.8,abs(q.x)));
+                float frequency=8.0+detail*2.4;
+                float phase=d*frequency+2.7*environment+sin(angle*5.0-t*.8)*.7-t*.9;
+                float filament=pow(.5+.5*cos(phase),11.0);
+                float band=smoothstep(-.30,-.04,d)*(1.0-smoothstep(.35,1.1,d));
+                float caustic=pow(.5+.5*cos(phase*1.43+cloud(q*6.0-t*.12)*3.0),5.0);
+                float broken=clamp(.27+.85*environment+.25*sin(angle*4.0+t),0.0,1.0);
+                float halo=outer*(.12+.09*bass)*(.55+.45*environment);
+                float emissive=band*broken*(filament*(.27+.25*high)+.09*caustic);
+                float reflected=wake*(.07+.10*mid)*(.4+.6*caustic);
+                float alpha=clamp((halo+emissive+reflected)*intensity*(.38+.62*activation),0.0,.76);
+                float3 cold=clamp(tint*float3(.75,.91,1.12)+float3(.08,.07,.07),0.0,1.0);
+                float3 warm=clamp(tint*float3(1.12,.88,.72)+float3(.10,.06,.03),0.0,1.0);
+                float3 hue=mix(cold,warm,.5+.5*sin(angle+environment*3.0+t*.12));
+                float peak=clamp(filament*band*(.45+.32*high)+caustic*.06,0.0,.83);
+                float3 rgb=mix(hue,float3(.97,.98,1.0),peak);
+                return half4(half3(rgb*alpha),half(alpha));
+            }
+            
+""";
+        static Object create(boolean legacy){return new RuntimeShader(legacy?LEGACY_SHADER:SHADER);}
         static void paint(Object shader,Canvas c,Paint p,RectF rect,float x,float y,float radius,float time,float active,float bass,float mids,float high,float intensity,float detail,float r,float g,float b){
             RuntimeShader s=(RuntimeShader)shader;
             s.setFloatUniform("origin",x,y);s.setFloatUniform("radius",radius);
