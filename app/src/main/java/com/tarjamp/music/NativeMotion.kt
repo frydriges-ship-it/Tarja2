@@ -90,13 +90,28 @@ object NativeMotion {
     // already eased during automatic playback; both end poses are exact.
     @JvmStatic fun dissolve(old:View,current:View,progress:Float,back:Boolean,amount:Float){
         val p=progress.coerceIn(0f,1f)
-        val dir=if(back)-1f else 1f
-        val out=1f+dir*amount*p
-        val enter=1f-dir*amount*(1f-p)
-        old.scaleX=out;old.scaleY=out
-        current.scaleX=enter;current.scaleY=enter
-        old.alpha=1f-p;current.alpha=p
+        // Keep the text at actual measured size. Fade only the upper surface,
+        // otherwise two translucent views produce a dark flash midway.
+        old.scaleX=1f;old.scaleY=1f;current.scaleX=1f;current.scaleY=1f
+        if(above(current,old)){old.alpha=1f;current.alpha=p}
+        else {old.alpha=1f-p;current.alpha=1f}
     }
+    private fun above(a:View,b:View):Boolean {
+        fun depth(v:View):Int {var current=v;var d=0;while(current.parent is View){current=current.parent as View;d++};return d}
+        var first=a;var second=b
+        var ad=depth(first);var bd=depth(second)
+        while(ad>bd){first=first.parent as View;ad--}
+        while(bd>ad){second=second.parent as View;bd--}
+        while(first.parent!==second.parent){
+            first=first.parent as? View?:return true
+            second=second.parent as? View?:return true
+        }
+        if(first===second)return true
+        val parent=first.parent as? android.view.ViewGroup?:return true
+        if(first.parent!==second.parent)return true
+        return if(first.z!=second.z)first.z>second.z else parent.indexOfChild(first)>parent.indexOfChild(second)
+    }
+
     @JvmStatic fun transformDepth(view:View,x:Float,y:Float,alpha:Float,scale:Float,rotation:Float,z:Float,duration:Int){
         cancelView(view)
         val sx=view.translationX;val sy=view.translationY;val sa=view.alpha;val ss=view.scaleX;val sr=view.rotationY;val sz=view.translationZ
