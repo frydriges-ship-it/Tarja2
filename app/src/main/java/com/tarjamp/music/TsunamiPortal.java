@@ -1,38 +1,139 @@
 package com.tarjamp.music;
 
 import android.graphics.*;
-import android.view.View;
-import android.os.SystemClock;
+import android.os.Build;
 
-/** Full-bleed artwork and a restrained portal ripple. No second playback engine. */
-final class TsunamiPortal extends View {
- final MainActivity host; final MixBackdrop source; final Paint paint=new Paint(3);
- final RectF rect=new RectF(); final Path ring=new Path();Shader shade;
- Bitmap displayed,previous; float mix=1,energy=0; boolean running,loading; NativeMotion.Handle transition,pulse;
- TsunamiPortal(MainActivity h,MixBackdrop b){super(h);host=h;source=b;setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
- void state(boolean active,boolean busy){loading=busy;if(running!=active){running=active;if(pulse!=null)pulse.cancel();float start=energy,target=active?1:0;
-   if(host.motion)pulse=NativeMotion.tweenFloat(start,target,650,f->{energy=f;invalidate();},null);else energy=target;
- }invalidate();}
- void artwork(){Bitmap next=source.portrait;if(next==displayed)return;if(transition!=null)transition.cancel();previous=displayed;displayed=next;mix=previous==null||!host.motion?1:0;
-   if(mix<1)transition=NativeMotion.tweenFloat(0,1,480,f->{mix=f;invalidate();},()->{previous=null;});else previous=null;invalidate();}
- void bitmap(Canvas c,Bitmap b,float alpha){if(b==null||b.isRecycled())return;float scale=Math.max(getWidth()/(float)b.getWidth(),getHeight()/(float)b.getHeight());float w=b.getWidth()*scale,h=b.getHeight()*scale;rect.set((getWidth()-w)/2,(getHeight()-h)/2,(getWidth()+w)/2,(getHeight()+h)/2);paint.setAlpha(Math.round(alpha*255));c.drawBitmap(b,null,rect,paint);paint.setAlpha(255);}
- @Override protected void onSizeChanged(int w,int h,int ow,int oh){super.onSizeChanged(w,h,ow,oh);if(h>0)shade=new LinearGradient(0,0,0,h,new int[]{0xb010121b,0x0010121b,0x3010121b,0xef10121b},new float[]{0,.25f,.53f,1},Shader.TileMode.CLAMP);}
- @Override protected void onDraw(Canvas c){super.onDraw(c);int w=getWidth(),h=getHeight();if(w<=0||h<=0)return;artwork();
-   c.drawColor(0xff10121b);paint.setStyle(Paint.Style.FILL);bitmap(c,previous,displayed==null?1-mix:1);bitmap(c,displayed,mix);
-   paint.setColor(0xff10121b);paint.setAlpha(Math.round(100-40*energy));c.drawRect(0,0,w,h,paint);paint.setAlpha(255);
-   paint.setShader(shade);c.drawRect(0,0,w,h,paint);paint.setShader(null);
-   float cx=w*.5f,cy=h*.46f,radius=Math.min(w*.38f,h*.34f);
-   float phase=host.motion?(SystemClock.uptimeMillis()%12000L)/12000f:0;
-   int color=host.designFlag("tsunamiGlowArtColor",true)?host.blend(source.artColor,0xffd5e8ff,.35f):host.designInt("tsunamiGlowColor",0xffc7baff);
-   int waves=Math.max(1,Math.min(7,host.designInt("portalRings",4)));float strength=host.designInt("portalIntensity",60)/100f;
-   paint.setStrokeWidth(host.dp(1.25f));paint.setStyle(Paint.Style.STROKE);
-   for(int j=0;j<waves;j++){float spread=(j+phase)%waves/waves;float rr=radius*(.86f+.48f*spread+.07f*energy);ring.reset();
-     for(int k=0;k<=96;k++){double a=k*Math.PI*2/96;float ripple=(float)(Math.sin(a*5+phase*6.283+j*.9)*.017+Math.sin(a*9-phase*12.566)*.009);float v=rr*(1+ripple*(1+energy));float x=cx+(float)Math.cos(a)*v,y=cy+(float)Math.sin(a)*v;if(k==0)ring.moveTo(x,y);else ring.lineTo(x,y);}ring.close();
-     paint.setColor(color);paint.setAlpha(Math.round((1-spread)*(55+110*energy)*strength));c.drawPath(ring,paint);
-   }
-   paint.setStyle(Paint.Style.FILL);paint.setColor(0xa0131722);c.drawCircle(cx,cy,host.dp(26),paint);
-   paint.setColor(Color.WHITE);paint.setAlpha(235);if(loading){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(host.dp(2));float q=host.dp(10);c.drawArc(cx-q,cy-q,cx+q,cy+q,phase*360*4,260,false,paint);paint.setStyle(Paint.Style.FILL);}else if(running){c.drawRoundRect(cx-host.dp(8),cy-host.dp(10),cx-host.dp(3),cy+host.dp(10),2,2,paint);c.drawRoundRect(cx+host.dp(3),cy-host.dp(10),cx+host.dp(8),cy+host.dp(10),2,2,paint);}else{ring.reset();ring.moveTo(cx-host.dp(6),cy-host.dp(11));ring.lineTo(cx+host.dp(11),cy);ring.lineTo(cx-host.dp(6),cy+host.dp(11));ring.close();c.drawPath(ring,paint);}
-   paint.setAlpha(255);if(host.motion&&isShown()&&hasWindowFocus())postInvalidateDelayed(32);
- }
- @Override protected void onDetachedFromWindow(){if(transition!=null)transition.cancel();if(pulse!=null)pulse.cancel();super.onDetachedFromWindow();}
+/**
+ * Atmospheric layer for the original Tsunami scene, not a replacement player.
+ * The upper album and its reflection remain owned by MixBackdrop; only light,
+ * water-like interference and emissive filaments are drawn around the orb.
+ * Android 13+ uses a single bounded AGSL pass. Older Android and software
+ * canvases use reusable paths with the same contours and timing.
+ */
+final class TsunamiPortal {
+    private final Paint gpuPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path[] ribbons = new Path[7];
+    private final RectF bounds = new RectF();
+    private Object gpu;
+    private boolean gpuFailed,loggedFallback;
+    private float smoothedR, smoothedG, smoothedB;
+    private boolean tintReady;
+    private final float density;
+    TsunamiPortal(float density) {
+        this.density=density;
+        for(int i=0;i<ribbons.length;i++)ribbons[i]=new Path();
+        line.setStyle(Paint.Style.STROKE);
+        line.setStrokeJoin(Paint.Join.ROUND);
+        line.setStrokeCap(Paint.Cap.ROUND);
+    }
+    void draw(Canvas c,float w,float h,float x,float y,float radius,float clock,
+              float active,float bass,float mids,float treble,int tint,int amount,int detail) {
+        if(w<=0||h<=0||radius<2||amount<=0)return;
+        float r=Color.red(tint)/255f,g=Color.green(tint)/255f,b=Color.blue(tint)/255f;
+        // Keep saturated covers legible and avoid black or white flashes on track change.
+        r=.27f+.73f*r;g=.27f+.73f*g;b=.27f+.73f*b;
+        if(!tintReady){smoothedR=r;smoothedG=g;smoothedB=b;tintReady=true;}
+        else{smoothedR+=(r-smoothedR)*.09f;smoothedG+=(g-smoothedG)*.09f;smoothedB+=(b-smoothedB)*.09f;}
+        float strength=Math.max(0,Math.min(1,amount/100f));
+        float flow=Math.max(1,Math.min(7,detail));
+        float reach=radius*2.35f;
+        bounds.set(0,Math.max(0,y-reach),w,Math.min(h,y+reach));
+        if(Build.VERSION.SDK_INT>=33&&c.isHardwareAccelerated()&&!gpuFailed)try{
+            if(gpu==null){gpu=Api33.create();android.util.Log.i("TsunaPortal","renderer=AGSL");}
+            Api33.paint(gpu,c,gpuPaint,bounds,x,y,radius,clock,active,bass,mids,treble,strength,flow,smoothedR,smoothedG,smoothedB);
+            return;
+        }catch(RuntimeException|LinkageError unavailable){
+            gpuFailed=true;gpu=null;gpuPaint.setShader(null);
+            android.util.Log.w("TsunaPortal","Using native atmospheric fallback",unavailable);
+        }
+        // Render luminous filaments instead of solid circles. The outer wake
+        // bends into the reflection and fades with distance from the aperture.
+        if(!loggedFallback){loggedFallback=true;android.util.Log.i("TsunaPortal","renderer=Canvas");}
+        int save=c.save();c.clipRect(bounds);
+        int color=Color.rgb(Math.round(smoothedR*255),Math.round(smoothedG*255),Math.round(smoothedB*255));
+        for(int j=0;j<Math.round(flow);j++){
+            Path p=ribbons[j];p.reset();
+            float layer=j/Math.max(1f,flow-1f),phase=clock*(.42f+.08f*layer)+j*1.73f;
+            float radial=radius*(.91f+.56f*layer+.13f*active+.14f*bass);
+            for(int i=0;i<=120;i++){
+                double a=(i/120.0)*Math.PI*2;
+                float n=(float)(Math.sin(a*3+phase)*.070+Math.sin(a*7-phase*.74)*.021+Math.sin(a*11+phase*.31)*.009);
+                float rx=radial*(1+n*(.7f+active+bass*.3f));
+                float sx=x+(float)Math.cos(a)*rx;
+                float sy=y+(float)Math.sin(a)*rx*(.79f+.21f*active);
+                if(i==0)p.moveTo(sx,sy);else p.lineTo(sx,sy);
+            }
+            p.close();float opacity=(.33f+.67f*active)*(1-layer*.68f)*strength;
+            line.setColor(color);line.setStrokeWidth(density*(6f+layer*7f+bass*8f));line.setAlpha((int)(21*opacity));c.drawPath(p,line);
+            line.setStrokeWidth(density*(2.5f+layer*2f));line.setAlpha((int)(62*opacity));c.drawPath(p,line);
+            line.setStrokeWidth(Math.max(.75f,density*.8f));line.setColor(Color.WHITE);line.setAlpha((int)((95+60*treble)*opacity));c.drawPath(p,line);
+        }
+        line.setAlpha(255);c.restoreToCount(save);
+    }
+    @android.annotation.TargetApi(33)
+    private static final class Api33 {
+        private static final String SHADER = """
+            uniform float2 origin;
+            uniform float radius;
+            uniform float elapsed;
+            uniform float activation;
+            uniform float bass;
+            uniform float mid;
+            uniform float high;
+            uniform float intensity;
+            uniform float detail;
+            uniform float3 tint;
+            float hash(float2 p) { return fract(sin(dot(p,float2(127.1,311.7)))*43758.5453); }
+            float noise(float2 p) {
+                float2 i=floor(p), f=fract(p);
+                f=f*f*(3.0-2.0*f);
+                return mix(mix(hash(i),hash(i+float2(1.0,0.0)),f.x),
+                           mix(hash(i+float2(0.0,1.0)),hash(i+float2(1.0,1.0)),f.x),f.y);
+            }
+            float cloud(float2 p) {
+                return .56*noise(p)+.28*noise(p*2.08+float2(5.3,1.9))+.16*noise(p*4.11-float2(3.1,7.2));
+            }
+            half4 main(float2 pixel) {
+                float2 q=(pixel-origin)/max(radius,1.0);
+                float t=elapsed*.58;
+                float angle=atan(q.y,q.x);
+                float distance=length(q*float2(1.0,1.08));
+                float2 flow=float2(cos(angle),sin(angle));
+                float turbulence=cloud(flow*3.4+float2(t*.31,-t*.21))-.5;
+                float displacement=.075*sin(angle*3.0+t)+.04*sin(angle*7.0-t*.8)+.12*turbulence;
+                float aperture=.91+activation*.09+bass*.085;
+                float d=distance-aperture-displacement;
+                float outer=exp(-abs(d)*3.2);
+                float environment=cloud(q*2.9+float2(t*.12,-t*.08));
+                float wake=exp(-abs(q.y-.13*sin(q.x*4.5+t*1.1))*5.2)
+                           *smoothstep(.72,1.18,abs(q.x))*(1.0-smoothstep(2.0,3.8,abs(q.x)));
+                float frequency=8.0+detail*2.4;
+                float phase=d*frequency+2.7*environment+sin(angle*5.0-t*.8)*.7-t*.9;
+                float filament=pow(.5+.5*cos(phase),11.0);
+                float band=smoothstep(-.30,-.04,d)*(1.0-smoothstep(.35,1.1,d));
+                float caustic=pow(.5+.5*cos(phase*1.43+cloud(q*6.0-t*.12)*3.0),5.0);
+                float broken=clamp(.27+.85*environment+.25*sin(angle*4.0+t),0.0,1.0);
+                float halo=outer*(.12+.09*bass)*(.55+.45*environment);
+                float emissive=band*broken*(filament*(.27+.25*high)+.09*caustic);
+                float reflected=wake*(.07+.10*mid)*(.4+.6*caustic);
+                float alpha=clamp((halo+emissive+reflected)*intensity*(.38+.62*activation),0.0,.76);
+                float3 cold=clamp(tint*float3(.75,.91,1.12)+float3(.08,.07,.07),0.0,1.0);
+                float3 warm=clamp(tint*float3(1.12,.88,.72)+float3(.10,.06,.03),0.0,1.0);
+                float3 hue=mix(cold,warm,.5+.5*sin(angle+environment*3.0+t*.12));
+                float peak=clamp(filament*band*(.45+.32*high)+caustic*.06,0.0,.83);
+                float3 rgb=mix(hue,float3(.97,.98,1.0),peak);
+                return half4(half3(rgb*alpha),half(alpha));
+            }
+            """;
+        static Object create(){return new RuntimeShader(SHADER);}
+        static void paint(Object shader,Canvas c,Paint p,RectF rect,float x,float y,float radius,float time,float active,float bass,float mids,float high,float intensity,float detail,float r,float g,float b){
+            RuntimeShader s=(RuntimeShader)shader;
+            s.setFloatUniform("origin",x,y);s.setFloatUniform("radius",radius);
+            s.setFloatUniform("elapsed",time);s.setFloatUniform("activation",active);
+            s.setFloatUniform("bass",bass);s.setFloatUniform("mid",mids);s.setFloatUniform("high",high);
+            s.setFloatUniform("intensity",intensity);s.setFloatUniform("detail",detail);
+            s.setFloatUniform("tint",r,g,b);p.setShader(s);c.drawRect(rect,p);
+        }
+    }
 }
