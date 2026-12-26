@@ -2,12 +2,12 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, compose-classic, tarja-muse-native, tarja-muse-0395-tm, tsuna-ui-rebuild, tsuna-de, tsuna-de-1.1, tsuna-de-1.1.1, tsuna-de-1.2, tsuna-de-1.2.1, tsuna-de-1.3, tsuna-de-1.4]
+    branches: [main, compose-classic, tarja-muse-native, tarja-muse-0395-tm, tsuna-ui-rebuild, tsuna-de, tsuna-de-1.1, tsuna-de-1.1.1, tsuna-de-1.2, tsuna-de-1.2.1, tsuna-de-1.3, tsuna-de-1.4, tsuna-de-1.5]
 permissions:
   contents: read
 concurrency:
   group: android-apk-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/tsuna-de-1.2.1' || github.ref == 'refs/heads/tsuna-de-1.3' || github.ref == 'refs/heads/tsuna-de-1.4' }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/tsuna-de-1.2.1' || github.ref == 'refs/heads/tsuna-de-1.3' || github.ref == 'refs/heads/tsuna-de-1.4' || github.ref == 'refs/heads/tsuna-de-1.5' }}
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -42,6 +42,11 @@ jobs:
           mkdir -p /tmp/tarja-tag-tests
           javac -encoding UTF-8 -d /tmp/tarja-tag-tests app/src/main/java/com/tarjamp/music/TagFile.java tools/TagFileTest.java
           java -cp /tmp/tarja-tag-tests com.tarjamp.music.TagFileTest
+      - name: Test deterministic gesture arbitration
+        run: |
+          mkdir -p /tmp/tsuna-gesture-tests
+          javac -encoding UTF-8 -d /tmp/tsuna-gesture-tests app/src/main/java/com/tarjamp/music/GestureIntent.java tools/GestureIntentTest.java
+          java -cp /tmp/tsuna-gesture-tests com.tarjamp.music.GestureIntentTest
       - name: Test rebuilt navigation and seek engines
         run: |
           mkdir -p /tmp/tsuna-rebuild-tests
@@ -175,7 +180,7 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as out:
               out.write(f"APK_VERSION_CODE={code}\nAPK_VERSION_NAME={name}\nAPK_PATH=Tsuna-{name}.apk\n")
           PY
-      - name: Guard native-only UI
+      - name: Guard animation ownership and existing package
         run: |
           python3 - <<'PY'
           import pathlib,re
@@ -184,13 +189,11 @@ jobs:
           for path in root.rglob("*"):
               if path.suffix not in (".java",".kt"): continue
               source=path.read_text()
-              if re.search(r"androidx\.compose|ComposeView|ComposeMotion|ComposeLibraryView|ComposeNavigation",source):
-                  violations.append(str(path)+": Compose reference")
               if path.name not in ("NativeMotion.kt","MotionUi.java") and re.search(r"\b(?:ValueAnimator|ObjectAnimator|AnimatorSet|ViewPropertyAnimator|SpringAnimation)\b|\.animate\(\)|\.startAnimation\(",source):
-                  violations.append(str(path)+": second animation driver")
-          if "androidx.compose" in pathlib.Path("app/build.gradle").read_text(): violations.append("Compose dependency")
+                  violations.append(str(path)+": additional View animation driver")
+          assert "applicationId 'com.tarjamp.music'" in pathlib.Path("app/build.gradle").read_text()
           if violations: raise SystemExit("\n".join(violations))
-          print("Native views and one animation clock verified")
+          print("Native Compose and existing View animation ownership verified")
           PY
       - name: Assemble
         env:
@@ -253,7 +256,7 @@ jobs:
           if-no-files-found: error
 
   classic-ui-smoke:
-    if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0395-tm' || github.ref == 'refs/heads/tsuna-ui-rebuild' || github.ref == 'refs/heads/tsuna-de' || github.ref == 'refs/heads/tsuna-de-1.1' || github.ref == 'refs/heads/tsuna-de-1.1.1' || github.ref == 'refs/heads/tsuna-de-1.2' || github.ref == 'refs/heads/tsuna-de-1.2.1' || github.ref == 'refs/heads/tsuna-de-1.3' || github.ref == 'refs/heads/tsuna-de-1.4'
+    if: github.ref == 'refs/heads/tarja-muse-native' || github.ref == 'refs/heads/tarja-muse-0395-tm' || github.ref == 'refs/heads/tsuna-ui-rebuild' || github.ref == 'refs/heads/tsuna-de' || github.ref == 'refs/heads/tsuna-de-1.1' || github.ref == 'refs/heads/tsuna-de-1.1.1' || github.ref == 'refs/heads/tsuna-de-1.2' || github.ref == 'refs/heads/tsuna-de-1.2.1' || github.ref == 'refs/heads/tsuna-de-1.3' || github.ref == 'refs/heads/tsuna-de-1.4' || github.ref == 'refs/heads/tsuna-de-1.5'
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 40
