@@ -3,7 +3,7 @@ import android.content.Context;import android.graphics.*;import android.view.*;i
 final class CoverCarousel extends ImageView {
  static final class Item {final long id;final Bitmap bitmap;Item(long id,Bitmap b){this.id=id;bitmap=b;}}
  interface Navigation {Item adjacent(int dir);boolean commit(long from,long to,int dir);void tap();void vertical(int dir);}
- Runnable onLanded;View reflectionLayer;boolean fullBleed=false;int fadeColor=0xff06101b;Shader fade;final Paint fadePaint=new Paint(3);final Paint mirrorPaint=new Paint(3);final PorterDuffXfermode mirrorMode=new PorterDuffXfermode(PorterDuff.Mode.DST_IN);LinearGradient mirrorFade;float mirrorStart=-1,mirrorEnd=-1;int mirrorOpacity=55,mirrorDepth=22,mirrorDiffusion=70,mirrorBlur=0;boolean externalReflection=false;int mirrorOffset=0,pauseEffect=0;float bottomFade=0;
+ Runnable onLanded;View reflectionLayer;boolean fullBleed=false;int fadeColor=0xff06101b;Shader fade;final Paint fadePaint=new Paint(3);float cachedFadeStart=Float.NaN,cachedFadeEdge=Float.NaN;LinearGradient cachedBottomFade;final Paint mirrorPaint=new Paint(3);final PorterDuffXfermode mirrorMode=new PorterDuffXfermode(PorterDuff.Mode.DST_IN);LinearGradient mirrorFade;float mirrorStart=-1,mirrorEnd=-1;int mirrorOpacity=55,mirrorDepth=22,mirrorDiffusion=70,mirrorBlur=0;boolean externalReflection=false;int mirrorOffset=0,pauseEffect=0;float bottomFade=0;
  Navigation navigation;int gestureStyle=2;float strength=.65f,depth=.5f;final Matrix transform=new Matrix();final float[] mesh=new float[9*9*2];float corner=0,opacity=1,tileFraction=.92f,spacing=12;boolean animationEnabled=true,shadow=true;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);private final Path clip=new Path();private Bitmap current,next;private long currentId=-2,expected=-2;private Item target,pendingItem;private int pendingDirection,pendingStyle,pendingDuration;private int direction=1,style=2,gesture=0;private float fraction=0,startX,startY;private float pauseAmount=0;private ColorMatrixColorFilter pauseFilter;private NativeMotion.Handle animator;private boolean settling=false,drag=false,ignoreSequence=false;private VelocityTracker velocity;private final int slop;
  CoverCarousel(Context c){super(c);slop=ViewConfiguration.get(c).getScaledTouchSlop();setLayerType(View.LAYER_TYPE_NONE,null);setClickable(true);}
  void expect(long id){expected=id;if(pendingItem!=null&&pendingItem.id!=id)pendingItem=null;if(currentId!=id&&drag&&(target==null||target.id!=id)){stopAnimation();clearMotion();invalidate();}}
@@ -27,7 +27,7 @@ final class CoverCarousel extends ImageView {
     // Mirror the same clipped and transformed scene once, including both tiles during a swipe.
     if(end>edge+mirrorOffset){int saved=c.save();c.translate(0,mirrorOffset);reflectionEngine.draw(c,0,getWidth(),edge,end-mirrorOffset,mirrorOpacity,255,mirrorDiffusion,mirrorBlur,mirroredScene);c.restoreToCount(saved);}
  }
- @Override protected void onDraw(Canvas c){if(bottomFade<=0||fullBleed){renderArtwork(c);return;}int layer=c.saveLayer(0,0,getWidth(),getHeight(),null);renderArtwork(c);float edge=(getHeight()+side())*.5f;float start=edge-side()*bottomFade*.55f;fadePaint.setShader(new LinearGradient(0,start,0,Math.max(start+1,edge),Color.WHITE,0x00ffffff,Shader.TileMode.CLAMP));fadePaint.setXfermode(mirrorMode);c.drawRect(0,Math.max(0,start),getWidth(),getHeight(),fadePaint);fadePaint.setXfermode(null);fadePaint.setShader(null);c.restoreToCount(layer);}
+ @Override protected void onDraw(Canvas c){if(bottomFade<=0||fullBleed){renderArtwork(c);return;}int layer=c.saveLayer(0,0,getWidth(),getHeight(),null);renderArtwork(c);float edge=(getHeight()+side())*.5f;float start=edge-side()*bottomFade*.55f;if(cachedBottomFade==null||Math.abs(cachedFadeStart-start)>.5f||Math.abs(cachedFadeEdge-edge)>.5f){cachedFadeStart=start;cachedFadeEdge=edge;cachedBottomFade=new LinearGradient(0,start,0,Math.max(start+1,edge),Color.WHITE,0x00ffffff,Shader.TileMode.CLAMP);}fadePaint.setShader(cachedBottomFade);fadePaint.setXfermode(mirrorMode);c.drawRect(0,Math.max(0,start),getWidth(),getHeight(),fadePaint);fadePaint.setXfermode(null);fadePaint.setShader(null);c.restoreToCount(layer);}
  private void renderArtwork(Canvas c){
     int save=c.save();
     try{
@@ -131,15 +131,55 @@ final class CoverCarousel extends ImageView {
  private void fittedGlass(Bitmap bitmap,RectF out){float size=side(),cx=getWidth()/2f,cy=fullBleed?size/2:getHeight()/2f;if(bitmap==null||bitmap.isRecycled()){out.set(cx-size/2,cy-size/2,cx+size/2,cy+size/2);return;}float k=ArtworkGeometry.fitScale(bitmap.getWidth(),bitmap.getHeight(),fullBleed?getWidth()*tileFraction:size,fullBleed?mirrorEdge()*tileFraction:size),w=bitmap.getWidth()*k,h=bitmap.getHeight()*k;out.set(cx-w/2,fullBleed?0:cy-h/2,cx+w/2,fullBleed?h:cy+h/2);}
  private float glassScale(RectF box,float scale){return fullBleed?scale:Math.min(scale,Math.min(getWidth()*1.12f/Math.max(1f,box.width()),getHeight()*1.12f/Math.max(1f,box.height())));} private void glassImage(Canvas c,Bitmap bitmap,RectF box,float scale,float alpha){if(bitmap==null||bitmap.isRecycled()||alpha<=0)return;int saved=c.save();glassClip.reset();scale=glassScale(box,scale);
  if(shadow&&!fullBleed){paint.setColor(0x35000000);paint.setAlpha(Math.round(53*alpha));c.drawRoundRect(box.left+2,box.top+4,box.right+2,box.bottom+4,corner,corner,paint);paint.setColor(Color.WHITE);}c.scale(scale,scale,box.centerX(),fullBleed?box.top:box.centerY());glassClip.addRoundRect(box,corner,corner,Path.Direction.CW);c.clipPath(glassClip);paint.setShader(null);paint.setColorFilter(pauseFilter);paint.setAlpha(Math.round(255*opacity*alpha));c.drawBitmap(bitmap,null,box,paint);paint.setAlpha(255);paint.setColorFilter(null);c.restoreToCount(saved);}
- private void glassMorph(Canvas c){float f=Math.max(0,Math.min(1,fraction)),reveal=glassReveal(f);fittedGlass(current,glassOld);fittedGlass(next,glassNew);
-   glassImage(c,current,glassOld,1,1-smoothGlass((reveal-.80f)/.20f));glassImage(c,next,glassNew,1+.10f*(1-reveal),reveal);
-   if(f<=0||f>=1)return;glassOuter.set(glassOld.left+(glassNew.left-glassOld.left)*reveal,glassOld.top+(glassNew.top-glassOld.top)*reveal,glassOld.right+(glassNew.right-glassOld.right)*reveal,glassOld.bottom+(glassNew.bottom-glassOld.bottom)*reveal);
-   float w=glassOuter.width(),h=glassOuter.height();if(w<=0||h<=0)return;float crawl=smoothGlass(f/.76f),inset=Math.min(w,h)*.5f*crawl;glassInner.set(glassOuter);glassInner.inset(inset,inset);float radius=Math.max(0,Math.min(corner+inset*.30f,Math.min(glassInner.width(),glassInner.height())*.5f));
-   glassRing.reset();glassRing.setFillType(Path.FillType.EVEN_ODD);glassRing.addRoundRect(glassOuter,corner,corner,Path.Direction.CW);if(glassInner.width()>1&&glassInner.height()>1)glassRing.addRoundRect(glassInner,radius,radius,Path.Direction.CW);
-   float envelope=smoothGlass(f/.13f)*(1-smoothGlass((f-.67f)/.33f));glassMatrix.setScale(w,h);glassMatrix.postTranslate(glassOuter.left,glassOuter.top);glassLight.setLocalMatrix(glassMatrix);glassRim.setLocalMatrix(glassMatrix);
-   int save=c.save();glassClip.reset();glassClip.addRoundRect(glassOuter,corner,corner,Path.Direction.CW);c.clipPath(glassClip);glintPaint.setStyle(Paint.Style.FILL);glintPaint.setShader(glassLight);glintPaint.setAlpha(Math.round(210*envelope));c.drawPath(glassRing,glintPaint);
-   if(glassInner.width()>1&&glassInner.height()>1){glintPaint.setStyle(Paint.Style.STROKE);glintPaint.setStrokeWidth(Math.max(1,Math.min(w,h)*.009f));glintPaint.setShader(glassRim);glintPaint.setAlpha(Math.round(225*envelope));c.drawRoundRect(glassInner,radius,radius,glintPaint);glintPaint.setStrokeWidth(Math.max(1,Math.min(w,h)*.025f));glintPaint.setAlpha(Math.round(45*envelope));c.drawRoundRect(glassInner,radius,radius,glintPaint);}
-   glintPaint.setStyle(Paint.Style.FILL);glintPaint.setShader(null);glintPaint.setAlpha(255);c.restoreToCount(save);
+ // Liquid optical wipe: one moving boundary with a refracted image band.
+ // Unlike two independent alpha animations, the seam always has exactly one
+ // base image behind it. The same geometry is reused by the mirror renderer.
+ private final Path opticalMask=new Path(),opticalBand=new Path(),opticalLine=new Path();
+ private final Matrix opticalMatrix=new Matrix();
+ private final LinearGradient opticalLight=new LinearGradient(0,0,1,0,
+      new int[]{0x00141828,0x85101b30,0x32b4e8ff,0xdbeaf9ff,0x35fff2da,0x00141828},
+      new float[]{0,.25f,.40f,.51f,.64f,1},Shader.TileMode.CLAMP);
+ private float opticalX(float y,float height,float seam,float bend,float p){
+    float u=Math.max(0,Math.min(1,y/Math.max(1,height)));
+    return seam+(float)(Math.sin(u*Math.PI*2+p*2.7)*.64+Math.sin(u*Math.PI*4-p*2.1)*.19)*bend;
+ }
+ private void glassMorph(Canvas c){
+    float p=Math.max(0,Math.min(1,fraction));if(p<=0){glassImage(c,current,glassOld,1,1);return;}if(p>=1){glassImage(c,next,glassNew,1,1);return;}
+    float reveal=smoothGlass(p),w=getWidth(),h=fullBleed?mirrorEdge():getHeight(),arc=4*p*(1-p);
+    float margin=w*.13f,travel=w+2*margin,sign=direction>0?1:-1;
+    float seam=direction>0?w+margin-travel*reveal:-margin+travel*reveal;
+    float bend=w*.085f*strength*arc,bandWidth=Math.max(2,w*(.028f+.034f*strength)*arc);
+    float near=direction>0?w+margin:-margin;
+    glassImage(c,current,glassOld,1-.026f*arc,1);
+    opticalMask.reset();opticalMask.moveTo(near,0);
+    for(int i=0;i<=36;i++){float y=h*i/36f;opticalMask.lineTo(opticalX(y,h,seam,bend,p),y);}
+    opticalMask.lineTo(near,h);opticalMask.close();
+    int saved=c.save();c.clipPath(opticalMask);
+    // Keep the new image anchored; only its focus and tiny depth shift change.
+    glassImage(c,next,glassNew,1+.055f*(1-reveal),1);
+    c.restoreToCount(saved);
+    opticalBand.reset();opticalLine.reset();
+    for(int i=0;i<=36;i++){float y=h*i/36f,x=opticalX(y,h,seam,bend,p);if(i==0){opticalBand.moveTo(x-bandWidth,y);opticalLine.moveTo(x,y);}else{opticalBand.lineTo(x-bandWidth,y);opticalLine.lineTo(x,y);}}
+    for(int i=36;i>=0;i--){float y=h*i/36f;opticalBand.lineTo(opticalX(y,h,seam,bend,p)+bandWidth,y);}opticalBand.close();
+    // Warp the actual next artwork inside the incoming half of the lens.
+    if(next!=null&&!next.isRecycled()&&arc>.02f){
+        int lens=c.save();c.clipPath(opticalMask);c.clipPath(opticalBand);glassClip.reset();glassClip.addRoundRect(glassNew,corner,corner,Path.Direction.CW);c.clipPath(glassClip);
+        int k=0;float zoom=1+.055f*(1-reveal);
+        for(int j=0;j<=8;j++)for(int i=0;i<=8;i++){
+            float x=glassNew.centerX()+(glassNew.left+glassNew.width()*i/8f-glassNew.centerX())*zoom;
+            float y=glassNew.centerY()+(glassNew.top+glassNew.height()*j/8f-glassNew.centerY())*zoom;
+            float d=(x-opticalX(y,h,seam,bend,p))/Math.max(1,bandWidth*2);
+            float push=(float)Math.exp(-d*d)*bandWidth*.35f*sign;
+            mesh[k++]=x+push;mesh[k++]=y+(float)Math.sin(y/h*Math.PI*2+p*3)*push*.22f;
+        }
+        paint.setColorFilter(pauseFilter);paint.setAlpha(Math.round(255*opacity));c.drawBitmapMesh(next,8,8,mesh,0,null,0,paint);paint.setColorFilter(null);paint.setAlpha(255);c.restoreToCount(lens);
+    }
+    int clipSave=c.save();glassClip.reset();glassClip.addRoundRect(glassNew,corner,corner,Path.Direction.CW);c.clipPath(glassClip);
+    opticalMatrix.reset();opticalMatrix.setScale(bandWidth*2,1);opticalMatrix.postTranslate(seam-bandWidth,0);opticalLight.setLocalMatrix(opticalMatrix);
+    glintPaint.setStyle(Paint.Style.FILL);glintPaint.setShader(opticalLight);glintPaint.setAlpha(Math.round(205*arc));c.drawPath(opticalBand,glintPaint);
+    glintPaint.setShader(null);glintPaint.setStyle(Paint.Style.STROKE);glintPaint.setStrokeWidth(Math.max(1,w*.0042f));glintPaint.setColor(0xffebf6ff);glintPaint.setAlpha(Math.round(175*arc));c.drawPath(opticalLine,glintPaint);
+    glintPaint.setStrokeWidth(Math.max(1,w*.012f));glintPaint.setAlpha(Math.round(28*arc));c.drawPath(opticalLine,glintPaint);
+    glintPaint.setStyle(Paint.Style.FILL);glintPaint.setAlpha(255);c.restoreToCount(clipSave);
  }
  final ReflectionEngine reflectionEngine=new ReflectionEngine();
  private void animateTo(float end,long duration,Runnable done){stopAnimation();animator=NativeMotion.tweenFloat(fraction,end,(int)duration,p->{fraction=p;invalidate();},()->{animator=null;fraction=end;done.run();});}
