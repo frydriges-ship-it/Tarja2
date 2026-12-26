@@ -89,6 +89,7 @@ final class SettingsHub {
             .tab(11,"Поиск, сохранение и синхронизация текста");
         new Group("mix","ЦУНАМИ","Портал, очередь и подбор музыки")
             .item("Редактор портала","Графика, реакция на звук, обложка и отражение",()->h.openEditorTab(8))
+            .item("Графический движок",h.prefs.getBoolean("tsunamiLegacyGraphics",false)?"Классический портал":"Новый GPU-портал",()->h.actionSheet("Графический движок","Цунами",new String[]{"Новый GPU-портал","Классический портал"},null,i->{h.prefs.edit().putBoolean("tsunamiLegacyGraphics",i==1).apply();groups.clear();catalogue();render();}))
             .item("Фильтры волны","Жанры, темп, годы и настроение",h::tsunamiAllFilters)
             .item("Правила для папок","Языки и жанры",h::waveFolderRules)
             .item("Анализ музыки","Когда определять темп и настроение",this::analysis);
