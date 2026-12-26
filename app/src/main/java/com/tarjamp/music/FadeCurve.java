@@ -13,6 +13,13 @@ final class FadeCurve {
         return in(t);
     }
     static int window(int ms,int duration,float speed) {
+        if(ms<=0||duration<=0||!Float.isFinite(speed)||speed<=0)return 0;
         return Math.min(Math.max(0,duration/2),Math.round(ms*speed));
+    }
+    /** Preserve each endpoint's ReplayGain; gently budget overlapping peaks. */
+    static float overlapHeadroom(float outgoing,float incoming,float gainA,float gainB){
+        float peak=Math.max(1.15f,Math.max(gainA,gainB));
+        float sum=Math.max(0,outgoing)+Math.max(0,incoming);
+        return sum<=peak?1f:peak/sum;
     }
 }
