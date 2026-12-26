@@ -375,6 +375,22 @@ try:
     if not screen_width*.85 <= opened <= screen_width*1.30:
         raise AssertionError("Artist image height differs from viewport width: "+str(opened))
     shot("02c-profile")
+    # Image picker must be a live dialog, not a Compose view attached to an
+    # ownerless platform window. Exercise reopening and provider cancellation.
+    if has_label(profile,"Фотографии артиста"):
+        for attempt in range(2):
+            tap_label(wait_label("02c-photo-entry","Фотографии артиста"),"Фотографии артиста")
+            tap_label(wait_label("02c-photo-menu","Найти и добавить фото"),"Найти и добавить фото")
+            picker=wait_label("02c-photo-picker","Deezer")
+            alive()
+            tap_label(picker,"Deezer")
+            tap_label(wait_label("02c-photo-openverse","Openverse"),"Openverse")
+            time.sleep(.8)
+            alive()
+            adb("shell","input","keyevent","4")
+            if has_label(dump("02c-photo-dismiss"),"Deezer"): adb("shell","input","keyevent","4")
+            wait_label("02c-photo-reopen","Новинки")
+        print("IMAGE PICKER VERIFIED: opened, switched providers and reopened",flush=True)
     for speed in [520,145]:
         tag="02c-"+str(speed)
         swipe_fraction(.5,.34,.5,.065,speed,tag+"-collapse")
