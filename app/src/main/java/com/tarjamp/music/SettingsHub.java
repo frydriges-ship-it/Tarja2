@@ -50,7 +50,7 @@ final class SettingsHub {
         search.setTextColor(h.fg);
         search.setTextSize(15);
         search.setPadding(dp(16),0,dp(16),0);
-        search.setBackground(h.shape(h.panel,16));
+        search.setBackground(h.shape(h.blend(h.bg,h.fg,.065f),14));
         h.body.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));
         sc=new ScrollView(h);
         sc.setVerticalScrollBarEnabled(false);
@@ -99,7 +99,8 @@ final class SettingsHub {
             .item("Источники Murglar","Подключить папки и сервисы",()->MurglarFeed.settings(h))
             .item("Сервисы Murglar","Открыть доступные каталоги",()->ServiceLibrary.show(h))
             .item("Новые релизы","Избранные исполнители",()->TsunaDiscovery.showReleases(h))
-            .item("Хочу послушать","Сохранённые рекомендации",()->TsunaDiscovery.saved(h));
+            .item("Хочу послушать","Сохранённые рекомендации",()->TsunaDiscovery.saved(h))
+            .item("Фотографии артистов","Fanart.tv и автоматический поиск",()->PhotoCatalog.settings(h));
         new Group("folder","Медиатека","Файлы, карточки и поведение списков")
             .item("Музыкальные папки","Выбрать корневую папку",h::chooseRoot)
             .item("Обновить медиатеку","Проверить аудиофайлы",h::requestLibrary)
@@ -175,9 +176,11 @@ final class SettingsHub {
         boolean inside=q.isEmpty()&&h.hubGroup>=0&&h.hubGroup<groups.size();
         heading.setText(inside?groups.get(h.hubGroup).name:"Настройки");
         search.setVisibility(inside?View.GONE:View.VISIBLE);
+        ArrayList<EngineUi.Entry> rows=new ArrayList<>();
         if(inside){
             Group g=groups.get(h.hubGroup);
-            for(Entry e:g.entries)h.add(list,h.settingsLink(g.icon,e.title,e.detail,e.open));
+            for(Entry e:g.entries)rows.add(new EngineUi.Entry(g.icon,e.title,e.detail,e.open));
+            h.add(list,EngineUi.settingsRows(h,rows,false));
             direct(h.hubGroup);
             return;
         }
@@ -187,27 +190,18 @@ final class SettingsHub {
             h.recentSettings(list,null);
             for(int i:order){
                 Group g=groups.get(i);final int id=i;
-                LinearLayout row=h.horizontal();row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(13),dp(10),dp(13),dp(10));row.setMinimumHeight(dp(68));
-                row.setBackground(h.shape(h.panel,16));
-                TextView icon=h.glyph(g.icon,h.accent,23,()->open(id));icon.setClickable(false);icon.setFocusable(false);
-                icon.setBackground(h.shape(h.blend(h.panel,h.accent,.09f),12));
-                row.addView(icon,dp(43),dp(43));h.gap(row,13);
-                LinearLayout copy=h.vertical();
-                TextView name=h.text(g.name,17,h.fg);name.setTypeface(FontCatalog.medium(h.fontStyle));h.add(copy,name);
-                TextView detail=h.text(g.caption,12,h.muted);detail.setMaxLines(2);h.gap(copy,4);h.add(copy,detail);
-                h.weighted(row,copy);TextView arrow=h.glyph("forward",h.muted,18,()->open(id));arrow.setClickable(false);arrow.setFocusable(false);row.addView(arrow,dp(28),dp(35));
-                row.setOnClickListener(v->open(id));h.press(row);h.add(list,row);h.gap(list,8);
+                rows.add(new EngineUi.Entry(g.icon,g.name,g.caption,()->open(id)));
             }
-            return;
+        }else{
+            for(int i:order){Group g=groups.get(i);for(Entry e:g.entries)if((g.name+" "+e.title+" "+e.detail).toLowerCase(Locale.ROOT).contains(q)&&seen.add(e.title))
+                rows.add(new EngineUi.Entry(g.icon,e.title,g.name,e.open));}
+            for(String[] e:h.SETTINGS_INDEX){
+                if(!e[1].toLowerCase(Locale.ROOT).contains(q)||!seen.add(e[1])||!h.visibleSetting(e[2]))continue;
+                int tab=Integer.parseInt(e[0]);
+                rows.add(new EngineUi.Entry("search",e[1],h.editorNames[tab],()->{h.pendingSetting=e[2];h.openEditorTab(tab);}));
+            }
         }
-        for(int i:order){Group g=groups.get(i);for(Entry e:g.entries)if((g.name+" "+e.title+" "+e.detail).toLowerCase(Locale.ROOT).contains(q)&&seen.add(e.title))
-            h.add(list,h.settingsLink(g.icon,e.title,g.name,e.open));}
-        for(String[] e:h.SETTINGS_INDEX){
-            if(!e[1].toLowerCase(Locale.ROOT).contains(q)||!seen.add(e[1])||!h.visibleSetting(e[2]))continue;
-            int tab=Integer.parseInt(e[0]);
-            h.add(list,h.settingsLink("search",e[1],h.editorNames[tab],()->{h.pendingSetting=e[2];h.openEditorTab(tab);}));
-        }
-        if(list.getChildCount()==0)h.add(list,h.text("Ничего не найдено",16,h.muted));
+        if(rows.isEmpty())h.add(list,h.text("Ничего не найдено",16,h.muted));
+        else h.add(list,EngineUi.settingsRows(h,rows,q.isEmpty()));
     }
 }
