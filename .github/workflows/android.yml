@@ -30,6 +30,11 @@ jobs:
         with:
           gradle-version: '8.9'
           cache-read-only: false
+      - name: Cache pinned OFL fonts
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/fonts
+          key: tsuna-ofl-1179807583d55291a13604e30b6affd988d08bb4
       - name: Bundle open-license multilingual fonts
         run: python3 tools/fetch_fonts.py
       - name: Test lossless metadata codec

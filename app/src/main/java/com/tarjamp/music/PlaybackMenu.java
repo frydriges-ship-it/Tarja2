@@ -25,7 +25,11 @@ final class PlaybackMenu {
         int above=point[1]-h.safeTop-h.dp(12);
         int below=h.getResources().getDisplayMetrics().heightPixels-point[1]-anchor.getHeight()-h.safeBottom-h.dp(12);
         boolean up=above>=below;
-        int height=Math.max(h.dp(60),Math.min(h.dp(16+48*names.length),Math.max(above,below)));
+        int screenHeight=h.getResources().getDisplayMetrics().heightPixels;
+        int top=h.safeTop+h.dp(12),bottom=screenHeight-h.safeBottom-h.dp(12);
+        int height=Math.max(h.dp(60),Math.min(h.dp(16+48*names.length),bottom-top));
+        int preferred=up?point[1]-height-h.dp(6):point[1]+anchor.getHeight()+h.dp(6);
+        int y=Math.max(top,Math.min(preferred,bottom-height));
         PopupWindow window=new PopupWindow(scroll,w,height,true);
         window.setOutsideTouchable(true);
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -42,8 +46,8 @@ final class PlaybackMenu {
             items.addView(label,new LinearLayout.LayoutParams(-1,h.dp(48)));
         }
         scroll.setPivotX(point[0]+anchor.getWidth()*.5f-left);
-        scroll.setPivotY(up?height:0);
-        window.showAtLocation(anchor,Gravity.TOP|Gravity.LEFT,left,up?point[1]-height-h.dp(6):point[1]+anchor.getHeight()+h.dp(6));
+        scroll.setPivotY(Math.max(0,Math.min(height,point[1]+anchor.getHeight()/2-y)));
+        window.showAtLocation(anchor,Gravity.TOP|Gravity.LEFT,left,y);
         if(h.motion){scroll.setAlpha(0f);scroll.setScaleX(.86f);scroll.setScaleY(.78f);NativeMotion.transform(scroll,0,0,1,1,190,null);}
     }
 }
