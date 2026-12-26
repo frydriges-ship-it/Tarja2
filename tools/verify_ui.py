@@ -102,6 +102,14 @@ def wait_label(name, label, timeout=35):
             raise AssertionError("Missing expected label: "+label)
         time.sleep(1)
 
+def find_setting(name,label):
+    for attempt in range(7):
+        root=dump(name+"-"+str(attempt))
+        if has_label(root,label): return root
+        adb("shell","input","swipe","360","1150","360","570","350")
+        time.sleep(.45)
+    raise AssertionError("Setting not found: "+label)
+
 def dismiss_immersive(root):
     for node in root.iter("node"):
         if node.get("package")=="android" and node.get("resource-id")=="android:id/ok" and any(n.get("resource-id")=="android:id/immersive_cling_title" for n in root.iter("node")):
@@ -427,7 +435,8 @@ try:
     alive()
     shot("08-settings-menu")
     settings=wait_label("08-settings-menu","Звук")
-    tap_label(settings,"Оформление")
+    tap_label(settings,"Плеер")
+    tap_label(wait_label("08-player-root","Быстрая настройка плеера"),"Быстрая настройка плеера")
     studio=wait_label("08-appearance","Классический")
     tap_label(studio,"Классический")
     classic=wait_label("08-classic","Куб")
@@ -441,12 +450,13 @@ try:
         alive()
     shot("08-appearance")
     tap_label(wait_label("08-preview","Применить"),"Применить")
-    tap_label(wait_label("08-applied","Оформление"),"Оформление")
+    tap_label(wait_label("08-applied","Быстрая настройка плеера"),"Быстрая настройка плеера")
     saved=wait_label("08-reopened","Куб")
     for option in ("Классический","Куб"):
         if not any(label_matches(n,option) and n.get("selected")=="true" for n in saved.iter("node")):
             raise AssertionError("Lost appearance option "+option)
     tap_label(saved,"Отмена")
+    adb("shell","input","keyevent","4")
     settings=wait_label("08-settings-return","Звук")
     tap_label(settings,"Звук")
     sound=wait_label("08-sound","Переходы между треками")
@@ -458,24 +468,25 @@ try:
     adb("shell","input","keyevent","4")
     hub=wait_label("08-settings-collapsed","Внешний вид")
     tap_label(hub,"Медиатека")
-    height_panel=wait_label("08-heights","Высота шапок")
-    for category in ("Артисты","Папки","Альбомы"):
-        if not has_label(height_panel,category): raise AssertionError("Missing height slider "+category)
+    height_panel=find_setting("08-heights","Высота шапки папок")
     shot("08-heights")
     adb("shell","input","keyevent","4")
     hub=wait_label("08-after-heights","Внешний вид")
     tap_label(hub,"Плеер")
-    wait_label("08-player-settings","Размер на паузе")
+    tap_label(wait_label("08-player-category","Обложка и отражение"),"Обложка и отражение")
+    find_setting("08-player-settings","Размер на паузе")
     shot("08-player-settings")
     swipe_fraction(.18,.12,.29,.12,760,"08-settings-cancel")
-    wait_label("08-after-cancel","Размер на паузе")
+    wait_label("08-after-cancel","Обложка и отражение")
     swipe_fraction(.12,.12,.91,.12,620,"08-settings-commit")
+    wait_label("08-player-back","Быстрая настройка плеера")
+    adb("shell","input","keyevent","4")
     hub=wait_label("08-settings-back","Внешний вид")
     tap_label(hub,"ЦУНАМИ")
     wait_label("08-wave-settings","Степень случайности")
     shot("08-wave-settings")
     tap_label(wait_label("08-portal-choice","Редактор портала"),"Редактор портала")
-    wait_label("08-portal-editor","Количество волн")
+    find_setting("08-portal-editor","Плотность световых потоков")
     shot("08-portal-editor")
     adb("shell","input","keyevent","4")
     time.sleep(.5)
@@ -569,25 +580,29 @@ try:
     adb("shell","input","keyevent","4")
     mix_nav=wait_label("13a-tsunami-nav","ЦУНАМИ")
     tap_label(mix_nav,"ЦУНАМИ")
-    tsunami=wait_label("13b-tsunami","Цунами: включить или остановить волну")
+    tsunami=wait_label("13b-tsunami","Воспроизвести ЦУНАМИ")
     def bounds_for(root, label):
         for node in root.iter("node"):
             if label_matches(node,label):
                 b=tuple(map(int,re.findall(r"\d+",node.get("bounds",""))))
                 if len(b)==4 and b[2]>b[0] and b[3]>b[1]: return b
         raise AssertionError("Missing Tsunami element: "+label)
-    bounds_for(tsunami,"Цунами: включить или остановить волну")
+    bounds_for(tsunami,"Воспроизвести ЦУНАМИ")
     bounds_for(tsunami,"Открыть плеер")
     bounds_for(tsunami,"Логотип ЦУНАМИ")
     if any(" / " in n.get("text","") and "Далее:" in n.get("text","") for n in tsunami.iter("node")):
         raise AssertionError("Queue displayed before portal activation")
     shot("13c-tsunami-full-width")
-    tap_label(tsunami,"Цунами: включить или остановить волну")
+    tap_label(tsunami,"Воспроизвести ЦУНАМИ")
     wait_media("13d-tsunami-play","TarjaSmoke",3)
     time.sleep(1)
-    active=dump("13d-portal-active")
+    active=wait_label("13d-portal-active","Пауза")
     shot("13d-portal-active")
-    tap_label(active,"Цунами: включить или остановить волну")
+    portal_log=adb("logcat","-d","-s","TsunaPortal:I","*:S")
+    (OUT / "portal-renderer.txt").write_text(portal_log,encoding="utf-8")
+    if "renderer=" not in portal_log:
+        raise AssertionError("Neither portal renderer executed on the actual Tsunami screen")
+    tap_label(active,"Пауза")
     wait_media("13d-tsunami-pause","TarjaSmoke",2)
     alive()
     lower=wait_label("13d-library-link","Открыть медиатеку ниже")
