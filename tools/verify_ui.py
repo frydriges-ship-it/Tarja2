@@ -494,6 +494,8 @@ try:
         raise AssertionError("Shared artwork had more than one visible owner")
     if "libraryShared active=true reverse=false" not in frames or "libraryShared active=true reverse=true" not in frames:
         raise AssertionError("Forward and reverse live library transitions were not exercised")
+    if re.search(r"libraryLive ready=true[^\n]*title=true",frames):
+        raise AssertionError("Folder header must not use a morphing row-font overlay")
     if "overBudget=" not in frames:
         raise AssertionError("Native motion timing not recorded")
     # Exercise actual local media transport in addition to the navigation-only assertions.

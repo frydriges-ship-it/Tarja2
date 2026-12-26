@@ -9,6 +9,11 @@ public class PlaybackPolicyTest {
     check(p.size()==5&&new HashSet<>(p).size()==5&&!p.contains(current),"permutation");
     check(p.equals(ShufflePolicy.plan(groups,current,mode,19)),"stable next");
   }
+  for(int mode=1;mode<=4;mode++)for(int depth:new int[]{0,25,50,75,100})for(int current=0;current<groups.size();current++){
+    List<Integer> plan=ShufflePolicy.plan(groups,current,mode,19,depth);
+    check(plan.size()==5&&new HashSet<>(plan).size()==5&&!plan.contains(current),"depth permutation");
+  }
+  check(ShufflePolicy.plan(groups,2,1,19,0).equals(Arrays.asList(3,4,5,0,1)),"zero depth keeps cyclic queue order");
   List<Integer> p=ShufflePolicy.plan(groups,2,2,19);
   check(p.get(0)==3&&p.containsAll(Arrays.asList(4,5))&&p.indexOf(4)<p.indexOf(0)&&p.indexOf(5)<p.indexOf(0),"category rotation");
   List<Integer> ordered=new ArrayList<>(Arrays.asList(1,2,3,4,5));

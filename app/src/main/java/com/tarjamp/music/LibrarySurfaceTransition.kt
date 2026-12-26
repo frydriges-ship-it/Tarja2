@@ -117,15 +117,8 @@ class LibrarySurfaceTransition(
             maskedImage?.visibility=View.INVISIBLE
             dimmer=(childHero as? FrameLayout)?.let{if(it.childCount>=3)it.getChildAt(1) else null}
             dimAlpha=dimmer?.alpha?:1f
-            val startTitle=if(reverse)LibrarySharedTitle.anchor(host,oldTitle) else row?.title
-            val endTitle=if(reverse)row?.title else LibrarySharedTitle.anchor(host,newTitle)
-            if(startTitle!=null&&endTitle!=null&&startTitle.text==endTitle.text){
-                title=LibrarySharedTitle(host,startTitle,endTitle)
-                sharedHeaderTitle=if(reverse)oldTitle else newTitle
-                headerTitleAlpha=sharedHeaderTitle?.alpha?:1f
-                sharedHeaderTitle?.alpha=0f
-                sharedList?.hideSharedRow(sharedKey,true,true)
-            }
+            // Keep the actual header TextView visible at its final typeface and size.
+            // Only artwork participates in the shared-element morph.
         }
         incoming.bringToFront()
     }
@@ -159,10 +152,10 @@ class LibrarySurfaceTransition(
         val p=raw
         val reverse=direction<0
         if(mode==1||sceneProfile==0){
-            NativeMotion.dissolve(outgoing,incoming,p,reverse,if(mode==1)0f else .055f)
+            NativeMotion.dissolve(outgoing,incoming,p,reverse,0f)
         }else slide(p,reverse)
         // Header text and controls follow the gesture even on a cold artwork cache.
-        val headerProgress=smooth((if(reverse) 1f-raw else raw)/.93f)
+        val headerProgress=smooth((if(reverse) 1f-raw else raw)/.78f)
         heroChrome?.alpha=chromeAlpha*headerProgress
         cover?.let{art->
             val reveal=p>=1f

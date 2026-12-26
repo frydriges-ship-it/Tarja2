@@ -32,13 +32,29 @@ final class TagEditor {
     for(TagFile.Frame f:info.frames)if("SYLT".equals(f.id))return false;
     return LyricsPolicy.upgrade(info.values.get("LYRICS"),text);
  }
+ void lyricStatus(Track track,String message){
+    if(host.destroyed)return;if(host.lyricsPanel!=null)host.lyricsPanel.tagStatus(track,message);
+    Toast.makeText(host,message,Toast.LENGTH_SHORT).show();
+ }
  void saveLyrics(Track track,String text){saveLyrics(track,text,false);}
  void saveLyrics(Track track,String text,boolean replaceConfirmed){
-    if(writing||pending!=null||total>0||host.isFinishing()||host.destroyed){
-        Toast.makeText(host,"Текст сохранён локально. Редактор тегов занят.",0).show();return;
-    }
-    LinkedHashMap<String,String> edits=new LinkedHashMap<>();edits.put("LYRICS",text);
-    Pending job=new Pending(track,edits,null);job.automatic=!replaceConfirmed;authorize(job);
+    if(host.isFinishing()||host.destroyed||text.trim().isEmpty()||MurglarFeed.remote(track))return;
+    if(writing||pending!=null||total>0){lyricStatus(track,"Локальная копия сохранена · редактор занят. Повтори запись через меню текста.");return;}
+    // Avoid permission prompts or a full-file rewrite when nothing changed.
+    host.worker.execute(()->{
+        String issue=null;try(InputStream in=host.getContentResolver().openInputStream(track.uri)){
+            TagFile.Info info=TagFile.inspect(in);
+            if(TagFile.clean(text).equals(TagFile.clean(info.values.getOrDefault("LYRICS",""))))issue="Текст уже записан в тег";
+            else if(!replaceConfirmed&&!canWriteLyrics(info,text))issue="Встроенный текст сохранён без изменений · можно заменить через меню текста";
+        }catch(Exception e){issue="Текст сохранён локально · "+(e.getMessage()==null?"теги недоступны":e.getMessage());}
+        final String result=issue;host.runOnUiThread(()->{
+            if(host.destroyed||host.isFinishing())return;
+            if(result!=null){lyricStatus(track,result);return;}
+            if(writing||pending!=null||total>0){lyricStatus(track,"Локальная копия сохранена · редактор занят");return;}
+            LinkedHashMap<String,String> edits=new LinkedHashMap<>();edits.put("LYRICS",text);
+            Pending job=new Pending(track,edits,null);job.automatic=!replaceConfirmed;authorize(job);
+        });
+    });
  }
  void open(Track t){if(t==null||writing||total>0)return;Toast.makeText(host,"Чтение тегов…",0).show();host.worker.execute(()->{try(InputStream in=host.getContentResolver().openInputStream(t.uri)){TagFile.Info info=TagFile.inspect(in);String lyric=EmbeddedLyrics.read(host,t.uri);if(lyric!=null)info.values.put("LYRICS",lyric);host.runOnUiThread(()->{if(!host.destroyed)dialog(t,info);});}catch(Exception e){host.runOnUiThread(()->error("Редактор тегов",e.getMessage()));}});}
  static final class ArtDraft{TagFile.Picture picture;ImageView preview;TextView status;boolean loading;Dialog dialog;}
@@ -194,7 +210,7 @@ final class TagEditor {
  void write(Pending p){if(writing)return;writing=true;PlayerService service=host.service;boolean current=service!=null&&service.current()!=null&&service.current().id==p.track.id;int position=current?service.position():0;boolean wasPlaying=current&&(service.isPlaying()||service.playWhenReady);if(service!=null){service.editingTrackId=p.track.id;service.cancelPrepared();if(current){service.pause();service.releasePlayer();}}Dialog progress=MuseDialogs.progress(host,"Сохранение тегов","Резервная копия, запись тегов и проверка аудио…");
  host.worker.execute(()->{File backup=null,modified=null;boolean touched=false,success=false;String failure="";TagFile.Info info=null;File retained=null;String filename=name(p.track.uri);try{File dir=new File(host.getFilesDir(),"tag-recovery");if(!dir.exists()&&!dir.mkdirs())throw new IOException("Нет папки резервных копий");long bytes=size(p.track.uri);if(bytes>0&&dir.getUsableSpace()<bytes*3+16*1024*1024)throw new IOException("Недостаточно места для двух копий файла");backup=File.createTempFile("audio-", ".backup",dir);modified=File.createTempFile("audio-", ".edited",host.getCacheDir());try(InputStream in=host.getContentResolver().openInputStream(p.track.uri);FileOutputStream out=new FileOutputStream(backup)){if(in==null)throw new IOException("Файл недоступен");TagFile.copy(in,out);out.getFD().sync();}if(bytes>0&&backup.length()!=bytes)throw new IOException("Размер исходного файла изменился");if(p.automatic&&!canWriteLyrics(TagFile.inspect(backup),p.edits.get("LYRICS")))throw new IOException("В файле уже есть текст. Он сохранён без изменений.");
  info=TagFile.rewrite(backup,modified,p.edits,p.picture);if(!Arrays.equals(TagFile.fileHash(backup,0),hash(p.track.uri)))throw new IOException("Исходный файл изменился во время подготовки");if(Thread.currentThread().isInterrupted())throw new IOException("Операция отменена до записи");TagRecovery.begin(backup,filename,p.track.uri.toString());touched=true;replace(p.track.uri,modified);success=true;}catch(Exception e){failure=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();if(touched&&backup!=null){try{replace(p.track.uri,backup);failure+=". Исходный файл восстановлен.";}catch(Exception restore){retained=backup;failure+=". Не удалось восстановить оригинал автоматически. Резервная копия сохранена." ;}}}finally{if(modified!=null)modified.delete();if(backup!=null&&retained==null&&!TagRecovery.clear(backup))retained=backup;}
- final TagFile.Info saved=info;final boolean ok=success;final String message=failure;final File rescue=retained;host.runOnUiThread(()->{writing=false;try{progress.dismiss();}catch(Exception ignored){}if(service!=null){service.editingTrackId=-1;}if(ok){if(p.picture!=null){host.artCache.remove(p.track.id);host.thumbCache.remove(p.track.id);host.noThumbs.remove(p.track.id);host.missingArtwork.remove(p.track.id);if(service!=null)service.invalidateSessionArt();}Track changed=updated(p.track,p.edits,saved);if(service!=null){for(int i=0;i<service.queue.size();i++)if(service.queue.get(i).id==p.track.id)service.queue.set(i,changed);service.queueRevision++;service.saveQueue();}for(int i=0;i<host.tracks.size();i++)if(host.tracks.get(i).id==p.track.id)host.tracks.set(i,changed);CatalogStore.save(host,host.musicRoot,host.treeUri,new ArrayList<>(host.tracks));if(p.edits.containsKey("LYRICS"))try{LyricsPanel.file(host,p.track).delete();}catch(Exception ignored){}try(android.database.Cursor c=host.getContentResolver().query(p.track.uri,new String[]{MediaStore.Audio.Media.DATA},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))android.media.MediaScannerConnection.scanFile(host,new String[]{c.getString(0)},null,null);}catch(Exception ignored){}}
+ final TagFile.Info saved=info;final boolean ok=success;final String message=failure;final File rescue=retained;host.runOnUiThread(()->{writing=false;try{progress.dismiss();}catch(Exception ignored){}if(service!=null){service.editingTrackId=-1;}if(ok){if(p.picture!=null){host.artCache.remove(p.track.id);host.thumbCache.remove(p.track.id);host.noThumbs.remove(p.track.id);host.missingArtwork.remove(p.track.id);if(service!=null)service.invalidateSessionArt();}Track changed=updated(p.track,p.edits,saved);if(service!=null){for(int i=0;i<service.queue.size();i++)if(service.queue.get(i).id==p.track.id)service.queue.set(i,changed);service.queueRevision++;service.saveQueue();}for(int i=0;i<host.tracks.size();i++)if(host.tracks.get(i).id==p.track.id)host.tracks.set(i,changed);CatalogStore.save(host,host.musicRoot,host.treeUri,new ArrayList<>(host.tracks));/* Keep the verified local lyric as a fallback. */try(android.database.Cursor c=host.getContentResolver().query(p.track.uri,new String[]{MediaStore.Audio.Media.DATA},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))android.media.MediaScannerConnection.scanFile(host,new String[]{c.getString(0)},null,null);}catch(Exception ignored){}}
  if(service!=null){if(current&&service.current()!=null&&service.current().id==p.track.id)service.openInternal(service.index,wasPlaying,position);else{service.publish();service.prepareNext();}}
  if(host.destroyed)return;
  if(total>0){
@@ -202,7 +218,7 @@ final class TagEditor {
     if(ok&&!remaining.isEmpty()){authorize(remaining.removeFirst());return;}
     host.shownId=-2;host.miniId=-2;endBatch();if(ok)return;
  }
- if(ok&&p.automatic){Toast.makeText(host,"Текст записан в тег",0).show();return;}
+ if(ok&&p.picture==null&&p.edits.size()==1&&p.edits.containsKey("LYRICS")){lyricStatus(p.track,"Текст записан в тег · аудиоданные проверены");return;}
  if(ok){host.shownId=-2;host.miniId=-2;host.build();Toast.makeText(host,"Теги записаны. Аудиоданные проверены.",Toast.LENGTH_LONG).show();}else if(rescue!=null){recovery=rescue;recoveryName=filename;host.actionSheet("Ошибка записи",message,new String[]{"Экспорт копии","Закрыть"},new String[]{"folder","back"},i->{if(i==0)exportRecovery();});}else error("Файл не изменён",message);});});
  }
  static Track updated(Track t,Map<String,String> e,TagFile.Info saved){String title=e.containsKey("TITLE")?e.get("TITLE"):t.title,artist=e.containsKey("ARTIST")?e.get("ARTIST"):t.artist,album=e.containsKey("ALBUM")?e.get("ALBUM"):t.album;int year=e.containsKey("DATE")?number(e.get("DATE")):t.year,track=e.containsKey("TRACKNUMBER")?number(e.get("TRACKNUMBER")):t.trackNumber;return new Track(t.id,t.duration,t.albumId,title.isEmpty()?t.title:title,artist.isEmpty()?"Неизвестный артист":artist,album.isEmpty()?"Неизвестный альбом":album,t.uri,t.folder,year,track,t.addedAt,t.fileName,e.containsKey("GENRE")?e.get("GENRE"):t.genre,t.mime);}

@@ -75,6 +75,7 @@ final class SettingsHub {
         new Group("eq","Звук","Эквалайзер и переходы")
             .item("Переходы между треками","Кроссфейд, длительность и кривые",h::transitionControls)
             .item("Эквалайзер","Частоты, пресеты, баланс и аудиодвижок",()->h.go("eq"))
+            .item("Глубина случайности очереди","Перемешивание от 0 до 100%",h::shuffleDepthDialog)
             .item("Таймер сна","Остановить музыку через заданное время",h::sleepDialog)
             .item("Диагностика аудиотракта","Исходный файл, DSP и доступные аудиоустройства",h::showOutputInfo)
             .item("ReplayGain","Режим, предусиление и Peak",()->DeAudioDiagnostics.replayGain(h));
