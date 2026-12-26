@@ -176,7 +176,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if(bannerScrim!=null)bannerScrim.setAlpha(base*visibility);
         bannerContent.setAlpha(Math.min(1,Math.max(0,(base-.2f)/.8f))*visibility);
     }
-    void resetLibraryHeroMotion(){if(libraryList!=null)libraryHeroMotion(libraryList,0,1);}
+    void resetLibraryHeroMotion(){if(bannerGroup instanceof LibraryHeroFrame&&bannerContent!=null)applyBannerHeight(bannerHeight());else if(libraryList!=null)libraryHeroMotion(libraryList,0,1);}
     void applyContentInsets(){if(body==null)return;int n=page.equals("player")||page.equals("mix")||page.equals("library")?0:dp(designInt("deInset_"+page,12));body.setPadding(n,libraryEdgeRoute()&&!hasLibraryHero()&&!page.equals("home")?libraryTopInset():0,n,0);}
     void finishLocalLibraryMotion(){if(destroyed)return;screenAnimating=false;if(scanUiPending)updateScanStatus();clearLocalCoverMotion();flushSceneTasks();sceneRefreshPending=false;resetLibraryHeroMotion();if(composeNavigation!=null)composeNavigation.finishLibraryProbe();rememberLibraryPosition();if(libraryRenderPending){libraryRenderPending=false;renderLibrary();}drainBackAfterMotion();}
     LibrarySurfaceTransition liveLibraryTransition;
@@ -400,7 +400,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     void pullRefresh(){if(loading||catalogRefreshing){Toast.makeText(this,"Медиатека уже обновляется",Toast.LENGTH_SHORT).show();return;}haptic(body,"open");requestLibrary();}
     @Override public boolean dispatchTouchEvent(MotionEvent e){
       int a=e.getActionMasked();
-      if(a==MotionEvent.ACTION_DOWN){refreshPull=!screenAnimating&&!selectingTracks&&page.equals("library")&&libraryList!=null&&hit(body,e.getRawX(),e.getRawY())&&!artistNews;refreshX=e.getRawX();refreshY=e.getRawY();refreshEdgeReached=refreshPull&&libraryAtRefreshEdge();refreshEdgeY=refreshY;}
+      if(a==MotionEvent.ACTION_DOWN){refreshPull=!screenAnimating&&!selectingTracks&&page.equals("library")&&libraryList!=null&&libraryViewport!=null&&hit(libraryViewport,e.getRawX(),e.getRawY())&&!artistNews&&(bannerContent==null||bannerHeight()>=bannerFullHeight-1);refreshX=e.getRawX();refreshY=e.getRawY();refreshEdgeReached=refreshPull&&libraryAtRefreshEdge();refreshEdgeY=refreshY;}
       if(a==MotionEvent.ACTION_POINTER_DOWN||a==MotionEvent.ACTION_CANCEL)refreshPull=false;
       if(refreshPull&&a==MotionEvent.ACTION_MOVE&&Math.abs(e.getRawX()-refreshX)>dp(24)&&Math.abs(e.getRawX()-refreshX)>Math.abs(e.getRawY()-refreshY))refreshPull=false;
       if(refreshPull&&a==MotionEvent.ACTION_MOVE){
@@ -411,7 +411,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
       }
       if(refreshPull&&a==MotionEvent.ACTION_UP){refreshPull=false;float dy=e.getRawY()-refreshEdgeY,dx=e.getRawX()-refreshX;
           if(refreshEdgeReached&&!backDragging&&libraryAtRefreshEdge()&&dy>=dp(64)&&dy>Math.abs(dx)*1.5f){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();backCandidate=false;pullRefresh();return true;}}
-      if(a==MotionEvent.ACTION_DOWN&&screenAnimating&&!backDragging&&liveLibraryTransition!=null)liveLibraryTransition.finishForInput();
       if(screenAnimating&&!backDragging){if(a==MotionEvent.ACTION_DOWN){boolean local=liveLibraryTransition!=null;float base=local?liveLibraryTransition.resume():composeNavigation==null?-1:composeNavigation.resume();if(base>=0){backVertical=gestureKind!=1;resumedGestureBase=base;librarySwipeActive=local;backCandidate=true;backDragging=true;if(local)gestureKind=1;backStartX=lastTouchX=e.getRawX();backStartY=lastTouchY=e.getRawY();measureGestureSpan();lastTouchTime=e.getEventTime();backVelocityX=backVelocityY=0;return true;}}return true;}
       if(a==MotionEvent.ACTION_DOWN){
         screenIntent.reset();resumedGestureBase=0;backCandidate=false;backDragging=false;librarySwipeActive=false;backVertical=false;backMoving=null;gestureKind=0;
@@ -758,11 +757,11 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?(t==null?"Приме
         if(!motionFor("libraryMotion")||old.getVisibility()!=View.VISIBLE){parent.removeView(old);return;}
         NativeMotion.cancelView(old);
         old.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        NativeMotion.transform(old,0,-dp(5),0f,1.016f,220,()->{if(old.getParent()==parent)parent.removeView(old);});
+        old.setEnabled(false);NativeMotion.transform(old,0,0,0f,1f,230,()->{if(old.getParent()==parent)parent.removeView(old);});
     }
     void enterArtistTab(View content,int sign){
         if(!motionFor("libraryMotion"))return;
-        content.setScaleX(.973f);content.setScaleY(.973f);content.setAlpha(0f);content.setTranslationY(dp(8));
+        content.setScaleX(1f);content.setScaleY(1f);content.setAlpha(0f);content.setTranslationY(0f);
         NativeMotion.transform(content,0,0,1,1,LibraryStyle.get(this,5)==2?230:330,null);
     }
     void showArtistNews(){if(screenAnimating||!artistProfileRoute()||libraryViewport==null)return;if(artistNews&&artistNewsPanel!=null&&artistNewsPanel.getParent()==libraryViewport)return;artistNews=true;refreshArtistTabs();if(libraryList!=null)libraryList.setVisibility(View.GONE);ScrollView sc=new ScrollView(this);LinearLayout rows=vertical();rows.setPadding(dp(12),dp(8),dp(12),dp(16));sc.addView(rows);artistNewsPanel=sc;libraryViewport.addView(sc,new FrameLayout.LayoutParams(-1,-1));enterArtistTab(sc,1);add(rows,new ArtistReleases(this,selectedGroup));MurglarFeed.artistShelf(this,rows,selectedGroup,()->{});add(rows,button("Дополнительные релизы · iTunes",()->TsunaDiscovery.showArtistReleases(this,selectedGroup)));}
@@ -1191,27 +1190,30 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         float a=value/(float)Math.max(1,bannerFullHeight);
         frame.reveal=value;
         LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)frame.getLayoutParams();
-        // Keep layout measured once. Only compositor translations and clip change during drag.
-        int margin=-bannerFullHeight;
-        if(lp.bottomMargin!=margin){lp.bottomMargin=margin;frame.requestLayout();}
-        for(int i=body.indexOfChild(frame)+1;i<body.getChildCount();i++)body.getChildAt(i).setTranslationY(value);
-        frame.hidden=bannerFullHeight-value;frame.invalidate();
+        // A real, correctly sized viewport: no negative margins and no translated list
+        // extending underneath the fixed mini-player. Hero children retain expanded dimensions.
+        frame.expandedHeight=libraryTopInset()+dp(46)+bannerFullHeight;
+        frame.hidden=bannerFullHeight-value;
+        int targetHeight=frame.expandedHeight-frame.hidden;
+        if(lp.height!=targetHeight||lp.bottomMargin!=0){lp.height=targetHeight;lp.bottomMargin=0;frame.requestLayout();}
+        for(int i=body.indexOfChild(frame)+1;i<body.getChildCount();i++){View child=body.getChildAt(i);if(child.getTranslationY()!=0)child.setTranslationY(0);}
+        frame.invalidate();
         bannerContent.setTranslationY(-frame.hidden);
-        float fade=Math.min(1,Math.max(0,a));bannerContent.setAlpha(fade*fade*(3-2*fade));
-        bannerContent.setVisibility(a<=0f?View.INVISIBLE:View.VISIBLE);
-        if(bannerImage!=null){bannerImage.setAlpha(1f);bannerImage.setTranslationY(-frame.hidden*.14f);if(bannerImage instanceof HeroImage){HeroImage hero=(HeroImage)bannerImage;if(hero.photoPager!=null){hero.photoPager.getView().setTranslationY(-frame.hidden*.14f);hero.photoPager.getView().setVisibility(!hero.artistPhotos.isEmpty()&&value>dp(30)?View.VISIBLE:View.INVISIBLE);}}}
+        float fade=Math.max(0,Math.min(1,(a-.32f)/.48f));fade=fade*fade*(3-2*fade);
+        bannerContent.setAlpha(fade);
+        bannerContent.setVisibility(value==0?View.INVISIBLE:View.VISIBLE);
+        if(bannerImage!=null){bannerImage.setAlpha(1f);bannerImage.setTranslationY(-frame.hidden*.10f);if(bannerImage instanceof HeroImage){HeroImage hero=(HeroImage)bannerImage;if(hero.photoPager!=null){View pv=hero.photoPager.getView();pv.setTranslationY(-frame.hidden*.10f);pv.setVisibility(!hero.artistPhotos.isEmpty()&&value>0?View.VISIBLE:View.INVISIBLE);}}}
         if(bannerScrim!=null){bannerScrim.setAlpha(1f);bannerScrim.setTranslationY(0);}
         if(libraryHeading!=null){
-            // The compact title is stable; its opacity follows the measured
-            // hero reveal instead of swapping strings at a hard threshold.
-            float compact=1f-Math.max(0f,Math.min(1f,(a-.10f)/.70f));
-            compact=compact*compact*(3f-2f*compact);
+            float compact=1f-fade;
             String label=artistAlbumFilter!=null?artistAlbumFilter:libraryTitle();
             if(!TextUtils.equals(libraryHeading.getText(),label))libraryHeading.setText(label);
-            libraryHeading.setAlpha(compact);if(libraryHeroTitle!=null)libraryHeroTitle.setAlpha(1f);if(frame.toolbar!=null){int tone=bannerImage instanceof HeroImage?((HeroImage)bannerImage).tone:bg;frame.toolbar.setBackgroundColor((Math.round(compact*255)<<24)|(tone&0xffffff));if(compact>.8f)libraryHeading.setTextColor(readable(tone));}
-            libraryHeading.setTextColor(compact>.8f&&bannerImage instanceof HeroImage?readable(((HeroImage)bannerImage).tone):blend(fg,Color.WHITE,a));
-            if(libraryBack!=null)symbol(libraryBack,"back",blend(accent,Color.WHITE,a),23);
-            if(libraryMore!=null)symbol(libraryMore,"more",blend(fg,Color.WHITE,a),24);
+            libraryHeading.setAlpha(compact);if(libraryHeroTitle!=null)libraryHeroTitle.setAlpha(1f);
+            int tone=bannerImage instanceof HeroImage?((HeroImage)bannerImage).tone:bg;
+            if(frame.toolbar!=null)frame.toolbar.setBackgroundColor((Math.round(compact*255)<<24)|(tone&0xffffff));
+            int ink=blend(readable(tone),Color.WHITE,fade);libraryHeading.setTextColor(ink);
+            int bucket=Math.round(fade*12);
+            if(frame.iconColorStep!=bucket||frame.iconTone!=tone){frame.iconColorStep=bucket;frame.iconTone=tone;if(libraryBack!=null)symbol(libraryBack,"back",ink,23);if(libraryMore!=null)symbol(libraryMore,"more",ink,24);}
         }
     }
     void cancelBannerMotion(){if(collapseAnimator!=null){collapseAnimator.cancel();collapseAnimator=null;}}
@@ -1262,17 +1264,22 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
     GradientDrawable heroBackground(int color,int radiusDp){GradientDrawable d=new GradientDrawable();d.setColor(color);float r=dp(radiusDp);d.setCornerRadii(new float[]{0,0,0,0,r,r,r,r});return d;}
     final class LibraryHeroFrame extends FrameLayout{
         float downX,downY;
-        int initialHeight,reveal,hidden;
+        int initialHeight,reveal,hidden,expandedHeight,iconColorStep=-1,iconTone;
         boolean sliding;
         View toolbar;
         VelocityTracker tracker;
         final GestureIntent intent=new GestureIntent();
         LibraryHeroFrame(Context context){super(context);setClickable(true);setClipToOutline(false);}
-        @Override protected void dispatchDraw(Canvas canvas){int save=canvas.save();canvas.clipRect(0,0,getWidth(),Math.max(0,getHeight()-hidden));super.dispatchDraw(canvas);canvas.restoreToCount(save);}
+        @Override protected void onMeasure(int widthSpec,int heightSpec){
+            if(expandedHeight<=0){super.onMeasure(widthSpec,heightSpec);return;}
+            super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(expandedHeight,View.MeasureSpec.EXACTLY));
+            setMeasuredDimension(getMeasuredWidthAndState(),Math.max(0,expandedHeight-hidden));
+        }
+        @Override protected void dispatchDraw(Canvas canvas){int save=canvas.save();canvas.clipRect(0,0,getWidth(),getHeight());super.dispatchDraw(canvas);canvas.restoreToCount(save);}
         @Override public boolean dispatchTouchEvent(MotionEvent e){
             int action=e.getActionMasked();
             if(action==MotionEvent.ACTION_DOWN){
-                if(e.getY()>getHeight()-hidden)return false;
+                if(e.getY()>getHeight())return false;
                 if(tracker!=null)tracker.recycle();tracker=VelocityTracker.obtain();intent.reset();sliding=false;
                 downX=e.getRawX();downY=e.getRawY();initialHeight=bannerHeight();
             }
@@ -1285,7 +1292,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             if(bannerGroup!=this||bannerContent==null||screenAnimating)return false;
             if(e.getActionMasked()==MotionEvent.ACTION_MOVE&&e.getPointerCount()==1){
                 int axis=intent.update(e.getRawX()-downX,e.getRawY()-downY,ViewConfiguration.get(getContext()).getScaledTouchSlop());
-                if(axis==GestureIntent.VERTICAL){if(!sliding){sliding=true;cancelBannerMotion();initialHeight=bannerHeight();}return true;}
+                if(axis==GestureIntent.VERTICAL){if(!sliding){sliding=true;cancelBannerMotion();initialHeight=bannerHeight();downY=e.getRawY();}return true;}
             }
             return false;
         }
@@ -1427,6 +1434,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         final ArrayList<Track> posters=new ArrayList<>();String carouselKey="";View pager;
         EngineUi.ArtistPager photoPager;final ArrayList<Object> artistPhotos=new ArrayList<>();java.util.concurrent.Future<?> galleryTask;
         boolean artistGallery(){return carouselKey.startsWith("artist:");}
+        public boolean artistGalleryAndVisible(){return artistGallery()&&photoPager!=null&&photoPager.getView().getVisibility()==View.VISIBLE&&!artistPhotos.isEmpty();}
         void installPhotoPager(FrameLayout group,int height){
             photoPager=new EngineUi.ArtistPager(MainActivity.this,i->{index=i;updatePager();});
             View view=photoPager.getView();view.setTag("artist-photo-pager");view.setVisibility(View.GONE);
@@ -1622,7 +1630,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
     void artChooser(String key,String initialType,String q){artChooser(key,initialType,q,null);}
     void artChooser(String key,String initialType,String q,java.util.function.Consumer<Bitmap> picked){artChooser(key,initialType,q,picked,false);}
     void artChooser(String key,String initialType,String q,java.util.function.Consumer<Bitmap> picked,boolean gallery){
-        final boolean artist=initialType.equals("artist");Dialog dialog=new Dialog(this);
+        final boolean artist=initialType.equals("artist");androidx.activity.ComponentDialog dialog=new androidx.activity.ComponentDialog(this,0);
         LinearLayout c=vertical();c.setBackground(skin.sheet());c.setPadding(dp(16),dp(10),dp(16),dp(12));
         LinearLayout top=horizontal();TextView title=text(gallery?"Добавить фото":artist?"Фото артиста":"Обложка",22,fg);title.setTypeface(FontCatalog.medium(fontStyle));weighted(top,title);
         top.addView(glyph("back",muted,22,dialog::dismiss),new LinearLayout.LayoutParams(dp(40),dp(44)));add(c,top);
@@ -1631,13 +1639,13 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         TextView status=text("Поиск…",12,muted);add(c,status);
         final java.util.concurrent.Future<?>[] searchTask={null};
         final boolean[] saving={false};
-        EngineUi.PhotoGrid grid=new EngineUi.PhotoGrid(this,photo->{
+        EngineUi.PhotoGrid grid=new EngineUi.PhotoGrid(this,dialog,photo->{
             if(saving[0])return;saving[0]=true;status.setText("Сохраняем изображение…");
             PhotoCatalog.WORKERS.submit(()->{try{
-                Bitmap bitmap;try{bitmap=OnlineArt.cached(this,photo.url);}catch(Exception e){bitmap=OnlineArt.cached(this,photo.thumb);}
+                Bitmap bitmap=null;try{bitmap=OnlineArt.cached(this,photo.url);}catch(Exception ignored){}if(bitmap==null)bitmap=OnlineArt.cached(this,photo.thumb);
                 if(bitmap==null)throw new java.io.IOException();final Bitmap ready=bitmap;
                 if(gallery)PhotoCatalog.save(this,key.substring(7),photo,ready);
-                runOnUiThread(()->{if(destroyed)return;saving[0]=false;
+                runOnUiThread(()->{if(destroyed||!dialog.isShowing())return;saving[0]=false;
                     if(gallery){status.setText("Фото добавлено · можно выбрать ещё");if(bannerImage instanceof HeroImage)((HeroImage)bannerImage).setArtistPhotos(PhotoCatalog.readCache(this,key.substring(7),false));}
                     else{dialog.dismiss();if(picked!=null)picked.accept(ready);else saveOnlineArt(key,new OnlineArt.Result(photo.title,photo.source,photo.credit,ready));}
                 });
@@ -1666,13 +1674,13 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             searchTask[0]=PhotoCatalog.WORKERS.submit(()->{try{
                 List<PhotoCatalog.Photo> photos=PhotoCatalog.search(this,type,search,referenceAlbum,requested);
                 runOnUiThread(()->{if(destroyed||!dialog.isShowing()||request!=generation[0])return;loading[0]=false;
-                    for(PhotoCatalog.Photo photo:photos)if(seen.add(photo.url))found.add(photo);
-                    grid.setPhotos(found);page[0]=requested+1;status.setText(found.isEmpty()?(type.equals("fanart")?"Нет фото · проверьте API-ключ в настройках":"Нет изображений · попробуйте другой источник"):found.size()+" изображений · "+(gallery?"нажмите для добавления":"нажмите для сохранения"));more.setVisibility(photos.isEmpty()||type.equals("fanart")?View.GONE:View.VISIBLE);
+                    for(PhotoCatalog.Photo photo:photos)if(found.size()<240&&photo!=null&&seen.add(photo.url))found.add(photo);
+                    grid.setPhotos(found);page[0]=requested+1;status.setText(found.isEmpty()?(type.equals("fanart")?"Нет фото · проверьте API-ключ в настройках":"Нет изображений · попробуйте другой источник"):found.size()+" изображений · "+(gallery?"нажмите для добавления":"нажмите для сохранения"));more.setVisibility(photos.isEmpty()||found.size()>=240||type.equals("fanart")?View.GONE:View.VISIBLE);
                 });
             }catch(Exception e){runOnUiThread(()->{if(dialog.isShowing()&&request==generation[0]){loading[0]=false;status.setText("Источник недоступен · смените источник или повторите поиск");more.setVisibility(View.VISIBLE);}});}});
         };
         for(int k=0;k<codes.length;k++){final String type=codes[k];TextView chip=button(labels[k],()->{provider[0]=type;run.accept(false);});chip.setPadding(dp(3),dp(7),dp(3),dp(7));chip.setTextSize(11);chip.setSingleLine(true);chips[k]=chip;weighted(providers,chip);if(k<codes.length-1)gap(providers,3);}
-        dialog.setOnDismissListener(d->{generation[0]++;if(searchTask[0]!=null)searchTask[0].cancel(true);});
+        dialog.setOnDismissListener(d->{generation[0]++;if(searchTask[0]!=null)searchTask[0].cancel(true);grid.close();});
         more.setOnClickListener(v->run.accept(true));queryBox.setOnEditorActionListener((v,a,event)->{run.accept(false);return true;});run.accept(false);
     }
     void openImageSearch(String provider,String query){try{String encoded=OnlineArt.encode(query.trim());String url=provider.equals("google")?"https://www.google.com/search?tbm=isch&q="+encoded:"https://yandex.ru/images/search?text="+encoded;startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){Toast.makeText(this,"Не удалось открыть браузер",0).show();}}
