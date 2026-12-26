@@ -308,7 +308,12 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swangle -noaudio -no-boot-anim -camera-back none
           script: |
-            python3 -c 'from pathlib import Path; import subprocess, sys; apks = list(Path("apk").glob("Tsuna-*.apk")); assert len(apks) == 1, apks; import os; extra = ["--de11", str(next(Path("previous-apk").glob("Tsuna-*.apk")))] if os.environ.get("GITHUB_REF", "").endswith("/tsuna-de-1.1") else []; subprocess.run([sys.executable, "tools/verify_ui.py", str(apks[0]), *extra], check=True)'
+            status=0
+            python3 -c 'from pathlib import Path; import subprocess, sys; apks = list(Path("apk").glob("Tsuna-*.apk")); assert len(apks) == 1, apks; import os; extra = ["--de11", str(next(Path("previous-apk").glob("Tsuna-*.apk")))] if os.environ.get("GITHUB_REF", "").endswith("/tsuna-de-1.1") else []; subprocess.run([sys.executable, "tools/verify_ui.py", str(apks[0]), *extra], check=True)' || status=$?
+            mkdir -p ui-smoke
+            adb shell dumpsys gfxinfo com.tarjamp.music framestats > ui-smoke/frame-timing.txt || true
+            adb logcat -d -s TsunaFrame:I > ui-smoke/jank-stats.txt || true
+            exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
