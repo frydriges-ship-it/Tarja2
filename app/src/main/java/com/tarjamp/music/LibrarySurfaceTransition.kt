@@ -101,6 +101,8 @@ class LibrarySurfaceTransition(
         if(mode!=0)return
         val hero=(if(direction<0)oldHero else newHero) as? MainActivity.LibraryHeroFrame
         if(hero!=null&&hero.hidden>0)return
+        val movingImage=if(reverse)oldImage else newImage
+        if(movingImage is MainActivity.HeroImage&&movingImage.artistGalleryAndVisible())return
         val row=if(reverse)newList?.sharedRow(returnKey) else oldList?.sharedRow(selectedKey)
         val from=if(reverse)heroBounds(oldImage,oldHero)?:previousBounds else row?.art?:selectedBounds
         val to=if(reverse)row?.art?:returnBounds else heroBounds(newImage,newHero)
@@ -122,26 +124,19 @@ class LibrarySurfaceTransition(
         }
         incoming.bringToFront()
     }
-    // Clip both views in their own coordinates to one shared, integer-pixel seam.
-    // The full-screen layers no longer need to be blurred or blended together.
+    // The parent is the only clip. Both pages stay at measured size and
+    // use one continuous translation; no per-frame rectangular seam.
     private fun slide(p:Float,reverse:Boolean){
-        val width=viewport.width
-        val shifted=(width*p+.5f).toInt().coerceIn(0,width)
-        val right=if(reverse)horizontalSign>0f else false
-        val seam=if(right)shifted else width-shifted
-        val depth=if(mode==1)0f else parallax
-        val outDistance=if(sceneProfile==2)0 else if(reverse)shifted else (depth*shifted).toInt()
-        val inDistance=if(sceneProfile==2)0 else if(reverse)(depth*(width-shifted)).toInt() else width-shifted
-        val dx=if(right)outDistance else -outDistance
-        val nx=if(right)-inDistance else inDistance
-        outgoing.translationX=dx.toFloat()
-        incoming.translationX=nx.toFloat()
-        outClip.set(if(right)seam-dx else 0,0,if(right)width-dx else seam-dx,outgoing.height)
-        inClip.set(if(right)0 else seam-nx,0,if(right)seam-nx else width-nx,incoming.height)
-        outgoing.clipBounds=outClip
-        incoming.clipBounds=inClip
-        outgoing.alpha=1f
-        incoming.alpha=1f
+        val width=viewport.width.toFloat()
+        val right=reverse&&horizontalSign>0f
+        val sign=if(right)1f else -1f
+        val depth=if(mode==1||sceneProfile==2)0f else parallax.coerceIn(0f,.35f)
+        outgoing.clipBounds=originalOut;incoming.clipBounds=originalIn
+        outgoing.translationX=sign*width*p*(if(reverse)1f else depth)
+        incoming.translationX=-sign*width*(1f-p)*(if(reverse)depth else 1f)
+        outgoing.alpha=1f;incoming.alpha=1f
+        val front=if(reverse)outgoing else incoming
+        if(viewport.indexOfChild(front)!=viewport.childCount-1)front.bringToFront()
     }
     private fun smooth(v:Float):Float {val p=v.coerceIn(0f,1f);return p*p*(3f-2f*p)}
     private fun apply(value:Float){
@@ -154,9 +149,9 @@ class LibrarySurfaceTransition(
         if(mode==1||sceneProfile==0){
             NativeMotion.dissolve(outgoing,incoming,p,reverse,0f)
         }else slide(p,reverse)
-        // Header text and controls follow the gesture even on a cold artwork cache.
-        val headerProgress=smooth((if(reverse) 1f-raw else raw)/.78f)
-        heroChrome?.alpha=chromeAlpha*headerProgress
+        // Header controls are already drawn at their final geometry. The page
+        // motion is their only animation; avoid a second independent fade.
+        heroChrome?.alpha=chromeAlpha
         cover?.let{art->
             val reveal=p>=1f
             val expanded=if(reverse)1f-raw else raw
@@ -198,7 +193,7 @@ class LibrarySurfaceTransition(
         val update=Consumer<Float>{apply(it)}
         val done=Runnable{finish(commit,true)}
         animation?.cancel()
-        animation=if(interactive)NativeMotion.tweenFloat(progress,end,(duration*(.28f+.47f*kotlin.math.abs(end-progress))-10*kotlin.math.abs(velocity)).toInt().coerceIn(80,270),update,done)
+        animation=if(interactive)NativeMotion.settleGesture(progress,end,velocity,update,done)
             else NativeMotion.tweenFloat(progress,end,duration,update,done)
     }
     private fun reset(v:View){v.clipBounds=null;v.alpha=1f;v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.pivotX=v.width*.5f;v.pivotY=v.height*.5f}
@@ -228,3 +223,4 @@ class LibrarySurfaceTransition(
     }
     fun dispose(){finish(true,false)}
 }
+
