@@ -97,6 +97,15 @@ object NativeMotion {
         current.scaleX=enter;current.scaleY=enter
         old.alpha=1f-p;current.alpha=p
     }
+    @JvmStatic fun transformDepth(view:View,x:Float,y:Float,alpha:Float,scale:Float,rotation:Float,z:Float,duration:Int){
+        cancelView(view)
+        val sx=view.translationX;val sy=view.translationY;val sa=view.alpha;val ss=view.scaleX;val sr=view.rotationY;val sz=view.translationZ
+        val h=tweenFloat(0f,1f,duration,Consumer{p->if(view.isAttachedToWindow){
+            view.translationX=sx+(x-sx)*p;view.translationY=sy+(y-sy)*p;view.alpha=sa+(alpha-sa)*p
+            view.scaleX=ss+(scale-ss)*p;view.scaleY=view.scaleX;view.rotationY=sr+(rotation-sr)*p;view.translationZ=sz+(z-sz)*p
+        }},Runnable{views.remove(view)})
+        views[view]=h
+    }
     @JvmStatic fun transform(view:View,x:Float,y:Float,alpha:Float,scale:Float,duration:Int,done:Runnable?){
         cancelView(view);val sx=view.translationX;val sy=view.translationY;val sa=view.alpha;val ss=view.scaleX
         val h=tweenFloat(0f,1f,duration,Consumer{p->if(view.isAttachedToWindow){view.translationX=sx+(x-sx)*p;view.translationY=sy+(y-sy)*p;view.alpha=sa+(alpha-sa)*p;view.scaleX=ss+(scale-ss)*p;view.scaleY=view.scaleX}},Runnable{views.remove(view);if(view.isAttachedToWindow)done?.run()})
