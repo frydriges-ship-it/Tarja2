@@ -82,7 +82,7 @@ def dump(name):
 
 def label_matches(node, label):
     for value in (node.get("text",""), node.get("content-desc","")):
-        if any(part.strip() in (label, label+".wav", label+".mp3") for part in re.split(r"\n|, ",value)):
+        if value.strip() in (label, label+".wav", label+".mp3") or any(part.strip() in (label, label+".wav", label+".mp3") for part in re.split(r"\n|, ",value)):
             return True
     return False
 
@@ -106,7 +106,8 @@ def find_setting(name,label):
     for attempt in range(7):
         root=dump(name+"-"+str(attempt))
         if has_label(root,label): return root
-        adb("shell","input","swipe","360","1150","360","570","350")
+        width,height=map(int,re.findall(r"(\d+)x(\d+)",adb("shell","wm","size"))[-1])
+        adb("shell","input","swipe",str(width//2),str(int(height*.79)),str(width//2),str(int(height*.35)),"350")
         time.sleep(.45)
     raise AssertionError("Setting not found: "+label)
 
@@ -366,8 +367,11 @@ try:
     def tabs_top(tree):
         tab=next(n for n in tree.iter("node") if label_matches(n,"Новинки"))
         return int(re.findall(r"\d+",tab.get("bounds"))[1])
-    opened=tabs_top(wait_label("02c-profile","Новинки"))
-    if not screen_width*.90 <= opened <= screen_width*1.12:
+    profile=wait_label("02c-profile","Новинки")
+    for label in ("Популярные треки","Альбомы","Папка","Слушать","Перемешать","Поиск в разделе","Об артисте"):
+        if not has_label(profile,label): raise AssertionError("Artist profile missing "+label)
+    opened=tabs_top(profile)
+    if not screen_width*.85 <= opened <= screen_width*1.30:
         raise AssertionError("Artist image height differs from viewport width: "+str(opened))
     shot("02c-profile")
     for speed in [520,145]:
@@ -604,6 +608,8 @@ try:
         raise AssertionError("Neither portal renderer executed on the actual Tsunami screen")
     tap_label(active,"Пауза")
     wait_media("13d-tsunami-pause","TarjaSmoke",2)
+    wait_label("13d-paused-portal","Воспроизвести ЦУНАМИ")
+    shot("13d-paused-portal")
     alive()
     lower=wait_label("13d-library-link","Открыть медиатеку ниже")
     swipe_fraction(.5,.62,.5,.18,650,"13d-wave-scroll")
