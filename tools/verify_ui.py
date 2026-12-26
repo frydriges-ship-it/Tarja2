@@ -377,6 +377,8 @@ try:
     shot("02c-profile")
     # Image picker must be a live dialog, not a Compose view attached to an
     # ownerless platform window. Exercise reopening and provider cancellation.
+    if not has_label(profile,"Фотографии артиста"):
+        raise AssertionError("Artist image picker entry is missing")
     if has_label(profile,"Фотографии артиста"):
         for attempt in range(2):
             tap_label(wait_label("02c-photo-entry","Фотографии артиста"),"Фотографии артиста")
@@ -594,6 +596,13 @@ try:
     time.sleep(1)
     shot("13-playing-next")
     check_cover("13-playing-next",1)
+    if native_audio:
+        # Validate automatic crossfade while the original ordered queue still
+        # owns playback. Tsunami below creates a different, randomized queue.
+        wait_media("13g-ordered-current","TarjaSmokeB",3)
+        wait_audio_log("automatic crossfade started ms=",timeout=105)
+        wait_media("13h-automatic","TarjaSmokeNested",3,timeout=18)
+        adb("shell","input","keyevent","127")
     adb("shell","input","keyevent","4")
     wait_label("13-track-list","TarjaSmokeA")
     alive()
@@ -663,12 +672,6 @@ try:
     wait_label("13f-local-return","4  ›")
     alive()
     print("Tsunami portrait pause and dedicated local discovery feed passed")
-    if native_audio:
-        adb("shell","input","keyevent","126")
-        wait_media("13g-resume","TarjaSmokeB",3)
-        wait_audio_log("automatic crossfade started ms=",timeout=105)
-        wait_media("13h-automatic","TarjaSmokeNested",3,timeout=18)
-        adb("shell","input","keyevent","127")
     # A cold launch with an already persisted catalog must not re-open the MediaStore cursor.
     adb("shell","am","force-stop",PACKAGE)
     adb("logcat","-c")
