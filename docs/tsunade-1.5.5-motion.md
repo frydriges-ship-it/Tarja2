@@ -11,3 +11,6 @@ User reference: supplied Poweramp recording, observed lyric text entering and le
 - Data: same package, same signature and preference/database schema.
 
 Acceptance: media-library edge reveal at multiple velocities; full artist poster under status bar without gap; header can remain partially expanded, collapse after fast swipe, expand again; carousel owns horizontal drag; navigation no card flyout; Play/Pause stable on repeated taps; Tsunami idle, playing, pause, Stop; emulator smoke plus actual phone visual/frame pacing still required.
+
+## 1.5.6 follow-up
+First UI smoke on 1.5.5 installed and launched but did not navigate to the collection after tapping the bottom cue. Move the cue above the queue/selection strip, use native ScrollView smoothScrollTo, and stop offscreen portal rendering. The Play resting pose now uses one path, avoiding a seam between the morph's two polygons.

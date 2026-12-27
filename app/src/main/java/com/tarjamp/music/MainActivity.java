@@ -1178,6 +1178,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         float lerp(float a,float b,float p){return a+(b-a)*p;}
         void drawTransportMorph(Canvas c,PlayerIcon image,int x,int y,int w,int h,float opacity){
             c.save();c.translate(x,y);c.scale(w/24f,h/24f);Paint paint=transportPaint;paint.setColor(image.col);paint.setAlpha(Math.round(opacity*255));paint.setStyle(Paint.Style.FILL);float f=transportMix;
+            if(f<=.001f){transportPath.reset();transportPath.moveTo(5,3);transportPath.lineTo(21,12);transportPath.lineTo(5,21);transportPath.close();paint.setPathEffect(transportRound);c.drawPath(transportPath,paint);paint.setPathEffect(null);c.restore();return;}
             // two joined polygons at Play become two bars at Pause; never blank.
             for(int i=0;i<2;i++){transportPath.reset();float[] from=i==0?PLAY_LEFT:PLAY_RIGHT,to=i==0?PAUSE_LEFT:PAUSE_RIGHT;for(int j=0;j<4;j++){float px=lerp(from[j*2],to[j*2],f),py=lerp(from[j*2+1],to[j*2+1],f);if(j==0)transportPath.moveTo(px,py);else transportPath.lineTo(px,py);}transportPath.close();paint.setPathEffect(transportRound);c.drawPath(transportPath,paint);}paint.setPathEffect(null);c.restore();
         }

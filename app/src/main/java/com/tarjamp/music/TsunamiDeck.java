@@ -21,7 +21,7 @@ final class TsunamiDeck {
        // Back previews can draw immediately after layout, before posted work runs.
        if(initialLibraryPosition && b>t && library.getTop()>0){
          scrollTo(0,library.getTop());
-         hero.back.setAlpha(0f);
+         hero.back.setAlpha(0f);hero.back.setVisibility(View.INVISIBLE);hero.orb.setVisibility(View.INVISIBLE);
          initialLibraryPosition=false;
          revealPending=false;
        }
@@ -34,8 +34,9 @@ final class TsunamiDeck {
        int inset=Math.max(dp(26),host.libraryTopInset())+dp(12);
        if(library.getPaddingTop()!=inset)library.setPadding(dp(host.designInt("deInset_home",16)),inset,dp(host.designInt("deInset_home",16)),dp(24)+host.dockOverlapPx());
        if(height>0&&first.getLayoutParams()!=null)first.getLayoutParams().height=Math.max(dp(180),height);if(height>0&&library.getMinimumHeight()!=height)library.setMinimumHeight(height);super.onMeasure(ws,hs);}};
-   scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{float f=Math.max(0,Math.min(1,y/(float)Math.max(1,first.getHeight())));hero.back.setAlpha(1-f*f*(3-2*f));if(light!=null&&f>.75f)light.invalidate();});scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(true);scroll.setBackgroundColor(Color.TRANSPARENT);
+   scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{float f=Math.max(0,Math.min(1,y/(float)Math.max(1,first.getHeight())));hero.back.setAlpha(1-f*f*(3-2*f));int visibility=f>=.995f?View.INVISIBLE:View.VISIBLE;if(hero.back.getVisibility()!=visibility)hero.back.setVisibility(visibility);if(hero.orb.getVisibility()!=visibility)hero.orb.setVisibility(visibility);if(light!=null&&f>.75f)light.invalidate();});scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(true);scroll.setBackgroundColor(Color.TRANSPARENT);
    first.addView(hero,new LinearLayout.LayoutParams(-1,0,1));recentSize=host.designInt("tsunamiRecentSize",62);
+   TextView down=host.text("Медиатека  ↓",13,0xffd7d4e0);down.setGravity(Gravity.CENTER);down.setContentDescription("Открыть медиатеку ниже");down.setOnClickListener(v->openLibrary());host.press(down);first.addView(down,new LinearLayout.LayoutParams(-1,dp(38)));
    if(host.designFlag("tsunamiRecentWheel",true)){
      FrameLayout queueArea=new FrameLayout(host);first.addView(queueArea,new LinearLayout.LayoutParams(-1,dp(recentSize+44)));
      queuePanel=host.vertical();queuePanel.setClipChildren(true);queueArea.addView(queuePanel,new FrameLayout.LayoutParams(-1,-1));
@@ -51,7 +52,7 @@ final class TsunamiDeck {
      queuePanel.setAlpha(0f);queuePanel.setVisibility(View.INVISIBLE);
 
    }
-   TextView down=host.text("Медиатека  ↓",13,0xffd7d4e0);down.setGravity(Gravity.CENTER);down.setContentDescription("Открыть медиатеку ниже");down.setOnClickListener(v->openLibrary());first.addView(down,new LinearLayout.LayoutParams(-1,dp(30)));
+
    column.addView(first,new LinearLayout.LayoutParams(-1,dp(480)));host.add(column,library);scroll.addView(column,new FrameLayout.LayoutParams(-1,-2));parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
    buildLibrary();refresh();revealPending=reveal;
  }
@@ -65,7 +66,18 @@ final class TsunamiDeck {
  boolean inLibrary(){return revealPending||scroll!=null&&first.getHeight()>0&&scroll.getScrollY()>first.getHeight()/2;}
  void openLibrary(){scrollSection(true);}
  void openWave(){scrollSection(false);}
- void scrollSection(boolean showLibrary){if(scroll==null)return;if(scrollMotion!=null){scrollMotion.cancel();scrollMotion=null;}revealPending=showLibrary;scroll.post(()->{if(!scroll.isAttachedToWindow()){revealPending=false;return;}int from=scroll.getScrollY(),to=showLibrary?library.getTop():0;if(!host.motionFor("screenMotion")||Math.abs(to-from)<2){scroll.scrollTo(0,to);revealPending=false;return;}scrollMotion=NativeMotion.tweenFloat(from,to,host.motionTime(.78f,220,330),p->scroll.scrollTo(0,Math.round(p)),()->{scrollMotion=null;revealPending=false;});});}
+ void scrollSection(boolean showLibrary){
+   if(scroll==null)return;if(scrollMotion!=null){scrollMotion.cancel();scrollMotion=null;}
+   revealPending=showLibrary;
+   android.util.Log.i("TarjaMotion","tsunamiSection target="+showLibrary+" first="+first.getHeight()+" offset="+scroll.getScrollY());
+   scroll.post(()->{if(!scroll.isAttachedToWindow()){revealPending=false;return;}
+     int to=showLibrary?library.getTop():0;
+     if(!host.motionFor("screenMotion"))scroll.scrollTo(0,to);
+     else scroll.smoothScrollTo(0,to);
+     revealPending=false;
+   });
+ }
+
 
  CollectionMark light;CollectionStrip fresh;long latestStamp=Long.MIN_VALUE;
  int generation;
