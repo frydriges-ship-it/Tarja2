@@ -1357,7 +1357,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         void tint(int hue){
             if(previousColor==hue)return;previousColor=hue;
             int fill=primary?blend(hue,Color.WHITE,.12f):blend(bg,hue,liquid()?.22f:.36f);
-            int ink=readable(fill);surface.setColors(new int[]{blend(fill,Color.WHITE,liquid()?.045f:.09f),fill});surface.setStroke(dp(1),blend(fill,ink,primary?.10f:.20f));icon.setImageDrawable(new PlayerIcon(id,ink,dp(20)));if(label!=null)label.setTextColor(ink);
+            int ink=readable(fill);surface.setColors(liquid()?new int[]{blend(fill,Color.WHITE,.045f),fill}:new int[]{fill,fill});surface.setStroke(liquid()?dp(1):0,blend(fill,ink,primary?.10f:.20f));icon.setImageDrawable(new PlayerIcon(id,ink,dp(20)));if(label!=null)label.setTextColor(ink);
         }
     }
     void artistControl(LinearLayout row,String id,String title,boolean primary,boolean photo,Runnable action){
@@ -1546,7 +1546,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         Shader edgeShader;float edgeEnd=-1;int edgeTone;
         final RectF target=new RectF();
         Bitmap previous;
-        NativeMotion.Handle fade;
+        NativeMotion.Handle fade,galleryTintMotion;
         float fraction=1;
         int tone=posterTone(null),toneFrom=tone,toneTo=tone,index=0,posterGeneration;
         final ArrayList<Track> posters=new ArrayList<>();String carouselKey="";View pager;
@@ -1554,14 +1554,21 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         boolean artistGallery(){return carouselKey.startsWith("artist:");}
         public boolean artistGalleryAndVisible(){return artistGallery()&&photoPager!=null&&photoPager.getView().getVisibility()==View.VISIBLE&&!artistPhotos.isEmpty();}
         void installPhotoPager(FrameLayout group,int height){
-            photoPager=new EngineUi.ArtistPager(MainActivity.this,i->{index=i;updatePager();},b->{if(b!=null&&bannerImage==this){buttonTint=artTint(b);tone=posterTone(b);applyPosterTone(this,tone);}});
+            photoPager=new EngineUi.ArtistPager(MainActivity.this,i->{index=i;updatePager();},this::animateGalleryTint);
             View view=photoPager.getView();view.setTag("artist-photo-pager");view.setVisibility(View.GONE);
             FrameLayout.LayoutParams bounds=new FrameLayout.LayoutParams(-1,height);group.addView(view,bounds);
+        }
+        void animateGalleryTint(Bitmap b){
+            if(b==null||bannerImage!=this||b.isRecycled())return;
+            int destination=posterTone(b),newTint=artTint(b);if(destination==tone&&newTint==buttonTint)return;
+            if(galleryTintMotion!=null)galleryTintMotion.cancel();
+            final int fromTone=tone,fromTint=buttonTint;
+            if(!motionFor("libraryMotion")){tone=destination;buttonTint=newTint;applyPosterTone(this,tone);return;}
+            galleryTintMotion=NativeMotion.tweenFloat(0,1,designInt("accentDuration",480),f->{if(bannerImage!=this)return;int n=blend(fromTone,destination,f);buttonTint=blend(fromTint,newTint,f);if(Math.abs(Color.red(n)-Color.red(tone))+Math.abs(Color.green(n)-Color.green(tone))+Math.abs(Color.blue(n)-Color.blue(tone))>=9){tone=n;applyPosterTone(this,tone);}},()->{galleryTintMotion=null;if(bannerImage==this){tone=destination;buttonTint=newTint;applyPosterTone(this,tone);}});
         }
         void setArtistPhotos(List<PhotoCatalog.Photo> photos){
             if(photoPager==null||!artistGallery())return;
             ArrayList<Object> before=new ArrayList<>(artistPhotos);artistPhotos.clear();Bitmap own=customCache.get(carouselKey);
-            if(own==null&&bitmap()!=null)own=bitmap();
             if(own!=null)artistPhotos.add(own);
             String name=carouselKey.substring(7);
             for(PhotoCatalog.Saved item:PhotoCatalog.saved(MainActivity.this,name))if(artistPhotos.size()<8)artistPhotos.add(new java.io.File(item.path));
@@ -1603,7 +1610,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         void crossfadeArtwork(Bitmap next){
             if(fade!=null&&fraction<1){pendingPhoto=next;return;}
             Bitmap before=bitmap();
-            if(bitmap()==next){if(tone==toneFrom&&toneTo==toneFrom){tone=posterTone(next);toneFrom=toneTo=tone;applyPosterTone(this,tone);}return;}
+            if(bitmap()==next){if(tone==toneFrom&&toneTo==toneFrom){tone=posterTone(next);buttonTint=artTint(next);toneFrom=toneTo=tone;applyPosterTone(this,tone);}return;}
             if(fade!=null)fade.cancel();
             previous=null;fraction=1;
             toneFrom=tone;toneTo=posterTone(next);tintFrom=buttonTint;tintTo=artTint(next);
@@ -1625,7 +1632,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         @Override protected void onDraw(Canvas canvas){
             drawPhoto(canvas,previous,255);drawPhoto(canvas,bitmap(),Math.round(255*fraction));
         }
-        @Override protected void onDetachedFromWindow(){
+        @Override protected void onDetachedFromWindow(){if(galleryTintMotion!=null){galleryTintMotion.cancel();galleryTintMotion=null;}
             if(galleryTask!=null)galleryTask.cancel(true);if(fade!=null)fade.cancel();fade=null;previous=null;pendingPhoto=null;fraction=1;super.onDetachedFromWindow();
         }
     }

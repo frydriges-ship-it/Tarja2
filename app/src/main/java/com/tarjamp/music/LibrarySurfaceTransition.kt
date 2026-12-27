@@ -32,6 +32,8 @@ class LibrarySurfaceTransition(
     private val completed:Consumer<Boolean>
 ) {
     private var ready=false
+    private var cachedOutgoing=false
+    private val outgoingLayer=outgoing.layerType
     private var ended=false
     private var progress=0f
     private var pending:Pair<Boolean,Float>?=null
@@ -94,7 +96,16 @@ class LibrarySurfaceTransition(
     }
     private fun prepareShared(){
         // No detached cards or borrowed artwork. The destination owns its poster.
-        incoming.bringToFront()
+        if(direction<0){
+            incoming.alpha=1f
+            outgoing.bringToFront()
+            // The outgoing page is stationary during a back gesture; cache it
+            // only for this transition, not for the lifetime of the screen.
+            if(outgoing.isHardwareAccelerated&&outgoingLayer==View.LAYER_TYPE_NONE){
+                outgoing.setLayerType(View.LAYER_TYPE_HARDWARE,null)
+                cachedOutgoing=true
+            }
+        }else incoming.bringToFront()
     }
     // The parent is the only clip. Both pages stay at measured size and
     // use one continuous translation; no per-frame rectangular seam.
@@ -174,6 +185,7 @@ class LibrarySurfaceTransition(
         val rowList=sharedList
         val headerTitle=sharedHeaderTitle
         newList?.let{reset(it)};oldList?.let{reset(it)}
+        if(cachedOutgoing){outgoing.setLayerType(outgoingLayer,null);cachedOutgoing=false}
         reset(incoming);reset(outgoing);if(commit)outgoing.alpha=0f else incoming.alpha=0f
         outgoing.clipBounds=originalOut
         incoming.clipBounds=originalIn

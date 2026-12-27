@@ -81,12 +81,14 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         val enabled=host.motionFor("libraryMotion")&&!zooming
         val visibleBottom=(list.height-headerOffset-host.dockOverlapPx()).coerceAtLeast(0)
         val band=host.dp(110f).toFloat()
+        val atFirst=!list.canScrollVertically(-1)
+        val atLast=!list.canScrollVertically(1)&&headerOffset==0
         for(i in 0 until list.childCount){
             val child=list.getChildAt(i)
             val row=list.getChildViewHolder(child) as? Row?:continue
             val top=child.top.toFloat();val bottom=child.bottom.toFloat()
             val center=(top+bottom)*.5f
-            val f=if(enabled)ViewportReveal.edgeFraction(center,0f,visibleBottom.toFloat(),band) else 1f
+            val f=if(enabled)ViewportReveal.edgeFraction(center,if(atFirst)-band else 0f,visibleBottom.toFloat()+(if(atLast)band else 0f),band) else 1f
             val direction=if(center<visibleBottom*.5f)-1f else 1f
             row.edgeReveal(f,direction,enabled)
         }
