@@ -80,7 +80,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     int motionTime(float multiplier,int low,int high){return MotionUi.duration(motionDuration,multiplier,low,high);}
     void haptic(View view){CharSequence label=view==null?null:view.getContentDescription();String action=label==null?"":label.toString();haptic(view,action);}
     long lastHapticAt=0;void haptic(View view,String action){if(view==null||!designFlag("touchHaptic",true)||!view.isHapticFeedbackEnabled())return;if(android.provider.Settings.System.getInt(getContentResolver(),android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED,1)==0)return;int profile=designInt("hapticProfile",1);String kind=HapticShape.kind(action);HapticShape.Pattern pattern=ExperienceStudio.pattern(this,kind);if(pattern==null)return;long now=android.os.SystemClock.uptimeMillis();if(now-lastHapticAt<55)return;lastHapticAt=now;if(Build.VERSION.SDK_INT>=26){try{android.os.Vibrator v=(android.os.Vibrator)getSystemService(VIBRATOR_SERVICE);if(v!=null&&v.hasVibrator()&&v.hasAmplitudeControl()){v.vibrate(android.os.VibrationEffect.createWaveform(pattern.times,pattern.amplitudes,-1));return;}}catch(RuntimeException ignored){}}view.performHapticFeedback(kind.equals("seek")||kind.equals("drag")||kind.equals("eq")||profile==2?HapticFeedbackConstants.CLOCK_TICK:profile==0?HapticFeedbackConstants.KEYBOARD_TAP:HapticFeedbackConstants.CONTEXT_CLICK);}
-    void press(View v){v.setOnTouchListener((w,e)->{if(!w.isEnabled()||!w.isClickable())return false;if(motionFor("touchMotion")){int action=e.getActionMasked();if(action==MotionEvent.ACTION_DOWN){float pressScale=designInt("buttonMotionStyle",0)==1?.93f:designInt("buttonMotionStyle",0)==2?1f:.96f;NativeMotion.transform(w,0,0,.92f,pressScale,110,null);}else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){NativeMotion.transform(w,0,0,1,1,Math.max(160,Math.min(400,designInt("buttonMotionDuration",240))),null);}}if(e.getActionMasked()==MotionEvent.ACTION_UP&&w.isPressed())haptic(w);return false;});}
+    void press(View v){v.setOnTouchListener((w,e)->{if(!w.isEnabled()||!w.isClickable())return false;if(motionFor("touchMotion")){int action=e.getActionMasked();if(action==MotionEvent.ACTION_DOWN){float pressScale=designInt("buttonMotionStyle",0)==1?.93f:designInt("buttonMotionStyle",0)==2?1f:.96f;NativeMotion.pressScale(w,pressScale,false);}else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){NativeMotion.pressScale(w,1,true);}}if(e.getActionMasked()==MotionEvent.ACTION_UP&&w.isPressed())haptic(w);return false;});}
     final java.util.WeakHashMap<TextView,String> pendingMotionText=new java.util.WeakHashMap<>();
     final java.util.WeakHashMap<TextView,NativeMotion.Handle> textMotionHandles=new java.util.WeakHashMap<>();
     void setMotionText(TextView v,String value){if(v==null||TextUtils.equals(pendingMotionText.get(v),value)||!pendingMotionText.containsKey(v)&&TextUtils.equals(v.getText(),value))return;
@@ -232,7 +232,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }else{
         // Keep both CONTENT surfaces alive inside the same clipped viewport.
         // The root, background, mini-player and navigation are not reconstructed.
-        body=vertical();body.setBackgroundColor(bg);body.setClipChildren(true);body.setClipToPadding(true);
+        body=page.equals("library")?new LibraryBody():vertical();body.setBackgroundColor(bg);body.setClipChildren(true);body.setClipToPadding(true);
         viewport.addView(body,new FrameLayout.LayoutParams(-1,-1));body.setAlpha(0f);stage.setTag(body);
         librarySurfaceBuilding=true;screenAnimating=animate;
         try{
@@ -315,7 +315,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         boolean lightBars=Color.red(bg)>180&&!page.equals("mix")&&!edgePlayer()&&!hasLibraryHero();if(Build.VERSION.SDK_INT>=30){WindowInsetsController bars=getWindow().getInsetsController();if(bars!=null)bars.setSystemBarsAppearance(lightBars?WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS:0,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);}else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|(lightBars?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));getWindow().setStatusBarColor(Color.TRANSPARENT);getWindow().setNavigationBarColor(Color.TRANSPARENT);if(libraryEdgeRoute())applyLibraryStatusBar();applyWindowBehavior();
 
         LinearLayout header=horizontal();TextView brand=text(page.equals("library")?"Медиатека":page.equals("editor")?"Оформление":page.equals("eq")?"Эквалайзер":"TsunaDE",23,fg);brand.setTypeface(FontCatalog.type(fontStyle,Typeface.BOLD));brand.setLetterSpacing(-.025f);weighted(header,brand);TextView version=glyph("eq",accent,22,()->go("eq"));header.addView(version,new LinearLayout.LayoutParams(dp(48),dp(44)));if(!page.equals("eq")&&!page.equals("library")&&!page.equals("player")&&!page.equals("home")&&!page.equals("queue")&&!page.equals("editor")&&!page.equals("lyrics")&&!page.equals("mix")&&!page.equals("stats")&&!page.equals("search")&&!page.equals("discover")){add(root,header);gap(root,8);}
-        body=vertical();body.setClipChildren(true);body.setClipToPadding(true);FrameLayout bodyViewport=new FrameLayout(this);bodyViewport.setClipChildren(true);bodyViewport.setClipToPadding(true);bodyViewport.addView(body,new FrameLayout.LayoutParams(-1,-1));root.addView(bodyViewport,new LinearLayout.LayoutParams(-1,0,1));stage.setTag(body);applyContentInsets();
+        body=page.equals("library")?new LibraryBody():vertical();body.setClipChildren(true);body.setClipToPadding(true);FrameLayout bodyViewport=new FrameLayout(this);bodyViewport.setClipChildren(true);bodyViewport.setClipToPadding(true);bodyViewport.addView(body,new FrameLayout.LayoutParams(-1,-1));root.addView(bodyViewport,new LinearLayout.LayoutParams(-1,0,1));stage.setTag(body);applyContentInsets();
         if(page.equals("discover"))recommendationsPage();else if(page.equals("stats"))statsPage();else if(page.equals("search"))searchPage();else if(page.equals("mix"))mixPage();else if(page.equals("lyrics"))lyricsPage();else if(page.equals("library")){libraryVisited=true;readLibraryView();libraryPage();}else if(page.equals("home"))homePage();else if(page.equals("queue"))queuePage();else if(page.equals("editor"))editorPage();else if(page.equals("eq"))eqPage();else playerPage();
         LinearLayout dock=vertical();dock.setPadding(dp(12),dp(4),dp(12),dp(3));dock.setBackground(null);dock.setClipChildren(true);mini=horizontal();mini.setPadding(dp(modernLayout()?8:3),dp(5),dp(modernLayout()?6:1),dp(2));mini.setBackgroundColor(Color.TRANSPARENT);
         miniArt=new ImageView(this);miniArt.setContentDescription("Открыть плеер");miniArt.setScaleType(ImageView.ScaleType.CENTER_CROP);miniArt.setBackground(shape(panel,7));miniArt.setOnClickListener(v->go("player"));miniArt.setClipToOutline(true);mini.addView(miniArt,new LinearLayout.LayoutParams(dp(miniSize),dp(miniSize)));if(!designFlag("miniArtworkVisible",true))miniArt.setVisibility(View.GONE);else gap(mini,12);
@@ -441,7 +441,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
           else if(page.equals("player")&&gestureCover&&vertical&&dy<0&&designFlag("lyricsSwipe",true)&&service!=null&&service.current()!=null)kind=4;
           else if(!gestureMini&&!gestureCover&&horizontal&&canNavigateBack()){
               boolean edge=backStartX<=dp(28)||backStartX>=getResources().getDisplayMetrics().widthPixels-dp(28);
-              if(!edge&&libraryList!=null&&page.equals("library")&&libraryList.trackSwipeAt(backStartX,backStartY)){backCandidate=false;return super.dispatchTouchEvent(e);}
+              if(!edge&&page.equals("library")&&((bannerImage instanceof HeroImage&&((HeroImage)bannerImage).artistGalleryAndVisible()&&hit(((HeroImage)bannerImage).photoPager.getView(),backStartX,backStartY))||(libraryList!=null&&libraryList.trackSwipeAt(backStartX,backStartY)))){backCandidate=false;return super.dispatchTouchEvent(e);}
               kind=1;
           }
           if(kind!=0){
@@ -873,15 +873,16 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?(t==null?"Приме
     void waveAction(){if(waveStarting)return;if(currentWave()||service!=null&&service.current()!=null&&!service.isPlaying()&&tsunamiPausedTrack==service.current().id&&tsunamiPauseSignature.equals(waveSignature()))service.toggle();else startMix();}
     void tsunamiCoverAction(){tsunamiArtistMenu();}
     void attachTsunamiTrackGesture(View view,Runnable tap){view.setOnClickListener(v->tap.run());view.setOnTouchListener(new View.OnTouchListener(){float x,y;boolean moved,horizontal;public boolean onTouch(View v,MotionEvent e){switch(e.getActionMasked()){case MotionEvent.ACTION_DOWN:x=e.getX();y=e.getY();moved=horizontal=false;v.setPressed(true);return true;case MotionEvent.ACTION_MOVE:float dx=e.getX()-x,dy=e.getY()-y;if(!moved&&Math.max(Math.abs(dx),Math.abs(dy))>ViewConfiguration.get(MainActivity.this).getScaledTouchSlop()){moved=true;horizontal=Math.abs(dx)>Math.abs(dy);v.getParent().requestDisallowInterceptTouchEvent(horizontal);v.setPressed(false);}return true;case MotionEvent.ACTION_UP:v.setPressed(false);v.getParent().requestDisallowInterceptTouchEvent(false);float distance=e.getX()-x;if(horizontal&&Math.abs(distance)>=dp(42)&&service!=null&&service.current()!=null){haptic(v,"track");stepTrack(distance<0?1:-1);}else if(!moved)v.performClick();return true;case MotionEvent.ACTION_CANCEL:v.setPressed(false);v.getParent().requestDisallowInterceptTouchEvent(false);return true;default:return true;}}});}
-    void refreshIdleWaveArtwork(){if(!page.equals("mix")||mixBackdrop==null||Boolean.TRUE.equals(waveHeroPlaying)||tracks.isEmpty()||!designFlag("tsunamiIdleArt",true))return;long now=android.os.SystemClock.elapsedRealtime();if(now<idleWaveAt)return;idleWaveAt=now+Math.max(4,designInt("tsunamiIdleSeconds",12))*1000L;Track chosen=tracks.get((int)(Math.random()*tracks.size()));if(tracks.size()>1&&chosen.id==idleWaveArtId){for(int i=0;i<4&&chosen.id==idleWaveArtId;i++)chosen=tracks.get((int)(Math.random()*tracks.size()));}idleWaveArtId=chosen.id;final Track t=chosen;int source=designInt("tsunamiIdleSource",0);final boolean artist=source==1||source==0&&idleArtistNext;idleArtistNext=!idleArtistNext;final int request=++idleArtGeneration;final MixBackdrop owner=mixBackdrop;if(tsunamiArtTask!=null)tsunamiArtTask.cancel(true);tsunamiArtTask=coverWorker.submit(()->{Bitmap album=customBitmap(AlbumArtKey.key(t));if(album==null)album=artCache.get(t.id);if(album==null&&!noThumbs.contains(t.id))album=decodeArtwork(t);if(album!=null)artCache.put(t.id,album);Bitmap portrait=artist?customBitmap("artist:"+t.artist):null;final Bitmap ready=portrait!=null?portrait:album;runOnUiThread(()->{if(!destroyed&&request==idleArtGeneration&&owner==mixBackdrop&&page.equals("mix")&&!Boolean.TRUE.equals(waveHeroPlaying)&&ready!=null){owner.setArtwork(ready);owner.setPortrait(ready);refreshGlass();}});});}
+    void refreshIdleWaveArtwork(){if(!page.equals("mix")||mixBackdrop==null||Boolean.TRUE.equals(waveHeroPlaying)||tracks.isEmpty()||!designFlag("tsunamiIdleArt",true))return;long now=android.os.SystemClock.elapsedRealtime();if(now<idleWaveAt)return;idleWaveAt=now+Math.max(4,designInt("tsunamiIdleSeconds",12))*1000L;Track chosen=tracks.get((int)(Math.random()*tracks.size()));if(tracks.size()>1&&chosen.id==idleWaveArtId){for(int i=0;i<4&&chosen.id==idleWaveArtId;i++)chosen=tracks.get((int)(Math.random()*tracks.size()));}idleWaveArtId=chosen.id;final Track t=chosen;int source=designInt("tsunamiIdleSource",0);final boolean artist=source==1||source==0&&idleArtistNext;idleArtistNext=!idleArtistNext;final int request=++idleArtGeneration;final MixBackdrop owner=mixBackdrop;if(tsunamiArtTask!=null)tsunamiArtTask.cancel(true);tsunamiArtTask=coverWorker.submit(()->{Bitmap album=customBitmap(AlbumArtKey.key(t));if(album==null)album=artCache.get(t.id);if(album==null&&!noThumbs.contains(t.id))album=decodeArtwork(t);if(album!=null)artCache.put(t.id,album);Bitmap portrait=artist?customBitmap("artist:"+t.artist):null;final Bitmap ready=portrait!=null?portrait:album;runOnUiThread(()->{if(!destroyed&&request==idleArtGeneration&&owner==mixBackdrop&&page.equals("mix")&&!Boolean.TRUE.equals(waveHeroPlaying)&&ready!=null){owner.setArtwork(ready);owner.setPortrait(ready);if(waveOrb!=null)waveOrb.setPortrait(ready);refreshGlass();}});});}
     final Runnable tsunamiIdleTick=new Runnable(){public void run(){if(destroyed||!page.equals("mix")||mixBackdrop==null)return;if(getWindow().getDecorView().getWindowVisibility()==View.VISIBLE)refreshIdleWaveArtwork();timer.postDelayed(this,1500);}};
     final HashSet<Integer> tsunamiOpenGroups=new HashSet<>(Arrays.asList(0));
     class TsunamiHero extends FrameLayout{
       View albumTap,brand,opts,orb,names,info,actions,idle;TextView artistDetail; MixBackdrop back;final boolean demo;
       TsunamiHero(boolean demo){super(MainActivity.this);this.demo=demo;setClipChildren(true);}
       void place(View v,int w,int h,int top){FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)v.getLayoutParams();lp.width=w;lp.height=Math.max(0,h);lp.topMargin=Math.max(0,top);}
-      @Override protected void onMeasure(int ws,int hs){int w=View.MeasureSpec.getSize(ws),h=View.MeasureSpec.getSize(hs);if(brand!=null)((FrameLayout.LayoutParams)brand.getLayoutParams()).topMargin=demo?dp(4):safeTop+dp(4);if(opts!=null)((FrameLayout.LayoutParams)opts.getLayoutParams()).topMargin=demo?dp(4):safeTop+dp(4);if(orb!=null&&h>0){int nameH=!designFlag("tsunamiTitle",true)&&!designFlag("tsunamiArtist",true)?0:dp(Math.max(42,designInt("tsunamiTitleSize",21)+designInt("tsunamiArtistSize",14)+45)),infoH=info.getVisibility()==GONE?0:dp(44),actionH=actions.getVisibility()==GONE?0:dp(38);int reserve=nameH+infoH+actionH+dp(21);int orbSize=Math.max(dp(44),Math.min(dp(designInt("mixCoverSize",215)),Math.min(Math.round(w*.49f),Math.round(h*.33f))));int targetWidth=Math.round(w*designInt("tsunamiCoverScale",100)/100f);Bitmap art=back.portrait;int ideal=art==null?targetWidth:Math.round(targetWidth*art.getHeight()/(float)Math.max(1,art.getWidth()));int edge=Math.max(1,Math.min(ideal,h-reserve-orbSize/2));int screenExtent=demo?h:stage!=null&&stage.getHeight()>0?stage.getHeight():getResources().getDisplayMetrics().heightPixels;if(back.waveScene!=0)edge=Math.max(1,Math.min(h-reserve-orbSize/2,Math.round(h*(back.waveScene==1?.55f:.48f))));
-        back.setTsunamiEdge(edge);back.setPortalGeometry(w*.5f,edge,orbSize*.5f);place(albumTap,-1,edge,0);int orbOuter=((WaveOrb)orb).needsMargin()?Math.round(orbSize*2.15f):Math.round(orbSize*1.18f);((WaveOrb)orb).contentScale=orbSize/(float)Math.max(1,orbOuter);place(orb,orbOuter,orbOuter,edge-orbOuter/2);int bottom=edge+orbSize/2+dp(5);place(names,-1,nameH,bottom);place(info,-1,infoH,bottom+nameH);place(actions,-1,actionH,bottom+nameH+infoH);if(idle!=null)place(idle,-1,nameH+infoH+actionH,bottom);}super.onMeasure(ws,hs);}
+      @Override protected void onMeasure(int ws,int hs){int w=View.MeasureSpec.getSize(ws),h=View.MeasureSpec.getSize(hs);if(brand!=null)((FrameLayout.LayoutParams)brand.getLayoutParams()).topMargin=demo?dp(4):safeTop+dp(4);if(opts!=null)((FrameLayout.LayoutParams)opts.getLayoutParams()).topMargin=demo?dp(4):safeTop+dp(4);if(orb!=null&&h>0){int nameH=!designFlag("tsunamiTitle",true)&&!designFlag("tsunamiArtist",true)?0:dp(Math.max(42,designInt("tsunamiTitleSize",21)+designInt("tsunamiArtistSize",14)+45)),infoH=info.getVisibility()==GONE?0:dp(44),actionH=actions.getVisibility()==GONE?0:dp(38);int reserve=nameH+infoH+actionH+dp(21);int available=Math.max(dp(120),h-reserve);int orbSize=Math.max(dp(100),Math.min(dp(Math.max(190,designInt("mixCoverSize",215))),Math.min(Math.round(w*.66f),Math.round(available*.74f))));
+        int top=demo?dp(42):safeTop+dp(48);int edge=Math.max(top+orbSize/2,Math.min(h-reserve-orbSize/2,Math.round(available*.62f)+top/3));
+        back.setTsunamiEdge(edge);back.setPortalGeometry(w*.5f,edge,orbSize*.5f);place(albumTap,-1,Math.min(h,edge+orbSize/2),0);int orbOuter=Math.round(orbSize*1.52f);((WaveOrb)orb).contentScale=orbSize/(float)Math.max(1,orbOuter);place(orb,orbOuter,orbOuter,edge-orbOuter/2);int bottom=edge+orbSize/2+dp(5);place(names,-1,nameH,bottom);place(info,-1,infoH,bottom+nameH);place(actions,-1,actionH,bottom+nameH+infoH);if(idle!=null)place(idle,-1,nameH+infoH+actionH,bottom);}super.onMeasure(ws,hs);}
       @Override protected void onLayout(boolean changed,int l,int t,int r,int b){super.onLayout(changed,l,t,r,b);if(!demo&&back!=null&&back.getParent()==stage&&stage.getHeight()>0&&back.tsunamiEdge>stage.getHeight()){back.setTsunamiEdge(stage.getHeight());}}
     }
     void mixPage(){if(waveHeroMotion!=null){waveHeroMotion.cancel();waveHeroMotion=null;}readWaveSelection();sourceChoices.clear();moodChoices.clear();tempoChoices.clear();orderChoices.clear();waveEraButton=waveGenreButton=waveRegionButton=null;waveAnalysisLabel=null;waveHeroPlaying=null;waveHeroToken++;mixShown=-2;idleWaveAt=0;idleArtGeneration++;if(tsunamiArtTask!=null)tsunamiArtTask.cancel(true);timer.removeCallbacks(tsunamiIdleTick);tsunamiSectionIndex=Math.max(0,Math.min(5,prefs.getInt("tsunamiSection",0)));if(!tsunamiEnabled(tsunamiSectionIndex))tsunamiSectionIndex=tsunamiNextSection(tsunamiSectionIndex,1);
@@ -896,7 +897,7 @@ if(designFlag("audioInfoVisible",true)){v.quality=text(demo?(t==null?"Приме
       LinearLayout info=vertical();info.setGravity(Gravity.CENTER);TextView selected=text("Вся музыка",12,0xffeee8ee),stats=text("",11,0xffc7c3d0);selected.setGravity(Gravity.CENTER);selected.setSingleLine(true);selected.setEllipsize(TextUtils.TruncateAt.END);stats.setGravity(Gravity.CENTER);stats.setSingleLine(true);add(info,selected);add(info,stats);info.setVisibility(designFlag("tsunamiStats",true)?View.VISIBLE:View.GONE);if(!demo)selected.setOnClickListener(v->tsunamiAllFilters());scene.info=info;scene.addView(info,new FrameLayout.LayoutParams(-1,dp(34)));
       LinearLayout actions=horizontal();actions.setGravity(Gravity.CENTER);scene.actions=actions;scene.addView(actions,new FrameLayout.LayoutParams(-1,dp(38)));String[] icons={"prev","next","shuffle","heart","lyrics"};String[] keys={"tsunamiPrevious","tsunamiNext","tsunamiShake","tsunamiFavorite","tsunamiLyrics"};Runnable[] clicks={()->stepTrack(-1),()->stepTrack(1),()->shakeWave(),()->toggleFavorite(),()->openLyrics()};for(int i=0;i<icons.length;i++){if(!designFlag(keys[i],i==2))continue;final Runnable action=clicks[i];TextView control=glyph(icons[i],Color.WHITE,19,()->{if(!demo)action.run();});actions.addView(control,new LinearLayout.LayoutParams(dp(36),dp(34)));if(!demo&&icons[i].equals("heart"))mixFavorite=control;if(liquid())installGlass(control,17,false,false);gap(actions,6);}TextView stop=text("■",18,Color.WHITE);stop.setGravity(Gravity.CENTER);stop.setContentDescription("Остановить ЦУНАМИ и очистить очередь");stop.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),shape(0x60262a35,18),shape(Color.WHITE,18)));stop.setOnClickListener(v->{if(!demo)stopTsunami();});press(stop);actions.addView(stop,new LinearLayout.LayoutParams(dp(42),dp(34)));
       LinearLayout idle=vertical();idle.setGravity(Gravity.CENTER);idle.setPadding(dp(24),0,dp(24),0);scene.idle=idle;
-      TextView idleTitle=text("Запустить волну",22,Color.WHITE);idleTitle.setTypeface(FontCatalog.medium(fontStyle));idleTitle.setGravity(Gravity.CENTER);idleTitle.setOnClickListener(v->{if(!demo)waveAction();});add(idle,idleTitle);
+      TextView idleTitle=text("Запустить волну",22,Color.WHITE);idleTitle.setTypeface(FontCatalog.medium(fontStyle));idleTitle.setGravity(Gravity.CENTER);idleTitle.setOnClickListener(v->{if(!demo)waveAction();});press(idleTitle);add(idle,idleTitle);
       TextView idleNote=text("Музыка из твоей коллекции",12,0xffd8d4e4);idleNote.setGravity(Gravity.CENTER);add(idle,idleNote);gap(idle,10);
       TextView choose=text("Подборки и настроение",13,Color.WHITE);choose.setGravity(Gravity.CENTER);choose.setPadding(dp(18),dp(8),dp(18),dp(8));choose.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),shape(0x503b4052,20),shape(Color.WHITE,20)));choose.setOnClickListener(v->{if(!demo)tsunamiAllFilters();});press(choose);idle.addView(choose,new LinearLayout.LayoutParams(-2,-2));
       scene.addView(idle,new FrameLayout.LayoutParams(-1,dp(100)));
@@ -1171,9 +1172,17 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
     void audioSlider(LinearLayout c,String name,int min,int max,int value,IntAction action){audioValueSlider(c,name,min,max,value,n->""+n,action);}
     void audioValueSlider(LinearLayout c,String name,int min,int max,int value,java.util.function.IntFunction<String> fmt,IntAction action){LinearLayout r=horizontal();weighted(r,text(name,14,fg));TextView v=text(fmt.apply(value),13,accent);r.addView(v);add(c,r);SeekBar b=new MuseSettingSlider(this,accent,blend(panel,muted,.22f),fg);b.setMax(max-min);b.setProgress(value-min);c.addView(b,new LinearLayout.LayoutParams(-1,dp(40)));b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar x){}public void onStopTrackingTouch(SeekBar x){}public void onProgressChanged(SeekBar x,int n,boolean user){if(user){v.setText(fmt.apply(n+min));action.set(n+min);}}});gap(c,8);}
     class CenterIcon extends TextView{
-        PlayerIcon icon,oldIcon;boolean mainTransport=false;final Paint transportPaint=new Paint(3);final Path transportPath=new Path();String lastIcon="";int lastColor,lastSize,lastPack=-1;float mix=1;NativeMotion.Handle iconAnimator;CenterIcon(Context c){super(c);}
-        void setSymbol(PlayerIcon next){if(iconAnimator!=null){iconAnimator.cancel();iconAnimator=null;}boolean swap=icon!=null&&(!icon.id.equals(next.id)||icon.col!=next.col)&&motionFor("iconMotion")&&isAttachedToWindow();oldIcon=swap?icon:null;icon=next;mix=swap?0:1;if(swap)iconAnimator=NativeMotion.tweenFloat(0,1,Math.max(100,Math.min(360,designInt("buttonMotionDuration",200))),p->{mix=p;invalidate();},()->{oldIcon=null;mix=1;iconAnimator=null;invalidate();});invalidate();}
-        void drawIcon(Canvas canvas,PlayerIcon image,float opacity){if(image==null||opacity<=0)return;int w=image.getIntrinsicWidth(),h=image.getIntrinsicHeight();float fit=Math.min(1f,Math.min(Math.max(1,getWidth()-dp(4))/(float)Math.max(1,w),Math.max(1,getHeight()-dp(4))/(float)Math.max(1,h)));w=Math.max(1,Math.round(w*fit));h=Math.max(1,Math.round(h*fit));int x=(getWidth()-w)/2,y=(getHeight()-h)/2;if(mainTransport&&(image.id.equals("play")||image.id.equals("pause"))){drawTransportGlyph(canvas,image,x,y,w,h,opacity);return;}image.setBounds(x,y,x+w,y+h);image.setAlpha(Math.round(opacity*255));image.draw(canvas);image.setAlpha(255);}
+        PlayerIcon icon,oldIcon;boolean mainTransport=false;final Paint transportPaint=new Paint(3);final Path transportPath=new Path();String lastIcon="";int lastColor,lastSize,lastPack=-1;float mix=1,transportMix=0;NativeMotion.Handle iconAnimator;CenterIcon(Context c){super(c);}
+        void setSymbol(PlayerIcon next){if(iconAnimator!=null){iconAnimator.cancel();iconAnimator=null;}boolean pair=icon!=null&&(icon.id.equals("play")||icon.id.equals("pause"))&&(next.id.equals("play")||next.id.equals("pause"));if(pair){icon=next;oldIcon=null;float target=next.id.equals("pause")?1:0;if(motionFor("iconMotion")&&isAttachedToWindow())iconAnimator=NativeMotion.tweenFloat(transportMix,target,190,p->{transportMix=p;invalidate();},()->{transportMix=target;iconAnimator=null;invalidate();});else transportMix=target;invalidate();return;}transportMix=next.id.equals("pause")?1:0;boolean swap=icon!=null&&!icon.id.equals(next.id)&&motionFor("iconMotion")&&isAttachedToWindow();oldIcon=swap?icon:null;icon=next;mix=swap?0:1;if(swap)iconAnimator=NativeMotion.tweenFloat(0,1,Math.max(100,Math.min(360,designInt("buttonMotionDuration",200))),p->{mix=p;invalidate();},()->{oldIcon=null;mix=1;iconAnimator=null;invalidate();});invalidate();}
+        void drawIcon(Canvas canvas,PlayerIcon image,float opacity){if(image==null||opacity<=0)return;int w=image.getIntrinsicWidth(),h=image.getIntrinsicHeight();float fit=Math.min(1f,Math.min(Math.max(1,getWidth()-dp(4))/(float)Math.max(1,w),Math.max(1,getHeight()-dp(4))/(float)Math.max(1,h)));w=Math.max(1,Math.round(w*fit));h=Math.max(1,Math.round(h*fit));int x=(getWidth()-w)/2,y=(getHeight()-h)/2;if(image.id.equals("play")||image.id.equals("pause")){drawTransportMorph(canvas,image,x,y,w,h,opacity);return;}image.setBounds(x,y,x+w,y+h);image.setAlpha(Math.round(opacity*255));image.draw(canvas);image.setAlpha(255);}
+        float lerp(float a,float b,float p){return a+(b-a)*p;}
+        void drawTransportMorph(Canvas c,PlayerIcon image,int x,int y,int w,int h,float opacity){
+            c.save();c.translate(x,y);c.scale(w/24f,h/24f);Paint paint=transportPaint;paint.setColor(image.col);paint.setAlpha(Math.round(opacity*255));paint.setStyle(Paint.Style.FILL);float f=transportMix;
+            // two joined polygons at Play become two bars at Pause; never blank.
+            for(int i=0;i<2;i++){transportPath.reset();float[] from=i==0?PLAY_LEFT:PLAY_RIGHT,to=i==0?PAUSE_LEFT:PAUSE_RIGHT;for(int j=0;j<4;j++){float px=lerp(from[j*2],to[j*2],f),py=lerp(from[j*2+1],to[j*2+1],f);if(j==0)transportPath.moveTo(px,py);else transportPath.lineTo(px,py);}transportPath.close();paint.setPathEffect(transportRound);c.drawPath(transportPath,paint);}paint.setPathEffect(null);c.restore();
+        }
+        final float[] PLAY_LEFT={5,3,13,7.5f,13,16.5f,5,21},PLAY_RIGHT={13,7.5f,21,12,21,12,13,16.5f},PAUSE_LEFT={5,3,10,3,10,21,5,21},PAUSE_RIGHT={14,3,19,3,19,21,14,21};
+        final CornerPathEffect transportRound=new CornerPathEffect(1.0f);
         void drawTransportGlyph(Canvas c,PlayerIcon image,int x,int y,int w,int h,float alpha){int style=Math.max(0,Math.min(2,designInt("playGlyphStyle",0)));c.save();c.translate(x,y);c.scale(w/24f,h/24f);Paint p=transportPaint;p.setColor(image.col);p.setAlpha(Math.round(alpha*255));p.setStrokeWidth(1.7f);p.setStrokeJoin(Paint.Join.ROUND);p.setStyle(style==2?Paint.Style.STROKE:Paint.Style.FILL);float r=style==1?0:1.6f;if(image.id.equals("pause")){c.drawRoundRect(5,3,10,21,r,r,p);c.drawRoundRect(14,3,19,21,r,r,p);}else{transportPath.reset();if(style==1){transportPath.moveTo(5,2);transportPath.lineTo(22,12);transportPath.lineTo(5,22);}else{transportPath.moveTo(5,4);transportPath.quadTo(5,1.8f,7,3);transportPath.lineTo(21,10.6f);transportPath.quadTo(23,12,21,13.4f);transportPath.lineTo(7,21);transportPath.quadTo(5,22.2f,5,20);}transportPath.close();c.drawPath(transportPath,p);}c.restore();}
         @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);if(oldIcon!=null){int style=designInt("buttonMotionStyle",0);canvas.save();float oldScale=style==2?1:1-.24f*mix;canvas.scale(oldScale,oldScale,getWidth()/2f,getHeight()/2f);drawIcon(canvas,oldIcon,1-mix);canvas.restore();canvas.save();float scale=style==2?1:style==1?.76f+.24f*mix+.13f*(float)Math.sin(Math.PI*mix):.76f+.24f*mix;canvas.scale(scale,scale,getWidth()/2f,getHeight()/2f);drawIcon(canvas,icon,mix);canvas.restore();}else drawIcon(canvas,icon,1);}
         @Override protected void onDetachedFromWindow(){if(iconAnimator!=null){iconAnimator.cancel();iconAnimator=null;}oldIcon=null;mix=1;super.onDetachedFromWindow();}
@@ -1204,46 +1213,55 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         if(bannerContent==null)return 0;
         return bannerGroup instanceof LibraryHeroFrame?((LibraryHeroFrame)bannerGroup).reveal:bannerFullHeight;
     }
+    /** The measured library stays at its collapsed size; the expanded hero and
+     * the rows share one compositor offset. No RecyclerView remeasure per frame. */
+    final class LibraryBody extends LinearLayout{
+        LibraryBody(){super(MainActivity.this);setOrientation(VERTICAL);setClipChildren(true);}
+        int reveal;
+        LibraryHeroFrame hero;
+        void applyReveal(LibraryHeroFrame frame,int pixels){
+            hero=frame;reveal=pixels;
+            if(frame.getWidth()>0)offsetChildren();
+        }
+        void offsetChildren(){
+            if(hero==null||hero.getParent()!=this)return;
+            hero.setBottom(hero.getTop()+hero.expandedHeight-hero.hidden);
+            for(int i=indexOfChild(hero)+1;i<getChildCount();i++){
+                View v=getChildAt(i);if(v.getTranslationY()!=reveal)v.setTranslationY(reveal);
+            }
+            if(libraryList!=null&&libraryViewport!=null&&libraryViewport.getParent()==this)libraryList.updateEdgeReveal(reveal);
+        }
+        @Override protected void onLayout(boolean changed,int l,int t,int r,int b){super.onLayout(changed,l,t,r,b);offsetChildren();}
+    }
     void applyBannerHeight(int value){
         if(bannerContent==null||!(bannerGroup instanceof LibraryHeroFrame))return;
         LibraryHeroFrame frame=(LibraryHeroFrame)bannerGroup;
         value=Math.max(0,Math.min(bannerFullHeight,value));
         float a=value/(float)Math.max(1,bannerFullHeight);
-        frame.reveal=value;
+        frame.reveal=value;frame.expandedHeight=libraryTopInset()+dp(46)+bannerFullHeight;frame.hidden=bannerFullHeight-value;
+        boolean fixed=body instanceof LibraryBody;
         LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)frame.getLayoutParams();
-        // A real, correctly sized viewport: no negative margins and no translated list
-        // extending underneath the fixed mini-player. Hero children retain expanded dimensions.
-        frame.expandedHeight=libraryTopInset()+dp(46)+bannerFullHeight;
-        frame.hidden=bannerFullHeight-value;
-        int targetHeight=frame.expandedHeight-frame.hidden;
+        int targetHeight=fixed?libraryTopInset()+dp(46):frame.expandedHeight-frame.hidden;
         if(lp.height!=targetHeight||lp.bottomMargin!=0){lp.height=targetHeight;lp.bottomMargin=0;frame.requestLayout();}
-        for(int i=body.indexOfChild(frame)+1;i<body.getChildCount();i++){View child=body.getChildAt(i);if(child.getTranslationY()!=0)child.setTranslationY(0);}
+        if(fixed)((LibraryBody)body).applyReveal(frame,value);
         frame.invalidate();
-        // A single continuous scroll coordinate owns both the portrait and typography.
-        float artFade=GestureIntent.smoothRange(a,.04f,.46f);
-        float titleFade=GestureIntent.smoothRange(a,.22f,.70f);
-        float detailFade=GestureIntent.smoothRange(a,.34f,.82f);
-        float actionFade=GestureIntent.smoothRange(a,.43f,.90f);
+        float artFade=GestureIntent.smoothRange(a,0f,.26f);
+        float titleFade=GestureIntent.smoothRange(a,.20f,.68f);
+        float detailFade=GestureIntent.smoothRange(a,.29f,.77f);
+        float actionFade=GestureIntent.smoothRange(a,.36f,.86f);
         bannerContent.setTranslationY(0);
-        LinearLayout.LayoutParams shell=(LinearLayout.LayoutParams)bannerContent.getLayoutParams();
-        if(shell.height!=value){shell.height=value;bannerContent.requestLayout();}
-        if(bannerContent.getChildCount()>0){View child=bannerContent.getChildAt(0);child.setTranslationY(-frame.hidden*.80f);
+        if(bannerContent.getChildCount()>0){View child=bannerContent.getChildAt(0);child.setTranslationY(-frame.hidden*.94f);
             if(child instanceof ViewGroup){ViewGroup info=(ViewGroup)child;for(int i=0;i<info.getChildCount();i++){View v=info.getChildAt(i);
                 float f=v==libraryHeroTitle?titleFade:v==bannerStats?detailFade:i==info.getChildCount()-1?actionFade:detailFade;
-                v.setAlpha(f);v.setTranslationY(dp(14)*(1-f));}}}
-        bannerContent.setAlpha(1f);bannerContent.setVisibility(value==0?View.INVISIBLE:View.VISIBLE);
-        if(bannerImage!=null){bannerImage.setAlpha(artFade);bannerImage.setTranslationY(-frame.hidden*.23f);if(bannerImage instanceof HeroImage){HeroImage hero=(HeroImage)bannerImage;if(hero.photoPager!=null){View pv=hero.photoPager.getView();pv.setAlpha(artFade);pv.setTranslationY(-frame.hidden*.23f);boolean visible=!hero.artistPhotos.isEmpty()&&artFade>0;pv.setVisibility(visible?View.VISIBLE:View.INVISIBLE);if(visible)bannerImage.setAlpha(0f);}}}
-        if(bannerScrim!=null){bannerScrim.setAlpha(artFade);bannerScrim.setTranslationY(0);}
+                v.setAlpha(f);v.setTranslationY(dp(19)*ViewportReveal.offset(f));}}}
+        bannerContent.setVisibility(value==0?View.INVISIBLE:View.VISIBLE);
+        if(bannerImage!=null){float drift=-frame.hidden*.33f;bannerImage.setAlpha(artFade);bannerImage.setTranslationY(drift);
+            if(bannerImage instanceof HeroImage){HeroImage hero=(HeroImage)bannerImage;if(hero.photoPager!=null){View pv=hero.photoPager.getView();boolean visible=!hero.artistPhotos.isEmpty()&&artFade>0;pv.setAlpha(artFade);pv.setTranslationY(drift);pv.setVisibility(visible?View.VISIBLE:View.INVISIBLE);if(visible)bannerImage.setAlpha(0f);}}}
+        if(bannerScrim!=null){bannerScrim.setAlpha(artFade);bannerScrim.setTranslationY(-frame.hidden*.33f);}
         if(libraryHeading!=null){
-            String label=artistAlbumFilter!=null?artistAlbumFilter:libraryTitle();
-            if(!TextUtils.equals(libraryHeading.getText(),label))libraryHeading.setText(label);
-            libraryHeading.setAlpha(1-titleFade);
-            libraryHeading.setTranslationY(dp(7)*titleFade);
-            int tone=bannerImage instanceof HeroImage?((HeroImage)bannerImage).tone:bg;
-            if(frame.toolbar!=null)frame.toolbar.setBackgroundColor((Math.round((1-artFade)*255)<<24)|(tone&0xffffff));
-            int ink=blend(readable(tone),Color.WHITE,artFade);libraryHeading.setTextColor(ink);
-            int step=Math.round(artFade*8);
-            if(frame.iconColorStep!=step||frame.iconTone!=tone){frame.iconColorStep=step;frame.iconTone=tone;if(libraryBack!=null)symbol(libraryBack,"back",ink,23);if(libraryMore!=null)symbol(libraryMore,"more",ink,24);}
+            // The section name belongs to the poster, not a second toolbar label.
+            libraryHeading.setAlpha(0f);libraryHeading.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if(frame.toolbar!=null&&frame.toolbar.getBackground()!=null)frame.toolbar.setBackground(null);
         }
     }
     void cancelBannerMotion(){if(collapseAnimator!=null){collapseAnimator.cancel();collapseAnimator=null;}}
@@ -1303,7 +1321,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         @Override protected void onMeasure(int widthSpec,int heightSpec){
             if(expandedHeight<=0){super.onMeasure(widthSpec,heightSpec);return;}
             super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(expandedHeight,View.MeasureSpec.EXACTLY));
-            setMeasuredDimension(getMeasuredWidthAndState(),Math.max(0,expandedHeight-hidden));
+            setMeasuredDimension(getMeasuredWidthAndState(),getParent() instanceof LibraryBody?libraryTopInset()+dp(46):Math.max(0,expandedHeight-hidden));
         }
         @Override protected void dispatchDraw(Canvas canvas){int save=canvas.save();canvas.clipRect(0,0,getWidth(),getHeight());super.dispatchDraw(canvas);canvas.restoreToCount(save);}
         @Override public boolean dispatchTouchEvent(MotionEvent e){
@@ -1311,34 +1329,25 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             if(action==MotionEvent.ACTION_DOWN){
                 if(e.getY()>getHeight())return false;
                 if(tracker!=null)tracker.recycle();tracker=VelocityTracker.obtain();intent.reset();sliding=false;
-                downX=e.getRawX();downY=e.getRawY();initialHeight=bannerHeight();if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).interrupt();
+                downX=e.getRawX();downY=e.getRawY();initialHeight=bannerHeight();
+                if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).interrupt();
             }
-            if(tracker!=null)tracker.addMovement(e);
+            if(tracker!=null){MotionEvent raw=MotionEvent.obtain(e);raw.offsetLocation(e.getRawX()-e.getX(),e.getRawY()-e.getY());tracker.addMovement(raw);raw.recycle();}
+            if(action==MotionEvent.ACTION_MOVE&&e.getPointerCount()==1&&bannerGroup==this&&bannerContent!=null&&!screenAnimating){
+                int axis=intent.update(e.getRawX()-downX,e.getRawY()-downY,ViewConfiguration.get(getContext()).getScaledTouchSlop());
+                if(axis==GestureIntent.VERTICAL){
+                    if(!sliding){sliding=true;MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).beginHeaderDrag();}
+                    int delta=Math.round(downY-e.getRawY());if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).consume(delta);else applyBannerHeight(bannerHeight()-delta);downY=e.getRawY();return true;
+                }
+            }
+            if(sliding&&(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)){
+                float speed=0;if(tracker!=null&&action==MotionEvent.ACTION_UP){tracker.computeCurrentVelocity(1000);speed=-tracker.getYVelocity();}
+                sliding=false;setPressed(false);if(tracker!=null)tracker.recycle();tracker=null;intent.reset();
+                if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).fling(speed);else settleBannerFree(-speed);return true;
+            }
             boolean handled=super.dispatchTouchEvent(e);
             if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){if(tracker!=null)tracker.recycle();tracker=null;intent.reset();}
             return handled;
-        }
-        @Override public boolean onInterceptTouchEvent(MotionEvent e){
-            if(bannerGroup!=this||bannerContent==null||screenAnimating)return false;
-            if(e.getActionMasked()==MotionEvent.ACTION_MOVE&&e.getPointerCount()==1){
-                int axis=intent.update(e.getRawX()-downX,e.getRawY()-downY,ViewConfiguration.get(getContext()).getScaledTouchSlop());
-                if(axis==GestureIntent.VERTICAL){if(!sliding){sliding=true;cancelBannerMotion();initialHeight=bannerHeight();if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).beginHeaderDrag();}return true;}
-            }
-            return false;
-        }
-        @Override public boolean onTouchEvent(MotionEvent e){
-            if(bannerGroup!=this||bannerContent==null||screenAnimating)return super.onTouchEvent(e);
-            int action=e.getActionMasked();
-            if(action==MotionEvent.ACTION_MOVE){
-                if(!sliding)onInterceptTouchEvent(e);
-                if(sliding){int delta=Math.round(downY-e.getRawY());if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).consume(delta);else applyBannerHeight(bannerHeight()-delta);downY=e.getRawY();return true;}
-            }
-            if(sliding&&(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)){
-                sliding=false;setPressed(false);
-                float speed=0;if(tracker!=null&&action==MotionEvent.ACTION_UP){tracker.computeCurrentVelocity(1000);speed=-tracker.getYVelocity();}
-                if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).fling(speed);else settleBannerFree(-speed);return true;
-            }
-            return super.onTouchEvent(e);
         }
         @Override protected void onDetachedFromWindow(){if(tracker!=null){tracker.recycle();tracker=null;}super.onDetachedFromWindow();}
     }
@@ -1436,7 +1445,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         LinearLayout.LayoutParams groupLp=new LinearLayout.LayoutParams(-1,libraryTopInset()+dp(46)+bannerFullHeight);body.addView(group,0,groupLp);applyBannerHeight(bannerFullHeight);
     }
     GradientDrawable posterGradient(int tone){
-        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x90000000,0x08000000,tone&0xffffff,blend(tone,0xff101116,.12f),tone});
+        return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x66000000,0x00000000,0x00000000,0x00000000,0x00000000});
     }
     int posterTone(Bitmap photo){
         boolean lightTheme=Color.red(bg)+Color.green(bg)+Color.blue(bg)>450;int base=lightTheme?blend(bg,Color.WHITE,.18f):0xff16171d;
@@ -1450,8 +1459,8 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
     }
     void applyPosterTone(HeroImage owner,int tone){
         if(owner!=bannerImage||bannerGroup==null||bannerScrim==null)return;if(owner.photoPager!=null)owner.photoPager.setTone(tone);
-        Drawable scrim=bannerScrim.getBackground();if(scrim instanceof GradientDrawable)((GradientDrawable)scrim).setColors(new int[]{0x90000000,0x08000000,tone&0xffffff,blend(tone,0xff101116,.12f),tone});else bannerScrim.setBackground(posterGradient(tone));
-        bannerGroup.setBackgroundColor(tone);int ink=readable(tone);if(bannerGroup instanceof LibraryHeroFrame){LibraryHeroFrame hero=(LibraryHeroFrame)bannerGroup;if(hero.toolbar!=null){float visibility=GestureIntent.smoothRange(bannerHeight()/(float)Math.max(1,bannerFullHeight),.04f,.46f);hero.toolbar.setBackgroundColor((Math.round((1-visibility)*255)<<24)|(tone&0xffffff));}if(libraryHeading!=null)libraryHeading.setTextColor(ink);if(hero.iconColorStep<0||readable(hero.iconTone)!=ink){if(libraryBack!=null)symbol(libraryBack,"back",ink,23);if(libraryMore!=null)symbol(libraryMore,"more",ink,24);}hero.iconTone=tone;hero.iconColorStep=0;}if(owner.sectionTitle!=null)owner.sectionTitle.setTextColor(ink);if(owner.sectionSubtitle!=null)owner.sectionSubtitle.setTextColor(blend(tone,ink,.88f));if(bannerStats!=null)bannerStats.setTextColor(blend(tone,ink,.88f));if(owner.indicator!=null)owner.indicator.setTextColor(ink);if(owner.previousButton!=null)symbol(owner.previousButton,"back",ink,16);if(owner.nextButton!=null)symbol(owner.nextButton,"forward",ink,16);
+        Drawable scrim=bannerScrim.getBackground();if(scrim instanceof GradientDrawable)((GradientDrawable)scrim).setColors(new int[]{0x66000000,0x00000000,0x00000000,0x00000000,0x00000000});else bannerScrim.setBackground(posterGradient(tone));
+        bannerGroup.setBackgroundColor(tone);int ink=readable(tone);if(bannerGroup instanceof LibraryHeroFrame){LibraryHeroFrame hero=(LibraryHeroFrame)bannerGroup;if(hero.toolbar!=null){float visibility=GestureIntent.smoothRange(bannerHeight()/(float)Math.max(1,bannerFullHeight),.04f,.46f);hero.toolbar.setBackgroundColor(Color.TRANSPARENT);}if(libraryHeading!=null)libraryHeading.setTextColor(ink);if(hero.iconColorStep<0||readable(hero.iconTone)!=ink){if(libraryBack!=null)symbol(libraryBack,"back",ink,23);if(libraryMore!=null)symbol(libraryMore,"more",ink,24);}hero.iconTone=tone;hero.iconColorStep=0;}if(owner.sectionTitle!=null)owner.sectionTitle.setTextColor(ink);if(owner.sectionSubtitle!=null)owner.sectionSubtitle.setTextColor(blend(tone,ink,.88f));if(bannerStats!=null)bannerStats.setTextColor(blend(tone,ink,.88f));if(owner.indicator!=null)owner.indicator.setTextColor(ink);if(owner.previousButton!=null)symbol(owner.previousButton,"back",ink,16);if(owner.nextButton!=null)symbol(owner.nextButton,"forward",ink,16);
         if(body!=null)body.setBackgroundColor(tone);
         if(libraryViewport!=null)libraryViewport.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{tone,blend(bg,tone,.40f),bg}));
     }
@@ -1529,11 +1538,11 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         }
         void drawPhoto(Canvas canvas,Bitmap photo,int alpha){
             if(photo==null||photo.isRecycled()||alpha<=0)return;
-            float scale=getWidth()/(float)photo.getWidth();
+            float scale=Math.max(getWidth()/(float)photo.getWidth(),getHeight()/(float)photo.getHeight());
             float width=photo.getWidth()*scale,left=(getWidth()-width)*.5f;
             target.set(left,0,left+width,photo.getHeight()*scale);
             brush.setAlpha(alpha);canvas.drawBitmap(photo,null,target,brush);
-            float end=Math.min(target.bottom,getHeight()),start=end-Math.min(end*.28f,getHeight()*.28f);
+            float end=Math.min(target.bottom,getHeight()),start=end*.53f;
             if(end>start){if(edgeShader==null||edgeEnd!=end||edgeTone!=tone){edgeEnd=end;edgeTone=tone;edgeShader=new LinearGradient(0,start,0,end,tone&0xffffff,tone,Shader.TileMode.CLAMP);}edgeBlend.setShader(edgeShader);edgeBlend.setAlpha(alpha);canvas.drawRect(0,start,getWidth(),end,edgeBlend);}
         }
         @Override protected void onDraw(Canvas canvas){

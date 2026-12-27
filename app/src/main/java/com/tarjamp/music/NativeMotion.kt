@@ -114,6 +114,16 @@ object NativeMotion {
         return if(first.z!=second.z)first.z>second.z else parent.indexOfChild(first)>parent.indexOfChild(second)
     }
 
+    /** Local button feedback, independent from icon/content animations. */
+    @JvmStatic fun pressScale(view:View,target:Float,release:Boolean){
+        cancelView(view)
+        val start=view.scaleX
+        val h=run(if(release)320 else 110,{p->
+            if(p>=1f)target else if(!release)start+(target-start)*easing.getInterpolation(p)
+            else {val t=p*.32f;target+(start-target)*exp(-17f*t)*(kotlin.math.cos(21f*t)+.81f*kotlin.math.sin(21f*t))}
+        },Consumer{v->if(view.isAttachedToWindow){view.scaleX=v;view.scaleY=v}},Runnable{views.remove(view)})
+        views[view]=h
+    }
     @JvmStatic fun transformDepth(view:View,x:Float,y:Float,alpha:Float,scale:Float,rotation:Float,z:Float,duration:Int){
         cancelView(view)
         val sx=view.translationX;val sy=view.translationY;val sa=view.alpha;val ss=view.scaleX;val sr=view.rotationY;val sz=view.translationZ

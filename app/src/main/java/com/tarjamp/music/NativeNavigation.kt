@@ -172,7 +172,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val art=s.art
         val target=s.target
         val bitmap=art?.bitmap
-        if(s.expansion?.live!=true&&s.mode==0&&art!=null&&art.source !is MainActivity.HeroImage&&target !is MainActivity.HeroImage&&bitmap!=null&&!bitmap.isRecycled&&target!=null&&target.width>1&&target.height>1){
+        if(s.expansion?.live!=true&&s.mode==0&&art!=null&&art.destination!=2&&art.destination!=5&&art.source !is MainActivity.HeroImage&&target !is MainActivity.HeroImage&&bitmap!=null&&!bitmap.isRecycled&&target!=null&&target.width>1&&target.height>1){
             val to=host.screenRect(target)
             if(art.from.width()>1&&art.from.height()>1&&to.width()>1&&to.height()>1){
                 val morph=MainActivity.MorphArt(bitmap,art.from,to,art.radius,host.sharedRadius(target))
@@ -197,13 +197,11 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         if(s.playerReveal){
             // The stationary page already has a display list. A new full-screen
             // texture here costs an upload at the start of every drag.
-            if(s.expansion?.live!=true)cache(s,if(s.back)s.outgoing else s.incoming)
+            // property transforms use existing Android render nodes
         }else if(s.stableChrome){
-            cache(s,s.outgoing)
-            cache(s,s.incoming)
+            // no extra full-screen texture
         }else{
-            cache(s,s.old)
-            cache(s,s.current)
+            // no extra full-screen texture
         }
         metrics.begin()
         apply(s,s.progress)
@@ -260,15 +258,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             }
             return
         }
-        // A back swipe is a spatial transition, not just an opacity change.
-        // The retiring page tracks the finger; the destination follows at depth.
-        if(s.interactive&&s.back&&!s.vertical&&s.mode==0&&s.morph==null){
-            val sign=if(s.sign<0f)-1f else 1f
-            val width=container.width.toFloat()
-            val progress=s.progress
-            old.translationX=sign*width*progress
-            current.translationX=-sign*width*.24f*(1f-progress)
-            old.alpha=1f;current.alpha=1f
+        if(s.interactive&&s.back&&!s.vertical&&s.morph==null){
+            NativeMotion.dissolve(old,current,s.progress,s.sign>=0f,.075f)
             return
         }
         val artist=s.art?.destination==2||s.art?.destination==5
@@ -278,7 +269,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             val expanded=if(opening)p else 1f-p
             // Only the artist portrait moves. Keep both surfaces at their layout size.
             // The incoming page is on top, so its alpha alone gives a true crossfade.
-            NativeMotion.dissolve(old,current,p,s.back,.12f)
+            NativeMotion.dissolve(old,current,p,s.back,.035f)
             s.morph?.let{
                 val handoff=smooth((expanded-.58f)/.42f)
                 it.progress=if(opening)1f-(1f-p)*(1f-p) else p*p
@@ -289,7 +280,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             }
             return
         }
-        NativeMotion.dissolve(old,current,s.progress,s.back,if(s.mode==1)0f else if(s.stableChrome).09f else .12f)
+        NativeMotion.dissolve(old,current,s.progress,s.back,if(s.mode==1)0f else if(s.stableChrome).035f else .045f)
         s.morph?.let{it.progress=s.progress;it.invalidateSelf()}
     }
 

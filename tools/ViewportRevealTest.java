@@ -1,0 +1,14 @@
+package com.tarjamp.music;
+public final class ViewportRevealTest {
+  static void check(boolean v,String m){if(!v)throw new AssertionError(m);}
+  public static void main(String[] args){
+    check(ViewportReveal.fraction(0,100,300,56)==1,"fully visible");
+    check(ViewportReveal.fraction(300,400,300,56)==0,"outside");
+    check(ViewportReveal.fraction(-100,0,300,56)==0,"above");
+    float last=0;
+    for(int y=0;y<=56;y++){float a=ViewportReveal.fraction(300-y,400-y,300,56);check(a>=last&&a<=1,"continuous monotone opacity");last=a;}
+    check(ViewportReveal.offset(0)==1&&ViewportReveal.offset(1)==0,"exact rest pose");
+    check(ViewportReveal.offset(.7f)<0,"small spring overshoot");
+    System.out.println("Viewport edge spring verified");
+  }
+}

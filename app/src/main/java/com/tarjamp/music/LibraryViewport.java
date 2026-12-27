@@ -81,9 +81,10 @@ final class LibraryViewport extends FrameLayout implements NestedScrollingParent
     }
     @Override public boolean onNestedPreFling(View target,float vx,float vy){
         if(!active()||driving||Math.abs(vy)<=Math.abs(vx))return false;
-        // Transfer the entire fling, not a projected endpoint. Delta remaining
-        // after the header reaches its limit becomes list scroll on the same frame.
-        fling(vy);return true;
+        // A visible header and the list must share one continuous fling.
+        // Once it is fully hidden, leave upward flings to RecyclerView.
+        if(h.bannerHeight()>0||vy<0&&atTop()){fling(vy);return true;}
+        return false;
     }
     @Override public boolean onNestedFling(View target,float vx,float vy,boolean consumed){if(!consumed&&active()&&Math.abs(vy)>Math.abs(vx)){fling(vy);return true;}return false;}
     @Override public int getNestedScrollAxes(){return nested.getNestedScrollAxes();}

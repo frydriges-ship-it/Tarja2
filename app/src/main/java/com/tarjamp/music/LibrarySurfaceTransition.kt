@@ -93,52 +93,15 @@ class LibrarySurfaceTransition(
         viewport.requestLayout();viewport.invalidate()
     }
     private fun prepareShared(){
-        val reverse=direction<0
-        childHero=if(reverse)oldHero else newHero
-        heroAlpha=childHero?.alpha?:1f
-        heroChrome=(childHero as? FrameLayout)?.let{if(it.childCount>=3)it.getChildAt(it.childCount-1) else null}
-        chromeAlpha=heroChrome?.alpha?:1f
-        if(mode!=0)return
-        val hero=(if(direction<0)oldHero else newHero) as? MainActivity.LibraryHeroFrame
-        if(hero!=null&&hero.hidden>0)return
-        val movingImage=if(reverse)oldImage else newImage
-        // Full-bleed portraits are drawn by the destination surface alone.
-        // An independent oversized cover over that surface produces the ghost in the recording.
-        if(movingImage is MainActivity.HeroImage)return
-        val row=if(reverse)newList?.sharedRow(returnKey) else oldList?.sharedRow(selectedKey)
-        val from=if(reverse)heroBounds(oldImage,oldHero)?:previousBounds else row?.art?:selectedBounds
-        val to=if(reverse)row?.art?:returnBounds else heroBounds(newImage,newHero)
-        val bitmap=if(reverse)previous?:row?.bitmap else selected?:row?.bitmap
-        if(bitmap!=null&&!bitmap.isRecycled&&visible(from)&&visible(to)){
-            val radius=row?.radius?:rowRadius
-            cover=LibraryCoverMotion(host,bitmap,from!!,to!!,if(reverse)heroRadius else radius,if(reverse)radius else heroRadius,reverse,if(reverse&&oldImage is MainActivity.HeroImage)0f else .5f,if(!reverse&&newImage is MainActivity.HeroImage)0f else .5f)
-            sharedList=if(reverse)newList else oldList
-            sharedKey=if(reverse)returnKey else selectedKey
-            sharedList?.hideSharedRow(sharedKey,true,false)
-            maskedImage=if(reverse)oldImage else newImage
-            maskedImageVisibility=maskedImage?.visibility?:View.VISIBLE
-            maskedImageAlpha=maskedImage?.alpha?:1f
-            maskedImage?.visibility=View.INVISIBLE
-            dimmer=(childHero as? FrameLayout)?.let{if(it.childCount>=3)it.getChildAt(1) else null}
-            dimAlpha=dimmer?.alpha?:1f
-            // Keep the actual header TextView visible at its final typeface and size.
-            // Only artwork participates in the shared-element morph.
-        }
+        // No detached cards or borrowed artwork. The destination owns its poster.
         incoming.bringToFront()
     }
     // The parent is the only clip. Both pages stay at measured size and
     // use one continuous translation; no per-frame rectangular seam.
     private fun slide(p:Float,reverse:Boolean){
-        val width=viewport.width.toFloat()
-        val right=reverse&&horizontalSign>0f
-        val sign=if(right)1f else -1f
-        val depth=if(mode==1||sceneProfile==2)0f else parallax.coerceIn(0f,.35f)
-        outgoing.clipBounds=originalOut;incoming.clipBounds=originalIn
-        outgoing.translationX=sign*width*p*(if(reverse)1f else depth)
-        incoming.translationX=-sign*width*(1f-p)*(if(reverse)depth else 1f)
-        outgoing.alpha=1f;incoming.alpha=1f
-        val front=if(reverse)outgoing else incoming
-        if(viewport.indexOfChild(front)!=viewport.childCount-1)front.bringToFront()
+        // Stationary canvas; slight depth response follows the hand rather
+        // than flying an entire rectangular page across the display.
+        NativeMotion.dissolve(outgoing,incoming,p,if(interactive)horizontalSign>=0f else reverse,if(interactive).075f else .025f)
     }
     private fun smooth(v:Float):Float {val p=v.coerceIn(0f,1f);return p*p*(3f-2f*p)}
     private fun apply(value:Float){

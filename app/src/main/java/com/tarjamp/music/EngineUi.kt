@@ -175,20 +175,18 @@ object EngineUi {
                     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { selected=it; changed.accept(it) } }
                     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
                         val image = images.getOrNull(index)
-                        var ratio by remember(image) { mutableFloatStateOf(if (image is Bitmap) image.height.toFloat()/image.width.coerceAtLeast(1) else 1f) }
                         Box(Modifier.fillMaxSize()) {
                             if (image is Bitmap) {
                                 androidx.compose.foundation.Image(image.asImageBitmap(), null, Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
+                                    contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                             } else if (image != null) {
                                 AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(image).size(800).httpHeaders(NetworkHeaders.Builder().set("User-Agent",OnlineArt.AGENT).build()).crossfade(true).build(),
                                     contentDescription = "Фото артиста ${index + 1}", modifier = Modifier.fillMaxSize(),
-                                    onSuccess = { state -> val intrinsic=state.painter.intrinsicSize; if(intrinsic.width.isFinite()&&intrinsic.height.isFinite()&&intrinsic.width>0f)ratio=intrinsic.height/intrinsic.width },
-                                    contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
+                                    contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                             }
                             if(image!=null)Canvas(Modifier.matchParentSize()){
-                                val end=(size.width*ratio).coerceIn(1f,size.height.coerceAtLeast(1f))
-                                val start=(end-minOf(end*.28f,size.height*.28f)).coerceAtLeast(0f)
+                                val end=size.height.coerceAtLeast(1f)
+                                val start=end*.53f
                                 val tone=Color(backdropTone)
                                 drawRect(Brush.verticalGradient(listOf(tone.copy(alpha=0f),tone),startY=start,endY=end),
                                     topLeft=Offset(0f,start),size=androidx.compose.ui.geometry.Size(size.width,(end-start).coerceAtLeast(0f)))

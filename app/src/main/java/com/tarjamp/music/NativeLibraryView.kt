@@ -36,6 +36,8 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     private val layout:LinearLayoutManager=if(grid)GridLayoutManager(host,spans()) else LinearLayoutManager(host)
     private var entries:List<MainActivity.LibraryEntry> = emptyList()
     private var consumedSurface=0
+    private var headerOffset=0
+    private val edgeListener=android.view.ViewTreeObserver.OnPreDrawListener { applyEdgeReveal(); true }
     private var restoring=false
     private var pending:IntArray?=null
     private var hiddenCover:String?=null
@@ -64,7 +66,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         list.setPadding(host.dp(host.skin.listInset.toFloat()),0,host.dp(host.skin.listInset.toFloat()),host.dp(8f)+host.dockOverlapPx())
         list.isVerticalScrollBarEnabled=true
         list.addOnScrollListener(object:RecyclerView.OnScrollListener(){
-            override fun onScrolled(recyclerView:RecyclerView,dx:Int,dy:Int){consumedSurface+=dy}
+            override fun onScrolled(recyclerView:RecyclerView,dx:Int,dy:Int){consumedSurface+=dy;applyEdgeReveal()}
             override fun onScrollStateChanged(recyclerView:RecyclerView,newState:Int){
                 if(newState==RecyclerView.SCROLL_STATE_IDLE&&active()&&!host.screenAnimating&&!restoring){
                     host.rememberLibraryPosition()
@@ -74,6 +76,21 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         addView(list,LayoutParams(-1,-1))
         addView(alphabet,LayoutParams(host.dp(24f),-1,Gravity.RIGHT));alphabet.visibility=View.GONE
     }
+    fun updateEdgeReveal(offset:Int){headerOffset=offset;applyEdgeReveal()}
+    private fun applyEdgeReveal(){
+        val enabled=host.motionFor("libraryMotion")&&!zooming
+        val visibleBottom=(list.height-headerOffset-host.dockOverlapPx()).coerceAtLeast(0)
+        val band=host.dp(56f).toFloat()
+        for(i in 0 until list.childCount){
+            val child=list.getChildAt(i)
+            val row=list.getChildViewHolder(child) as? Row?:continue
+            val top=child.top.toFloat();val bottom=child.bottom.toFloat()
+            val f=if(enabled)ViewportReveal.fraction(top,bottom,visibleBottom.toFloat(),band) else 1f
+            val direction=if(top<0)-1f else 1f
+            row.edgeReveal(f,direction)
+        }
+    }
+    override fun onAttachedToWindow(){super.onAttachedToWindow();viewTreeObserver.addOnPreDrawListener(edgeListener)}
     private inner class AlphabetRail:View(host){val paint=Paint(3);var last=-1;var letters=emptyList<String>();var indexes=emptyList<Int>();fun rebuild(){val found=linkedMapOf<String,Int>();if(host.sortMode==0&&!host.reverseSort&&!grid&&entries.size>=35&&entries.all{it.kind=="track"})entries.forEachIndexed{i,e->val key=e.name.trim().firstOrNull()?.uppercaseChar()?.toString()?:"#";if(!found.containsKey(key))found[key]=i};letters=found.keys.toList();indexes=found.values.toList();visibility=if(letters.size>=4)VISIBLE else GONE;list.setPadding(host.dp(host.skin.listInset.toFloat()),0,host.dp((host.skin.listInset+if(visibility==VISIBLE)24 else 0).toFloat()),host.dp(8f)+host.dockOverlapPx());invalidate()}
         override fun onDraw(canvas:Canvas){if(letters.isEmpty())return;paint.color=host.muted;paint.textSize=host.dp(10f).toFloat();paint.textAlign=Paint.Align.CENTER;val step=height.toFloat()/letters.size;letters.forEachIndexed{i,s->canvas.drawText(s,width/2f,step*(i+.5f)+paint.textSize*.33f,paint)}}
         override fun onTouchEvent(e:MotionEvent):Boolean{if(letters.isEmpty())return false;if(e.actionMasked==MotionEvent.ACTION_DOWN||e.actionMasked==MotionEvent.ACTION_MOVE){parent?.requestDisallowInterceptTouchEvent(true);val i=(e.y/height*letters.size).toInt().coerceIn(0,letters.lastIndex);if(last!=i){last=i;layout.scrollToPositionWithOffset(indexes[i],0);host.haptic(this,"drag")};return true};if(e.actionMasked==MotionEvent.ACTION_UP||e.actionMasked==MotionEvent.ACTION_CANCEL){last=-1;parent?.requestDisallowInterceptTouchEvent(false);return true};return true}}
@@ -188,12 +205,12 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         }
         return null
     }
-    override fun onDetachedFromWindow(){list.stopScroll();super.onDetachedFromWindow()}
+    override fun onDetachedFromWindow(){if(viewTreeObserver.isAlive)viewTreeObserver.removeOnPreDrawListener(edgeListener);list.stopScroll();super.onDetachedFromWindow()}
     private inner class Rows:RecyclerView.Adapter<Row>(){
         override fun getItemCount()=entries.size
         override fun onCreateViewHolder(parent:ViewGroup,viewType:Int)=Row()
         override fun onBindViewHolder(holder:Row,position:Int)=holder.bind(entries[position],position)
-        override fun onViewRecycled(holder:Row){holder.task?.let{it.cancel(true);(it as? Runnable)?.let{r->host.thumbs.remove(r)}};holder.task=null;holder.entry=null;super.onViewRecycled(holder)}
+        override fun onViewRecycled(holder:Row){holder.task?.let{it.cancel(true);(it as? Runnable)?.let{r->host.thumbs.remove(r)}};holder.task=null;holder.entry=null;holder.edgeReveal(1f,1f);super.onViewRecycled(holder)}
     }
     private inner class Row:RecyclerView.ViewHolder(LinearLayout(host)){
         private val box=itemView as LinearLayout
@@ -204,6 +221,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         private val more=ImageView(host)
         private val labels=LinearLayout(host)
         private val pulse=TrackPulseView(host)
+        fun edgeReveal(f:Float,direction:Float){labels.alpha=f;labels.translationY=direction*host.dp(18f)*ViewportReveal.offset(f)}
         var entry:MainActivity.LibraryEntry?=null
         var task:Future<*>?=null
         init{
