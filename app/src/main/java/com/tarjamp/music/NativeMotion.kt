@@ -72,7 +72,7 @@ object NativeMotion {
         if(!ValueAnimator.areAnimatorsEnabled()||abs(end-start)<.001f)return run(1,{end},update,done)
         val delta=end-start
         val speed=velocity.takeIf{it.isFinite()}?.coerceIn(-7f,7f)?:0f
-        val duration=(gestureDuration*(.55f+.45f*kotlin.math.sqrt(abs(delta)))).toInt().coerceIn(135,480)
+        val duration=(gestureDuration*(.55f+.45f*kotlin.math.sqrt(abs(delta)))*(1.18f-.0036f*gestureSpring)).toInt().coerceIn(135,480)
         // Cubic Hermite: starts with the measured release velocity, ends at rest.
         // Limit the tangent to the monotone region (no bounce or overshoot).
         val tangent=(speed*duration/1000f/delta).coerceIn(0f,3f)

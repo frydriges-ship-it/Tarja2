@@ -459,7 +459,7 @@ try:
     shot("08-settings-menu")
     settings=wait_label("08-settings-menu","Звук")
     tap_label(settings,"Плеер")
-    tap_label(wait_label("08-player-root","Быстрая настройка плеера"),"Быстрая настройка плеера")
+    tap_label(wait_label("08-player-root","Предпросмотр и компоновка"),"Предпросмотр и компоновка")
     studio=wait_label("08-appearance","Классический")
     tap_label(studio,"Классический")
     classic=wait_label("08-classic","Куб")
@@ -473,7 +473,7 @@ try:
         alive()
     shot("08-appearance")
     tap_label(wait_label("08-preview","Применить"),"Применить")
-    tap_label(wait_label("08-applied","Быстрая настройка плеера"),"Быстрая настройка плеера")
+    tap_label(wait_label("08-applied","Предпросмотр и компоновка"),"Предпросмотр и компоновка")
     saved=wait_label("08-reopened","Куб")
     for option in ("Классический","Куб"):
         if not any(label_matches(n,option) and n.get("selected")=="true" for n in saved.iter("node")):
