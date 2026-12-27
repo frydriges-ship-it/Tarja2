@@ -36,10 +36,11 @@ final class SettingsHub {
     }
     SettingsHub(MainActivity host){
         h=host;
+        h.body.setBackgroundColor(h.bg);
         LinearLayout bar=h.horizontal();
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(h.glyph("back",h.fg,22,h::onBackPressed),new LinearLayout.LayoutParams(dp(44),dp(48)));
-        heading=h.text("Настройки",26,h.fg);
+        heading=h.text("Настройки",24,h.fg);
         heading.setTypeface(FontCatalog.medium(h.fontStyle));
         h.weighted(bar,heading);
         h.add(h.body,bar);
@@ -80,7 +81,7 @@ final class SettingsHub {
             .item("Таймер сна","Остановить музыку через заданное время",h::sleepDialog)
             .item("Диагностика аудиотракта","Исходный файл, DSP и устройство вывода",h::showOutputInfo);
         new Group("play","Плеер","Обложка, кнопки, текст и расположение")
-            .item("Быстрая настройка плеера","Выбрать компоновку, материал и посмотреть переходы",()->new AppearanceStudio(h))
+            .item("Предпросмотр и компоновка","Обложка, материал, живой предпросмотр",()->new AppearanceStudio(h))
             .tab(1,"Размер при воспроизведении и паузе, отражение и эффекты")
             .tab(2,"Название, артист и сведения о файле")
             .tab(3,"Транспорт, дополнительные действия и значки")
@@ -110,7 +111,8 @@ final class SettingsHub {
             .item("Страница альбома","Высота, заголовок и отступы",()->DeSettings.open(h,DeSettings.FIRST-5));
         new Group("editor","Внешний вид","Темы, палитра, шрифты и движения")
             .item("Темы и пресеты",h.deProfiles.name(),()->DeSettings.open(h,DeSettings.THEMES))
-            .item("Мои пресеты","Сохранение, экспорт и восстановление",()->DeSettings.open(h,DeSettings.PROFILE))
+            .item("Сохранить или восстановить профиль","Пресеты, экспорт и профиль по умолчанию",()->DeSettings.open(h,DeSettings.PROFILE))
+            
             .tab(0,"Цвета, шрифты и материалы")
             .tab(5,"Плавность, переходы и вибрация")
             .tab(7,"Мини-плеер и нижнее меню")
@@ -176,7 +178,7 @@ final class SettingsHub {
         String q=h.hubQuery.toLowerCase(Locale.ROOT).trim();
         boolean inside=q.isEmpty()&&h.hubGroup>=0&&h.hubGroup<groups.size();
         heading.setText(inside?groups.get(h.hubGroup).name:"Настройки");
-        search.setVisibility(inside?View.GONE:View.VISIBLE);
+        search.setVisibility(View.VISIBLE);
         ArrayList<EngineUi.Entry> rows=new ArrayList<>();
         if(inside){
             Group g=groups.get(h.hubGroup);
@@ -185,10 +187,11 @@ final class SettingsHub {
             direct(h.hubGroup);
             return;
         }
-        int[] order={5,1,2,4,0,3,6};
+        int[] order={1,2,4,5,0,3,6};
         HashSet<String> seen=new HashSet<>();
         if(q.isEmpty()){
             h.recentSettings(list,null);
+            section("Экраны и поведение");
             for(int i:order){
                 Group g=groups.get(i);final int id=i;
                 rows.add(new EngineUi.Entry(g.icon,g.name,g.caption,()->open(id)));

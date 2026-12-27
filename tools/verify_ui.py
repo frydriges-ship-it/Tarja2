@@ -502,7 +502,7 @@ try:
     swipe_fraction(.18,.12,.29,.12,760,"08-settings-cancel")
     wait_label("08-after-cancel","Обложка и отражение")
     swipe_fraction(.12,.12,.91,.12,620,"08-settings-commit")
-    wait_label("08-player-back","Быстрая настройка плеера")
+    wait_label("08-player-back","Предпросмотр и компоновка")
     adb("shell","input","keyevent","4")
     hub=wait_label("08-settings-back","Внешний вид")
     tap_label(hub,"ЦУНАМИ")

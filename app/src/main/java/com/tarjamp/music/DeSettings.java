@@ -12,7 +12,7 @@ final class DeSettings {
     static final int[][] TABS={{1,2,3,4,10},{7},{},{6},{},{},{8},{},{11},{},{},{},{},{},{14},{0},{5,13}};
     static final String[] ROUTES={"player","mini","home","library","artist","album","mix","queue","lyrics","eq","discover","search","stats","sheet","widget","global","motion"};
     final MainActivity h;final DeProfiles p;final LinearLayout rows;
-    DeSettings(MainActivity h){this.h=h;p=h.deProfiles;
+    DeSettings(MainActivity h){this.h=h;p=h.deProfiles;h.body.setBackgroundColor(h.bg);
         LinearLayout bar=h.horizontal();bar.addView(h.glyph("back",h.fg,22,h::onBackPressed),new LinearLayout.LayoutParams(h.dp(44),h.dp(48)));
         String title=h.hubGroup==THEMES?"Настройки интерфейса":h.hubGroup==PROFILE?p.name():TITLES[FIRST-h.hubGroup];
         h.weighted(bar,h.text(title,22,h.fg));h.add(h.body,bar);
@@ -20,7 +20,14 @@ final class DeSettings {
         if(h.hubGroup==THEMES)themes();else if(h.hubGroup==PROFILE)profile();else screen(FIRST-h.hubGroup);
     }
     static void open(MainActivity h,int route){if(h.hubGroup!=route)h.settingsHubBack.push(h.hubGroup);h.hubGroup=route;h.editorTab=-1;h.hubQuery="";h.hubY=0;h.transitionDirection=1;h.build();}
-    void link(String label,String detail,Runnable action){h.add(rows,h.settingsLink("forward",label,detail,action));}
+    void link(String label,String detail,Runnable action){
+        LinearLayout row=h.horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(h.dp(12),h.dp(12),h.dp(8),h.dp(12));row.setMinimumHeight(h.dp(58));
+        LinearLayout copy=h.vertical();TextView name=h.text(label,15,h.fg);name.setTypeface(FontCatalog.medium(h.fontStyle));h.add(copy,name);
+        if(!detail.isEmpty()){h.gap(copy,3);h.add(copy,h.text(detail,12,h.muted));}h.weighted(row,copy);
+        TextView arrow=h.glyph("forward",h.muted,18,action);arrow.setClickable(false);arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);row.addView(arrow,new LinearLayout.LayoutParams(h.dp(34),h.dp(36)));
+        android.util.TypedValue ripple=new android.util.TypedValue();if(h.getTheme().resolveAttribute(android.R.attr.selectableItemBackground,ripple,true)&&ripple.resourceId!=0)row.setBackgroundResource(ripple.resourceId);
+        row.setOnClickListener(v->action.run());h.add(rows,row);View line=new View(h);line.setBackgroundColor(h.blend(h.bg,h.muted,.18f));rows.addView(line,new LinearLayout.LayoutParams(-1,h.dp(1)));
+    }
     void reload(){h.loadDesign();h.applyWindowBehavior();h.transitionDirection=0;h.build();}
     void themes(){
         h.add(rows,h.text("Две компоновки · светлая и тёмная. Все размеры, эффекты и расположение редактируются отдельно.",14,h.muted));
@@ -33,6 +40,9 @@ final class DeSettings {
     }
     void profile(){
         h.add(rows,h.text("По умолчанию: "+p.defaultName(),13,h.muted));
+        h.gap(rows,12);h.add(rows,h.label("ЭКРАНЫ"));
+        for(int i=0;i<TITLES.length;i++){int n=i;link(TITLES[i],"Настроить отдельно",()->open(h,FIRST-n));}
+        h.gap(rows,16);h.add(rows,h.label("ПРЕСЕТЫ И ВОССТАНОВЛЕНИЕ"));
         link("Сохранить пресет","Снимок текущей темы",()->name("Сохранить пресет",null,p.capture().toString(),false));
         link("Мои пресеты","Загрузить, назначить по умолчанию, переименовать или удалить",this::presets);
         link("Экспорт пресета","Поделиться текущим оформлением в формате JSON",()->exportPreset(p.capture().toString()));
@@ -41,8 +51,7 @@ final class DeSettings {
         link("Назначить текущий по умолчанию","Сохранить текущие настройки как точку восстановления",()->{p.makeDefault(p.capture().toString(),"Текущее оформление");reload();});
         link("Восстановить по умолчанию",p.defaultName(),()->confirm(false));
         link("Заводское оформление","Сбросить только оформление этой темы",()->confirm(true));
-        h.gap(rows,12);h.add(rows,h.label("ЭКРАНЫ"));
-        for(int i=0;i<TITLES.length;i++){int n=i;link(TITLES[i],"Настроить отдельно",()->open(h,FIRST-n));}
+
     }
     void confirm(boolean factory){new MuseDialogs.Builder(h).setTitle(factory?"Заводское оформление?":"Восстановить профиль?").setMessage("Другие темы, музыка, плейлисты и избранное сохранятся.").setPositiveButton("Восстановить",(d,i)->{p.restore(factory);h.renderedScreen="";reload();}).setNegativeButton("Отмена",null).show();}
     void name(String title,String old,String raw,boolean rename){

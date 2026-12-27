@@ -14,6 +14,9 @@ final class TsunamiPortal {
     private final Paint gpuPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path[] ribbons = new Path[7];
+    private static final int SAMPLES=80;
+    private static final float[] COS=new float[SAMPLES+1],SIN=new float[SAMPLES+1];
+    static{for(int i=0;i<=SAMPLES;i++){double a=i*Math.PI*2/SAMPLES;COS[i]=(float)Math.cos(a);SIN[i]=(float)Math.sin(a);}}
     private final RectF bounds = new RectF();
     private Object gpu;
     private boolean gpuFailed,loggedFallback,legacy;
@@ -57,12 +60,12 @@ final class TsunamiPortal {
             Path p=ribbons[j];p.reset();
             float layer=j/Math.max(1f,flow-1f),phase=clock*(.42f+.08f*layer)+j*1.73f;
             float radial=radius*(.91f+.56f*layer+.13f*active+.14f*bass);
-            for(int i=0;i<=120;i++){
-                double a=(i/120.0)*Math.PI*2;
+            for(int i=0;i<=SAMPLES;i++){
+                double a=(i/(double)SAMPLES)*Math.PI*2;
                 float n=(float)(Math.sin(a*3+phase)*.070+Math.sin(a*7-phase*.74)*.021+Math.sin(a*11+phase*.31)*.009);
                 float rx=radial*(1+n*(.7f+active+bass*.3f));
-                float sx=x+(float)Math.cos(a)*rx;
-                float sy=y+(float)Math.sin(a)*rx*(.79f+.21f*active);
+                float sx=x+COS[i]*rx;
+                float sy=y+SIN[i]*rx*(.79f+.21f*active);
                 if(i==0)p.moveTo(sx,sy);else p.lineTo(sx,sy);
             }
             p.close();float opacity=(.33f+.67f*active)*(1-layer*.68f)*strength;
@@ -95,11 +98,12 @@ final class TsunamiPortal {
             half4 main(float2 pixel) {
                 float2 q=(pixel-origin)/max(radius,1.0);
                 float t=elapsed*.58;
-                float angle=atan(q.y,q.x);
                 float distance=length(q*float2(1.0,1.08));
+                if (distance<.47 || distance>2.08) return half4(0.0);
+                float angle=atan(q.y,q.x);
                 float2 flow=float2(cos(angle),sin(angle));
                 float turbulence=flowField(flow*1.35,t)-.5;
-                float displacement=.092*sin(angle*3.0+t)+.046*sin(angle*7.0-t*.8)+.15*turbulence;
+                float displacement=.115*sin(angle*3.0+t)+.036*sin(angle*7.0-t*.8)+.18*turbulence;
                 float aperture=.91+activation*.09+bass*.085;
                 float d=distance-aperture-displacement;
                 float outer=exp(-abs(d)*3.2);
@@ -107,7 +111,7 @@ final class TsunamiPortal {
                 float wake=exp(-abs(q.y-.13*sin(q.x*4.5+t*1.1))*5.2)
                            *smoothstep(.72,1.18,abs(q.x))*(1.0-smoothstep(2.0,3.8,abs(q.x)));
                 float frequency=8.0+detail*2.4;
-                float phase=d*frequency+2.7*environment+sin(angle*5.0-t*.8)*.7-t*.9;
+                float phase=d*frequency+2.7*environment+sin(angle*5.0-t*.8)*.7-t*.9+.7*sin(angle*2.0+d*3.0);
                 float filament=pow(.5+.5*cos(phase),9.0);
                 float chroma=pow(.5+.5*cos(phase+.42),8.0);
                 float band=smoothstep(-.30,-.04,d)*(1.0-smoothstep(.35,1.1,d));
@@ -116,7 +120,8 @@ final class TsunamiPortal {
                 float halo=outer*(.12+.09*bass)*(.55+.45*environment);
                 float emissive=band*broken*(filament*(.27+.25*high)+.09*caustic);
                 float reflected=wake*(.07+.10*mid)*(.4+.6*caustic);
-                float alpha=clamp((halo+emissive+reflected)*intensity*(.38+.62*activation),0.0,.76);
+                float edge=smoothstep(.47,.67,distance)*(1.0-smoothstep(1.80,2.08,distance));
+                float alpha=clamp((halo+emissive+reflected)*intensity*(.38+.62*activation)*edge,0.0,.76);
                 float3 cold=clamp(tint*float3(.75,.91,1.12)+float3(.08,.07,.07),0.0,1.0);
                 float3 warm=clamp(tint*float3(1.12,.88,.72)+float3(.10,.06,.03),0.0,1.0);
                 float3 hue=mix(cold,warm,.5+.5*sin(angle+environment*3.0+t*.12));
@@ -163,7 +168,7 @@ final class TsunamiPortal {
                 float wake=exp(-abs(q.y-.13*sin(q.x*4.5+t*1.1))*5.2)
                            *smoothstep(.72,1.18,abs(q.x))*(1.0-smoothstep(2.0,3.8,abs(q.x)));
                 float frequency=8.0+detail*2.4;
-                float phase=d*frequency+2.7*environment+sin(angle*5.0-t*.8)*.7-t*.9;
+                float phase=d*frequency+2.7*environment+sin(angle*5.0-t*.8)*.7-t*.9+.7*sin(angle*2.0+d*3.0);
                 float filament=pow(.5+.5*cos(phase),11.0);
                 float band=smoothstep(-.30,-.04,d)*(1.0-smoothstep(.35,1.1,d));
                 float caustic=pow(.5+.5*cos(phase*1.43+cloud(q*6.0-t*.12)*3.0),5.0);

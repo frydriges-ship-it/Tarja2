@@ -76,11 +76,11 @@ object EngineUi {
         ComposeView(h).apply {
             setContent {
                 Scheme(h) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp)) {
                         rows.forEachIndexed { index, entry ->
                             Row(
                                 Modifier.fillMaxWidth().clickable { entry.action.run() }
-                                    .heightIn(min = if (group) 74.dp else 64.dp)
+                                    .heightIn(min = if (group) 68.dp else 58.dp)
                                     .padding(horizontal = 12.dp, vertical = 13.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -164,23 +164,24 @@ object EngineUi {
         private var images by mutableStateOf<List<Any>>(emptyList())
         private var requested by mutableStateOf(0)
         private var revision by mutableStateOf(0)
+        private var selected = 0
         val view = ComposeView(h).apply {
             setContent {
                 val count = images.size
                 if (count > 0) {
                     val pager = rememberPagerState(pageCount = { images.size })
                     LaunchedEffect(revision) { pager.animateScrollToPage(requested.coerceIn(0, images.lastIndex)) }
-                    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { changed.accept(it) } }
+                    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { selected=it; changed.accept(it) } }
                     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
                         val image = images.getOrNull(index)
                         Box(Modifier.fillMaxSize().background(Color(h.bg))) {
                             if (image is Bitmap) {
                                 androidx.compose.foundation.Image(image.asImageBitmap(), null, Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                                    contentScale = ContentScale.Fit, alignment = Alignment.TopCenter)
                             } else if (image != null) {
-                                AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(image).httpHeaders(NetworkHeaders.Builder().set("User-Agent",OnlineArt.AGENT).build()).crossfade(true).build(),
+                                AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(image).size(800).httpHeaders(NetworkHeaders.Builder().set("User-Agent",OnlineArt.AGENT).build()).crossfade(true).build(),
                                     contentDescription = "Фото артиста ${index + 1}", modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                                    contentScale = ContentScale.Fit, alignment = Alignment.TopCenter)
                             }
                             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                                 0f to Color.Transparent, .55f to Color.Transparent, 1f to Color(h.bg))))
@@ -189,7 +190,7 @@ object EngineUi {
                 }
             }
         }
-        fun setPhotos(photos: List<Any>) { images = photos.toList(); requested = 0; revision++ }
+        fun setPhotos(photos: List<Any>) { if (images == photos) return; val old=images.getOrNull(selected); images = photos.toList(); requested=images.indexOf(old).takeIf { it>=0 } ?: selected.coerceIn(0,(images.size-1).coerceAtLeast(0)); revision++ }
         fun move(index: Int) { if (images.isNotEmpty()) { requested = index.coerceIn(0, images.lastIndex); revision++ } }
     }
     class QueueItem(val slot: Int, val track: Track, val past: Boolean, val select: Runnable, val menu: Runnable)

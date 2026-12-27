@@ -57,7 +57,7 @@ final class LibraryViewport extends FrameLayout {
             float fraction=h.bannerHeight()/(float)Math.max(1,h.bannerFullHeight);
             boolean collapse=a!=MotionEvent.ACTION_UP?startHeight<h.bannerFullHeight*.5f:
                 GestureIntent.collapse(fraction,speed,startHeight/(float)Math.max(1,h.bannerFullHeight),h.dp(360));
-            h.settleBanner(collapse,speed);
+            h.settleBannerFree(a==MotionEvent.ACTION_UP?speed:0);
         }
         return true;
     }

@@ -12,7 +12,22 @@ import java.io.IOException;
 
 /** Metadata layer: no image decoding while the catalogue is searched. */
 final class PhotoCatalog {
-    static final ExecutorService WORKERS=Executors.newFixedThreadPool(3);
+    static final ExecutorService WORKERS=Executors.newFixedThreadPool(2);
+    // Disk thumbnails never block an interactive image search.
+    static final ExecutorService THUMBNAILS=new ThreadPoolExecutor(1,2,15,TimeUnit.SECONDS,new LinkedBlockingDeque<Runnable>(64),new ThreadPoolExecutor.DiscardOldestPolicy());
+    static final ExecutorService AUTOMATIC=new ThreadPoolExecutor(1,1,15,TimeUnit.SECONDS,new LinkedBlockingDeque<Runnable>(5),new ThreadPoolExecutor.DiscardOldestPolicy());
+    static android.graphics.Bitmap thumbnail(java.io.File file){
+        android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();o.inJustDecodeBounds=true;
+        android.graphics.BitmapFactory.decodeFile(file.getPath(),o);int sample=1;
+        while(Math.max(o.outWidth,o.outHeight)/sample>384)sample*=2;
+        o.inSampleSize=sample;o.inJustDecodeBounds=false;
+        return android.graphics.BitmapFactory.decodeFile(file.getPath(),o);
+    }
+    static android.graphics.Bitmap cachedThumbnail(Context c,String url){
+        java.io.File file=new java.io.File(new java.io.File(c.getCacheDir(),"online-art"),UUID.nameUUIDFromBytes(url.getBytes(java.nio.charset.StandardCharsets.UTF_8))+".jpg");
+        return file.isFile()?thumbnail(file):null;
+    }
+    private static final Object MB_LOCK=new Object();
     static final long TTL=7L*24*60*60*1000;
     static final String COMMONS="https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2";
     static final String MB="https://musicbrainz.org/ws/2/";
@@ -28,10 +43,12 @@ final class PhotoCatalog {
     }
     static String enc(String s)throws Exception{return OnlineArt.encode(s);}
     static JSONObject json(String u)throws Exception{return OnlineArt.json(u);}
-    static synchronized JSONObject mb(String path)throws Exception{
-        long wait=1100-(android.os.SystemClock.elapsedRealtime()-lastMusicBrainz);
-        if(wait>0)Thread.sleep(wait);
-        lastMusicBrainz=android.os.SystemClock.elapsedRealtime();
+    static JSONObject mb(String path)throws Exception{
+        synchronized(MB_LOCK){
+            long wait=1100-(android.os.SystemClock.elapsedRealtime()-lastMusicBrainz);
+            if(wait>0)Thread.sleep(wait);
+            lastMusicBrainz=android.os.SystemClock.elapsedRealtime();
+        }
         return json(MB+path);
     }
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("artist-photo-catalog",Context.MODE_PRIVATE);}
@@ -51,13 +68,16 @@ final class PhotoCatalog {
         try{JSONArray a=new JSONArray();for(Photo p:photos)if(p.verified)a.put(p.json());if(a.length()>0)prefs(c).edit().putString("photos:"+name,a.toString()).putLong("time:"+name,System.currentTimeMillis()).apply();}catch(Exception ignored){}
     }
     static String exactId(String artist,String album)throws Exception{
+        String direct=artist.trim().replaceFirst("^https?://musicbrainz\\.org/artist/","");if(direct.matches("[0-9a-fA-F-]{36}"))return direct.toLowerCase(Locale.ROOT);
         String escaped=artist.replace("\\","\\\\").replace("\"","\\\"");
         JSONArray a=mb("artist/?fmt=json&limit=12&query="+enc("artist:\""+escaped+"\"")).optJSONArray("artists");
         if(a==null)return "";
         ArrayList<String> exact=new ArrayList<>();
         for(int i=0;i<a.length();i++){
             JSONObject p=a.getJSONObject(i);String id=p.optString("id");
-            if(p.optString("name").equalsIgnoreCase(artist.trim())&&id.matches("[0-9a-f-]{36}"))exact.add(id);
+            boolean match=p.optString("name").equalsIgnoreCase(artist.trim());JSONArray aliases=p.optJSONArray("aliases");
+            if(aliases!=null)for(int j=0;j<aliases.length();j++){JSONObject alias=aliases.optJSONObject(j);if(alias!=null&&alias.optString("name").equalsIgnoreCase(artist.trim()))match=true;}
+            if(match&&id.matches("[0-9a-f-]{36}")&&!exact.contains(id))exact.add(id);
         }
         if(exact.size()==1)return exact.get(0);
         // Same named artists must be resolved from the local album, not guessed.
@@ -106,8 +126,9 @@ final class PhotoCatalog {
     }
     static List<Photo> verified(Context c,String artist,String album)throws Exception{
         List<Photo> cached=readCache(c,artist,true);if(!cached.isEmpty())return cached;
+        if(System.currentTimeMillis()-prefs(c).getLong("empty:"+artist,0)<15*60*1000)return cached;
         ArrayList<Photo> out=new ArrayList<>();
-        String mbid=exactId(artist,album);if(mbid.isEmpty())return out;
+        String mbid=exactId(artist,album);if(mbid.isEmpty()){prefs(c).edit().putLong("empty:"+artist,System.currentTimeMillis()).apply();return out;}
         try{fanart(c,out,artist,mbid);}catch(Exception ignored){}
         try{
             String qid=wikidataId(mbid);
@@ -126,13 +147,18 @@ final class PhotoCatalog {
                 try{commons(out,"&generator=search&gsrnamespace=6&gsrlimit=18&gsrsearch="+enc("haswbstatement:P180="+qid+" filetype:bitmap"),true,0);}catch(Exception ignored){}
             }
         }catch(Exception e){if(out.isEmpty())throw e;}
-        cache(c,artist,out);return out;
+        cache(c,artist,out);if(out.isEmpty())prefs(c).edit().putLong("empty:"+artist,System.currentTimeMillis()).apply();return out;
     }
     static List<Photo> search(Context c,String provider,String q,String album,int page)throws Exception{
         ArrayList<Photo> out=new ArrayList<>();
-        if(provider.equals("artist")||provider.equals("fanart")){
+        if(provider.equals("fanart")){
+            if(page!=0)return out;
+            if(prefs(c).getString("fanart-key","").trim().isEmpty())throw new IOException("Добавьте API-ключ Fanart.tv");
+            String id=exactId(q,album);
+            if(id.isEmpty())throw new IOException("Исполнитель не найден однозначно; укажите MusicBrainz ID");
+            fanart(c,out,q,id);return out;
+        }else if(provider.equals("artist")){
             if(page==0)try{for(Photo p:verified(c,q,album))append(out,p);}catch(Exception ignored){}
-            if(provider.equals("fanart")){out.removeIf(photo->!photo.credit.equals("Fanart.tv"));return out;}
             try{commons(out,"&generator=search&gsrnamespace=6&gsrlimit=20&gsroffset="+(page*20)+"&gsrsearch="+enc(q+" filetype:bitmap"),false,page);}catch(Exception e){if(out.isEmpty())throw e;}
         }else if(provider.equals("openverse")){
             JSONArray arr=json("https://api.openverse.org/v1/images/?q="+enc(q)+"&page_size=20&page="+(page+1)+"&mature=false").optJSONArray("results");

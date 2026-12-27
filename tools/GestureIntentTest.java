@@ -10,6 +10,12 @@ public final class GestureIntentTest {
         yes(GestureIntent.page(.55f,0,500)==-1);yes(GestureIntent.page(.09f,0,500)==0);
         yes(GestureIntent.collapse(.8f,-700,1f,360));
         yes(!GestureIntent.collapse(.2f,700,0f,360));
+        yes(GestureIntent.projectReveal(.47f,0f,.05f)==.47f);
+        yes(GestureIntent.projectReveal(.8f,3f,.05f)==1f);
+        yes(GestureIntent.projectReveal(.2f,-3f,.05f)==0f);
+        yes(GestureIntent.projectReveal(.5f,.5f,.05f)>.5f);
+        yes(GestureIntent.smoothRange(.1f,.13f,.64f)==0f);
+        yes(GestureIntent.smoothRange(.9f,.13f,.64f)==1f);
         System.out.println("GestureIntent: slop, axis lock, snap and velocity passed");
     }
 }

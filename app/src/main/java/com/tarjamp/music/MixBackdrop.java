@@ -7,6 +7,7 @@ final class MixBackdrop extends View{
  int portalIntensity=60,portalDensity=4,portalColor=0xffc7baff;boolean portalArtColor=true,waveAudio;
  NativeMotion.Handle portalMotion;
  void setPortalGeometry(float x,float y,float r){if(portalX==x&&portalY==y&&portalRadius==r)return;portalX=x;portalY=y;portalRadius=r;invalidate();}
+ void schedulePortalFrame(long delay){if(delay<=16)postInvalidateOnAnimation();else postInvalidateDelayed(delay);}
  long portalDelay(){if(getContext() instanceof MainActivity){EnginePerf perf=((MainActivity)getContext()).enginePerf;if(perf!=null)return perf.portalDelay(waveAudio);}return waveAudio?16:33;}
  void setWaveAudio(boolean on){if(waveAudio==on)return;waveAudio=on;lastAudio=0;if(tsunami)animatePortal(on);invalidate();}
  void animatePortal(boolean active){if(portalMotion!=null)portalMotion.cancel();float target=active?1:.22f;
@@ -80,8 +81,8 @@ final class MixBackdrop extends View{
  }
  if(tsunami&&waveScene>0){
     water.render(c,waveScene,artColor,getWidth(),getHeight(),tsunamiEdge,clock,audioEnergy);
-    if(!capture&&!(getContext() instanceof MainActivity&&((MainActivity)getContext()).screenAnimating)&&isShown()&&getWindowVisibility()==VISIBLE&&animated&&speed>0)postInvalidateDelayed(portalDelay());
- }else if(tsunami&&!capture&&isShown()&&getWindowVisibility()==VISIBLE&&animated&&portalIntensity>0&&speed>0&&getAlpha()>.02f){boolean changing=getContext() instanceof MainActivity&&((MainActivity)getContext()).screenAnimating;postInvalidateDelayed(changing?80:portalDelay());}
+    if(!capture&&!(getContext() instanceof MainActivity&&((MainActivity)getContext()).screenAnimating)&&isShown()&&getWindowVisibility()==VISIBLE&&animated&&speed>0)schedulePortalFrame(portalDelay());
+ }else if(tsunami&&!capture&&isShown()&&getWindowVisibility()==VISIBLE&&animated&&portalIntensity>0&&speed>0&&getAlpha()>.02f){boolean changing=getContext() instanceof MainActivity&&((MainActivity)getContext()).screenAnimating;schedulePortalFrame(changing?80:portalDelay());}
  else if(!capture&&!(getContext() instanceof MainActivity&&((MainActivity)getContext()).screenAnimating)&&isShown()&&getWindowVisibility()==VISIBLE&&animated&&effectMode!=2&&(effectMode==3?playing&&reactive:speed>0&&bokeh>0))postInvalidateDelayed(playing?50:80);}
  void drawSpectrum(Canvas c,float w,float h){float density=getResources().getDisplayMetrics().density;paint.setColorFilter(null);paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);for(int layer=0;layer<3;layer++){Path p=curves[layer];p.reset();float center=h*(.37f+layer*.045f),amplitude=h*(.12f-layer*.018f);for(int i=0;i<spectrum.length;i++){float x=w*i/(spectrum.length-1f),y=center-amplitude*spectrum[Math.min(spectrum.length-1,i+layer*2)];if(i==0)p.moveTo(x,y);else p.lineTo(x,y);}paint.setColor(scene.colors[layer]);paint.setAlpha(100-layer*18);paint.setStrokeWidth(Math.max(1,density*(1.4f-layer*.25f)));c.drawPath(p,paint);}paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);}
  @Override protected void onDetachedFromWindow(){if(launch!=null)launch.cancel();if(portalMotion!=null)portalMotion.cancel();stableCover=null;cancelPhotoTransition();if(paletteMotion!=null){paletteMotion.cancel();paletteMotion=null;}photoMix=paletteMix=1;oldPortrait=null;previous=null;super.onDetachedFromWindow();}

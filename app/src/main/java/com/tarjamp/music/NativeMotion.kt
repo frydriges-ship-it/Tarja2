@@ -70,20 +70,16 @@ object NativeMotion {
     @JvmStatic fun settleGesture(from:Float,to:Float,velocity:Float,update:Consumer<Float>,done:Runnable?):Handle{
         val start=from.coerceIn(0f,1f);val end=to.coerceIn(0f,1f)
         if(!ValueAnimator.areAnimatorsEnabled()||abs(end-start)<.001f)return run(1,{end},update,done)
-        val holder=FloatValueHolder(start)
-        val anim=SpringAnimation(holder)
-        val nominal=gestureDuration.coerceIn(220,560)
-        val omega=5.5f/(nominal/1000f)
-        anim.spring=SpringForce(end).setStiffness(omega*omega).setDampingRatio(1f)
-        val speed=velocity.takeIf{it.isFinite()}?.coerceIn(-4f,4f)?:0f
-        val initial=speed*(.45f+gestureSpring*.0055f)
-        anim.setStartValue(start).setStartVelocity(initial).setMinValue(0f).setMaxValue(1f).setMinimumVisibleChange(.001f)
-        var cancelled=false
-        anim.addUpdateListener{_,value,_->if(!cancelled)update.accept(value.coerceIn(0f,1f))}
-        anim.addEndListener{_,wasCancelled,_,_->if(!wasCancelled&&!cancelled){update.accept(end);done?.run()}}
-        val begin=Runnable{if(!cancelled)anim.start()}
-        if(Looper.myLooper()==Looper.getMainLooper())begin.run()else main.post(begin)
-        return Handle{val stop=Runnable{cancelled=true;anim.cancel()};if(Looper.myLooper()==Looper.getMainLooper())stop.run()else main.post(stop)}
+        val delta=end-start
+        val speed=velocity.takeIf{it.isFinite()}?.coerceIn(-7f,7f)?:0f
+        val duration=(gestureDuration*(.55f+.45f*kotlin.math.sqrt(abs(delta)))).toInt().coerceIn(135,480)
+        // Cubic Hermite: starts with the measured release velocity, ends at rest.
+        // Limit the tangent to the monotone region (no bounce or overshoot).
+        val tangent=(speed*duration/1000f/delta).coerceIn(0f,3f)
+        return run(duration,{p->
+            val p2=p*p;val p3=p2*p
+            (start+delta*((-2*p3+3*p2)+(p3-2*p2+p)*tangent)).coerceIn(0f,1f)
+        },update,done)
     }
     @JvmStatic fun cancelView(view:View){views.remove(view)?.cancel()}
     // Keep the chrome outside this pair. Progress is linear under the finger,
