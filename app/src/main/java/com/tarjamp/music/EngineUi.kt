@@ -174,7 +174,7 @@ object EngineUi {
                     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { selected=it; changed.accept(it) } }
                     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
                         val image = images.getOrNull(index)
-                        Box(Modifier.fillMaxSize().background(Color(h.bg))) {
+                        Box(Modifier.fillMaxSize()) {
                             if (image is Bitmap) {
                                 androidx.compose.foundation.Image(image.asImageBitmap(), null, Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Fit, alignment = Alignment.TopCenter)
@@ -183,8 +183,6 @@ object EngineUi {
                                     contentDescription = "Фото артиста ${index + 1}", modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Fit, alignment = Alignment.TopCenter)
                             }
-                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                                0f to Color.Transparent, .55f to Color.Transparent, 1f to Color(h.bg))))
                         }
                     }
                 }

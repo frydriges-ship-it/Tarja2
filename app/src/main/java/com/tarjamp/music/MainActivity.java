@@ -1213,7 +1213,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         if(bannerContent.getChildCount()>0)bannerContent.getChildAt(0).setTranslationY(-frame.hidden);
         bannerContent.setAlpha(fade);
         bannerContent.setVisibility(value==0?View.INVISIBLE:View.VISIBLE);
-        if(bannerImage!=null){bannerImage.setAlpha(artFade);bannerImage.setTranslationY(0);if(bannerImage instanceof HeroImage){HeroImage hero=(HeroImage)bannerImage;if(hero.photoPager!=null){View pv=hero.photoPager.getView();pv.setAlpha(artFade);pv.setTranslationY(0);pv.setVisibility(!hero.artistPhotos.isEmpty()&&artFade>0?View.VISIBLE:View.INVISIBLE);}}}
+        if(bannerImage!=null){bannerImage.setAlpha(artFade);bannerImage.setTranslationY(0);if(bannerImage instanceof HeroImage){HeroImage hero=(HeroImage)bannerImage;if(hero.photoPager!=null){View pv=hero.photoPager.getView();pv.setAlpha(artFade);pv.setTranslationY(0);boolean visible=!hero.artistPhotos.isEmpty()&&artFade>0;pv.setVisibility(visible?View.VISIBLE:View.INVISIBLE);if(visible)bannerImage.setAlpha(0f);}}}
         if(bannerScrim!=null){bannerScrim.setAlpha(artFade);bannerScrim.setTranslationY(0);}
         if(libraryHeading!=null){
             String label=artistAlbumFilter!=null?artistAlbumFilter:libraryTitle();
@@ -1431,7 +1431,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
     void applyPosterTone(HeroImage owner,int tone){
         if(owner!=bannerImage||bannerGroup==null||bannerScrim==null)return;
         Drawable scrim=bannerScrim.getBackground();if(scrim instanceof GradientDrawable)((GradientDrawable)scrim).setColors(new int[]{0x50000000,0x00000000,tone&0xffffff,blend(tone,0xff101116,.12f),tone});else bannerScrim.setBackground(posterGradient(tone));
-        bannerGroup.setBackgroundColor(tone);int ink=readable(tone);if(owner.sectionTitle!=null)owner.sectionTitle.setTextColor(ink);if(owner.sectionSubtitle!=null)owner.sectionSubtitle.setTextColor(blend(tone,ink,.88f));if(bannerStats!=null)bannerStats.setTextColor(blend(tone,ink,.88f));if(owner.indicator!=null)owner.indicator.setTextColor(ink);if(owner.previousButton!=null)symbol(owner.previousButton,"back",ink,16);if(owner.nextButton!=null)symbol(owner.nextButton,"forward",ink,16);
+        bannerGroup.setBackgroundColor(tone);int ink=readable(tone);if(bannerGroup instanceof LibraryHeroFrame){LibraryHeroFrame hero=(LibraryHeroFrame)bannerGroup;if(hero.toolbar!=null)hero.toolbar.setBackgroundColor(tone);if(libraryHeading!=null)libraryHeading.setTextColor(ink);if(hero.iconColorStep<0||readable(hero.iconTone)!=ink){if(libraryBack!=null)symbol(libraryBack,"back",ink,23);if(libraryMore!=null)symbol(libraryMore,"more",ink,24);}hero.iconTone=tone;hero.iconColorStep=0;}if(owner.sectionTitle!=null)owner.sectionTitle.setTextColor(ink);if(owner.sectionSubtitle!=null)owner.sectionSubtitle.setTextColor(blend(tone,ink,.88f));if(bannerStats!=null)bannerStats.setTextColor(blend(tone,ink,.88f));if(owner.indicator!=null)owner.indicator.setTextColor(ink);if(owner.previousButton!=null)symbol(owner.previousButton,"back",ink,16);if(owner.nextButton!=null)symbol(owner.nextButton,"forward",ink,16);
         if(body!=null)body.setBackgroundColor(tone);
         if(libraryViewport!=null)libraryViewport.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{tone,blend(bg,tone,.40f),bg}));
     }
@@ -1459,8 +1459,8 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             String name=carouselKey.substring(7);
             for(PhotoCatalog.Saved item:PhotoCatalog.saved(MainActivity.this,name))if(artistPhotos.size()<8)artistPhotos.add(new java.io.File(item.path));
             for(PhotoCatalog.Photo photo:photos)if(photo.verified&&artistPhotos.size()<8)artistPhotos.add(photo.thumb);
-            if(artistPhotos.isEmpty()){photoPager.getView().setVisibility(View.GONE);updatePager();return;}
-            if(!before.equals(artistPhotos)){photoPager.setPhotos(artistPhotos);index=Math.min(index,artistPhotos.size()-1);}photoPager.getView().setVisibility(bannerHeight()>dp(30)?View.VISIBLE:View.INVISIBLE);updatePager();
+            if(artistPhotos.isEmpty()){photoPager.getView().setVisibility(View.GONE);applyBannerHeight(bannerHeight());updatePager();return;}
+            if(!before.equals(artistPhotos)){photoPager.setPhotos(artistPhotos);index=Math.min(index,artistPhotos.size()-1);}applyBannerHeight(bannerHeight());updatePager();
         }
         void bindArtistGallery(String key,List<Track> all){
             String name=key.substring(7),album=all.isEmpty()?"":all.get(0).album;
@@ -1503,7 +1503,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             setImageBitmap(next);
             if(before!=null&&isAttachedToWindow()&&motionFor("libraryMotion")){
                 previous=before;fraction=0;
-                fade=NativeMotion.tweenFloat(0,1,460,p->{fraction=p;invalidate();},()->{previous=null;fade=null;fraction=1;tone=toneTo;applyPosterTone(this,tone);invalidate();Bitmap pending=pendingPhoto;pendingPhoto=null;if(pending!=null&&pending!=bitmap())crossfadeArtwork(pending);});
+                fade=NativeMotion.tweenFloat(0,1,460,p->{fraction=p;int nextTone=blend(toneFrom,toneTo,p);if(Math.abs(Color.red(nextTone)-Color.red(tone))+Math.abs(Color.green(nextTone)-Color.green(tone))+Math.abs(Color.blue(nextTone)-Color.blue(tone))>=18){tone=nextTone;applyPosterTone(this,tone);}invalidate();},()->{previous=null;fade=null;fraction=1;tone=toneTo;applyPosterTone(this,tone);invalidate();Bitmap pending=pendingPhoto;pendingPhoto=null;if(pending!=null&&pending!=bitmap())crossfadeArtwork(pending);});
             }else{tone=toneTo;applyPosterTone(this,tone);}
         }
         void drawPhoto(Canvas canvas,Bitmap photo,int alpha){
