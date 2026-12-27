@@ -189,7 +189,8 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             }
         }
         s.ready=true
-        if(s.art?.destination==2||s.art?.destination==5)s.current.bringToFront()
+        if(s.interactive&&s.back&&!s.vertical&&s.mode==0)s.old.bringToFront()
+        else if(s.art?.destination==2||s.art?.destination==5)s.current.bringToFront()
         else if(s.vertical&&!s.back)s.current.bringToFront()
         else if(s.vertical)s.old.bringToFront()
         else if(s.stableChrome || s.back || s.mode==1 || !s.interactive)s.old.bringToFront() else s.current.bringToFront()
@@ -259,6 +260,17 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             }
             return
         }
+        // A back swipe is a spatial transition, not just an opacity change.
+        // The retiring page tracks the finger; the destination follows at depth.
+        if(s.interactive&&s.back&&!s.vertical&&s.mode==0&&s.morph==null){
+            val sign=if(s.sign<0f)-1f else 1f
+            val width=container.width.toFloat()
+            val progress=s.progress
+            old.translationX=sign*width*progress
+            current.translationX=-sign*width*.24f*(1f-progress)
+            old.alpha=1f;current.alpha=1f
+            return
+        }
         val artist=s.art?.destination==2||s.art?.destination==5
         if(artist){
             val p=s.progress
@@ -277,7 +289,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             }
             return
         }
-        NativeMotion.dissolve(old,current,s.progress,s.back,if(s.mode==1)0f else if(s.stableChrome).045f else .032f)
+        NativeMotion.dissolve(old,current,s.progress,s.back,if(s.mode==1)0f else if(s.stableChrome).09f else .12f)
         s.morph?.let{it.progress=s.progress;it.invalidateSelf()}
     }
 
