@@ -177,11 +177,11 @@ object EngineUi {
                         Box(Modifier.fillMaxSize()) {
                             if (image is Bitmap) {
                                 androidx.compose.foundation.Image(image.asImageBitmap(), null, Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Fit, alignment = Alignment.TopCenter)
+                                    contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
                             } else if (image != null) {
                                 AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(image).size(800).httpHeaders(NetworkHeaders.Builder().set("User-Agent",OnlineArt.AGENT).build()).crossfade(true).build(),
                                     contentDescription = "Фото артиста ${index + 1}", modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Fit, alignment = Alignment.TopCenter)
+                                    contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
                             }
                         }
                     }

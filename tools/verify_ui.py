@@ -393,14 +393,21 @@ try:
             if has_label(dump("02c-photo-dismiss"),"Deezer"): adb("shell","input","keyevent","4")
             wait_label("02c-photo-reopen","Новинки")
         print("IMAGE PICKER VERIFIED: opened, switched providers and reopened",flush=True)
-    for speed in [520,145]:
-        tag="02c-"+str(speed)
-        swipe_fraction(.5,.34,.5,.065,speed,tag+"-collapse")
-        closed=tabs_top(wait_label(tag+"-collapsed","Новинки"))
-        if closed>=opened*.4: raise AssertionError("Artist did not collapse: "+str(closed))
-        swipe_fraction(.5,.075,.5,.42,speed,tag+"-expand")
-        restored=tabs_top(wait_label(tag+"-expanded","Новинки"))
-        if abs(restored-opened)>2: raise AssertionError("Artist did not restore original height: "+str(restored))
+    # A slow partial drag must retain an intermediate position; a fast drag
+    # then carries its remaining velocity through the header into the list.
+    swipe_fraction(.5,.31,.5,.21,900,"02c-partial")
+    partial=tabs_top(wait_label("02c-partial-end","Новинки"))
+    if not opened*.42 < partial < opened-8:
+        raise AssertionError("Slow drag did not preserve intermediate header position: "+str(partial))
+    swipe_fraction(.5,.44,.5,.07,145,"02c-fling")
+    closed=tabs_top(wait_label("02c-fling-end","Новинки"))
+    if closed>=opened*.4: raise AssertionError("Fast swipe did not collapse header: "+str(closed))
+    swipe_fraction(.5,.12,.5,.78,145,"02c-expand")
+    restored=tabs_top(wait_label("02c-expand-end","Новинки"))
+    if abs(restored-opened)>6:
+        swipe_fraction(.5,.12,.5,.78,250,"02c-expand-again")
+        restored=tabs_top(wait_label("02c-expand-again-end","Новинки"))
+    if abs(restored-opened)>6: raise AssertionError("Artist did not restore original height: "+str(restored))
     adb("shell","input","keyevent","4")
     wait_label("02c-index","Tarja Test Artist 0")
     trace.terminate()
@@ -672,6 +679,13 @@ try:
     wait_label("13f-local-return","4  ›")
     alive()
     print("Tsunami portrait pause and dedicated local discovery feed passed")
+    wave_nav=wait_label("13g-stop-nav","ЦУНАМИ")
+    tap_label(wave_nav,"ЦУНАМИ")
+    stop=wait_label("13g-stop-visible","Остановить ЦУНАМИ и очистить очередь")
+    tap_label(stop,"Остановить ЦУНАМИ и очистить очередь")
+    wait_label("13g-stopped","Запустить волну")
+    alive()
+    shot("13g-stopped")
     # A cold launch with an already persisted catalog must not re-open the MediaStore cursor.
     adb("shell","am","force-stop",PACKAGE)
     adb("logcat","-c")

@@ -35,7 +35,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     private fun spans()=geometry.count()*(if(folders)folderColumns else 1)
     private val layout:LinearLayoutManager=if(grid)GridLayoutManager(host,spans()) else LinearLayoutManager(host)
     private var entries:List<MainActivity.LibraryEntry> = emptyList()
-    private var collapseStart=0
+    private var consumedSurface=0
     private var restoring=false
     private var pending:IntArray?=null
     private var hiddenCover:String?=null
@@ -43,6 +43,12 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     private val rows=Rows()
     private val list=RecyclerView(host)
     fun atStart()=!list.canScrollVertically(-1)
+    fun stopSurfaceScroll(){list.stopScroll()}
+    fun scrollSurfaceBy(dy:Int):Int{
+        consumedSurface=0
+        list.scrollBy(0,dy)
+        return consumedSurface
+    }
     private val alphabet=AlphabetRail()
     init{
         if(folders&&layout is GridLayoutManager){
@@ -58,9 +64,9 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         list.setPadding(host.dp(host.skin.listInset.toFloat()),0,host.dp(host.skin.listInset.toFloat()),host.dp(8f)+host.dockOverlapPx())
         list.isVerticalScrollBarEnabled=true
         list.addOnScrollListener(object:RecyclerView.OnScrollListener(){
+            override fun onScrolled(recyclerView:RecyclerView,dx:Int,dy:Int){consumedSurface+=dy}
             override fun onScrollStateChanged(recyclerView:RecyclerView,newState:Int){
                 if(newState==RecyclerView.SCROLL_STATE_IDLE&&active()&&!host.screenAnimating&&!restoring){
-                    val h=host.bannerHeight();if(h>0&&h<host.bannerFullHeight&&host.collapseAnimator==null)host.setBannerCollapsed(h<host.bannerFullHeight*(if(collapseStart>host.bannerFullHeight/2).68f else .32f),true)
                     host.rememberLibraryPosition()
                 }
             }
@@ -89,7 +95,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     override fun dispatchTouchEvent(e:MotionEvent):Boolean{
         val action=e.actionMasked
         if(action==MotionEvent.ACTION_DOWN&&active()&&host.bannerContent!=null){
-            host.cancelBannerMotion();collapseStart=host.bannerHeight()
+            host.cancelBannerMotion()
         }
         if(!zooming&&action==MotionEvent.ACTION_POINTER_DOWN&&e.pointerCount==2&&active()&&!host.screenAnimating&&!host.selectingTracks){
             zoomStart=span(e)
@@ -132,16 +138,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             }
             return true
         }
-        val handled=super.dispatchTouchEvent(e)
-        if((action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)&&active()&&
-           host.bannerContent!=null&&!host.screenAnimating&&host.collapseAnimator==null){
-            val height=host.bannerHeight()
-            if(height in 1 until host.bannerFullHeight){
-                val threshold=if(collapseStart>host.bannerFullHeight/2).68f else .32f
-                host.setBannerCollapsed(height<host.bannerFullHeight*threshold,true)
-            }
-        }
-        return handled
+        return super.dispatchTouchEvent(e)
     }
     private fun active()=host.libraryList===this
     private fun id(e:MainActivity.LibraryEntry)=if(e.kind=="track")"track:"+e.track.id else e.kind+":"+e.path

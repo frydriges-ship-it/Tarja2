@@ -70,16 +70,18 @@ object NativeMotion {
     @JvmStatic fun settleGesture(from:Float,to:Float,velocity:Float,update:Consumer<Float>,done:Runnable?):Handle{
         val start=from.coerceIn(0f,1f);val end=to.coerceIn(0f,1f)
         if(!ValueAnimator.areAnimatorsEnabled()||abs(end-start)<.001f)return run(1,{end},update,done)
-        val delta=end-start
+        val holder=FloatValueHolder(start)
         val speed=velocity.takeIf{it.isFinite()}?.coerceIn(-7f,7f)?:0f
-        val duration=(gestureDuration*(.55f+.45f*kotlin.math.sqrt(abs(delta)))*(1.18f-.0036f*gestureSpring)).toInt().coerceIn(135,480)
-        // Cubic Hermite: starts with the measured release velocity, ends at rest.
-        // Limit the tangent to the monotone region (no bounce or overshoot).
-        val tangent=(speed*duration/1000f/delta).coerceIn(0f,3f)
-        return run(duration,{p->
-            val p2=p*p;val p3=p2*p
-            (start+delta*((-2*p3+3*p2)+(p3-2*p2+p)*tangent)).coerceIn(0f,1f)
-        },update,done)
+        val omega=4.8f/(gestureDuration.coerceIn(200,550)/1000f)
+        val anim=SpringAnimation(holder)
+        anim.spring=SpringForce(end).setStiffness(omega*omega).setDampingRatio(.90f+(.1f*(100-gestureSpring)/100f))
+        anim.setStartValue(start).setStartVelocity(speed).setMinValue(0f).setMaxValue(1f).setMinimumVisibleChange(.001f)
+        var cancelled=false
+        anim.addUpdateListener{_,value,_->if(!cancelled)update.accept(value.coerceIn(0f,1f))}
+        anim.addEndListener{_,wasCancelled,_,_->if(!cancelled&&!wasCancelled){update.accept(end);done?.run()}}
+        val begin=Runnable{if(!cancelled)anim.start()}
+        if(Looper.myLooper()==Looper.getMainLooper())begin.run()else main.post(begin)
+        return Handle{val stop=Runnable{cancelled=true;anim.cancel()};if(Looper.myLooper()==Looper.getMainLooper())stop.run()else main.post(stop)}
     }
     @JvmStatic fun cancelView(view:View){views.remove(view)?.cancel()}
     // Keep the chrome outside this pair. Progress is linear under the finger,
@@ -89,6 +91,10 @@ object NativeMotion {
         // Keep the text at actual measured size. Fade only the upper surface,
         // otherwise two translucent views produce a dark flash midway.
         old.scaleX=1f;old.scaleY=1f;current.scaleX=1f;current.scaleY=1f
+        val direction=if(back)1f else -1f
+        val distance=old.width*amount.coerceIn(0f,.16f)
+        old.translationX=direction*distance*p
+        current.translationX=-direction*distance*(1f-p)
         if(above(current,old)){old.alpha=1f;current.alpha=p}
         else {old.alpha=1f-p;current.alpha=1f}
     }

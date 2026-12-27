@@ -2,64 +2,95 @@ package com.tarjamp.music;
 
 import android.view.*;
 import android.widget.FrameLayout;
+import android.widget.OverScroller;
+import androidx.core.view.NestedScrollingParent3;
+import androidx.core.view.NestedScrollingParentHelper;
+import androidx.core.view.ViewCompat;
 
-/** One gesture owner for the scroll viewport and the expanding header. */
-final class LibraryViewport extends FrameLayout {
+/** The poster and RecyclerView share one vertical scroll coordinate and one fling. */
+final class LibraryViewport extends FrameLayout implements NestedScrollingParent3 {
     final MainActivity h;
-    final int slop;
-    final GestureIntent intent=new GestureIntent();
-    float startX,startY;
-    int startHeight;
-    boolean dragging,allowed;
-    VelocityTracker velocity;
+    final NestedScrollingParentHelper nested;
+    final OverScroller scroller;
+    final int minimum,maximum;
+    int lastY;
+    boolean driving;
     LibraryViewport(MainActivity h){
-        super(h);this.h=h;slop=ViewConfiguration.get(h).getScaledTouchSlop();
+        super(h);this.h=h;nested=new NestedScrollingParentHelper(this);scroller=new OverScroller(h);
+        ViewConfiguration config=ViewConfiguration.get(h);minimum=config.getScaledMinimumFlingVelocity();maximum=config.getScaledMaximumFlingVelocity();
     }
-    boolean atTop(){
-        if(h.artistNews&&h.artistNewsPanel!=null)return !h.artistNewsPanel.canScrollVertically(-1);
-        return h.libraryList!=null&&h.libraryList.atStart();
+    boolean active(){return h.libraryViewport==this&&h.bannerContent!=null&&!h.screenAnimating;}
+    boolean atTop(){return h.artistNews&&h.artistNewsPanel!=null?!h.artistNewsPanel.canScrollVertically(-1):h.libraryList!=null&&h.libraryList.atStart();}
+    int header(int dy){
+        if(!active()||dy==0)return 0;
+        int previous=h.bannerHeight();
+        int next=Math.max(0,Math.min(h.bannerFullHeight,previous-dy));if(next==previous)return 0;
+        h.applyBannerHeight(next);
+        return previous-h.bannerHeight();
     }
-    void recycleVelocity(){if(velocity!=null){velocity.recycle();velocity=null;}}
-    @Override public boolean dispatchTouchEvent(MotionEvent event){
-        if(h.libraryViewport!=this||h.bannerContent==null||h.screenAnimating)return super.dispatchTouchEvent(event);
-        int a=event.getActionMasked();
-        if(a==MotionEvent.ACTION_DOWN){
-            allowed=true;dragging=false;intent.reset();recycleVelocity();
-            velocity=VelocityTracker.obtain();
-            startX=event.getRawX();startY=event.getRawY();startHeight=h.bannerHeight();
+    int rows(int dy){
+        if(dy==0)return 0;
+        if(h.artistNews&&h.artistNewsPanel!=null){
+            int before=h.artistNewsPanel.getScrollY();h.artistNewsPanel.scrollBy(0,dy);return h.artistNewsPanel.getScrollY()-before;
         }
-        if(velocity!=null)velocity.addMovement(event);
-        float dy=event.getRawY()-startY,dx=event.getRawX()-startX;
-        if(a==MotionEvent.ACTION_POINTER_DOWN)allowed=false;
-        if(a==MotionEvent.ACTION_MOVE&&!dragging&&allowed){
-            int axis=intent.update(dx,dy,slop);
-            if(axis==GestureIntent.HORIZONTAL)allowed=false;
-            if(axis==GestureIntent.VERTICAL){
-                int displayed=h.bannerHeight();
-                if((dy<0&&displayed>0)||(dy>0&&displayed<h.bannerFullHeight&&atTop())){
-                    MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);
-                    super.dispatchTouchEvent(cancel);cancel.recycle();h.cancelBannerMotion();dragging=true;
-                    startHeight=displayed;startY=event.getRawY();dy=0;
-                }else allowed=false;
-            }
-        }
-        if(!dragging){
-            boolean result=super.dispatchTouchEvent(event);
-            if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL||a==MotionEvent.ACTION_POINTER_DOWN){recycleVelocity();allowed=false;}
-            return result;
-        }
-        if(a==MotionEvent.ACTION_MOVE||a==MotionEvent.ACTION_UP)h.applyBannerHeight(startHeight+Math.round(dy));
-        if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL||a==MotionEvent.ACTION_POINTER_DOWN){
-            dragging=false;allowed=false;
-            float speed=0;
-            if(velocity!=null&&a==MotionEvent.ACTION_UP){velocity.computeCurrentVelocity(1000);speed=velocity.getYVelocity();}
-            recycleVelocity();
-            float fraction=h.bannerHeight()/(float)Math.max(1,h.bannerFullHeight);
-            boolean collapse=a!=MotionEvent.ACTION_UP?startHeight<h.bannerFullHeight*.5f:
-                GestureIntent.collapse(fraction,speed,startHeight/(float)Math.max(1,h.bannerFullHeight),h.dp(360));
-            h.settleBannerFree(a==MotionEvent.ACTION_UP?speed:0);
-        }
-        return true;
+        return h.libraryList==null?0:h.libraryList.scrollSurfaceBy(dy);
     }
-    @Override protected void onDetachedFromWindow(){recycleVelocity();super.onDetachedFromWindow();}
+    int consume(int dy){
+        if(!active())return 0;
+        driving=true;
+        try{
+            int used=dy>0?header(dy):rows(dy);
+            int left=dy-used;
+            return used+(dy>0?rows(left):header(left));
+        }finally{driving=false;}
+    }
+    void interrupt(){
+        if(!scroller.isFinished())scroller.forceFinished(true);
+        removeCallbacks(tick);
+        if(h.libraryViewport==this)h.cancelBannerMotion();
+    }
+    void beginHeaderDrag(){interrupt();if(h.libraryList!=null)h.libraryList.stopSurfaceScroll();}
+    void fling(float pixelsPerSecond){
+        interrupt();
+        if(!active()||Math.abs(pixelsPerSecond)<minimum){h.rememberLibraryPosition();return;}
+        int v=Math.round(Math.max(-maximum,Math.min(maximum,pixelsPerSecond)));
+        android.util.Log.i("TarjaMotion","heroFling velocity="+v+" reveal="+h.bannerHeight());lastY=0;scroller.fling(0,0,0,v,0,0,-10000000,10000000);
+        postOnAnimation(tick);
+    }
+    final Runnable tick=new Runnable(){
+        public void run(){
+            if(!active())return;if(!scroller.computeScrollOffset()){h.rememberLibraryPosition();return;}
+            int next=scroller.getCurrY(),dy=next-lastY;lastY=next;
+            if(dy!=0&&consume(dy)==0){scroller.forceFinished(true);h.rememberLibraryPosition();return;}
+            if(!scroller.isFinished())postOnAnimation(this);else h.rememberLibraryPosition();
+        }
+    };
+    @Override public boolean dispatchTouchEvent(MotionEvent e){if(e.getActionMasked()==MotionEvent.ACTION_DOWN)interrupt();return super.dispatchTouchEvent(e);}
+    @Override public boolean onStartNestedScroll(View child,View target,int axes,int type){return active()&&!driving&&(axes&ViewCompat.SCROLL_AXIS_VERTICAL)!=0;}
+    @Override public void onNestedScrollAccepted(View child,View target,int axes,int type){nested.onNestedScrollAccepted(child,target,axes,type);}
+    @Override public void onStopNestedScroll(View target,int type){nested.onStopNestedScroll(target,type);if(active())h.rememberLibraryPosition();}
+    @Override public void onNestedPreScroll(View target,int dx,int dy,int[] consumed,int type){
+        if(!active()||driving)return;
+        if(dy>0||(dy<0&&!target.canScrollVertically(-1)))consumed[1]+=header(dy);
+    }
+    @Override public void onNestedScroll(View target,int dxConsumed,int dyConsumed,int dxUnconsumed,int dyUnconsumed,int type,int[] consumed){
+        if(active()&&!driving)consumed[1]+=header(dyUnconsumed);
+    }
+    @Override public void onNestedScroll(View target,int dxConsumed,int dyConsumed,int dxUnconsumed,int dyUnconsumed,int type){
+        if(active()&&!driving)header(dyUnconsumed);
+    }
+    @Override public boolean onNestedPreFling(View target,float vx,float vy){
+        if(!active()||driving||Math.abs(vy)<=Math.abs(vx))return false;
+        // Transfer the entire fling, not a projected endpoint. Delta remaining
+        // after the header reaches its limit becomes list scroll on the same frame.
+        fling(vy);return true;
+    }
+    @Override public boolean onNestedFling(View target,float vx,float vy,boolean consumed){if(!consumed&&active()&&Math.abs(vy)>Math.abs(vx)){fling(vy);return true;}return false;}
+    @Override public int getNestedScrollAxes(){return nested.getNestedScrollAxes();}
+    @Override public boolean onStartNestedScroll(View child,View target,int axes){return onStartNestedScroll(child,target,axes,ViewCompat.TYPE_TOUCH);}
+    @Override public void onNestedScrollAccepted(View child,View target,int axes){onNestedScrollAccepted(child,target,axes,ViewCompat.TYPE_TOUCH);}
+    @Override public void onStopNestedScroll(View target){onStopNestedScroll(target,ViewCompat.TYPE_TOUCH);}
+    @Override public void onNestedPreScroll(View target,int dx,int dy,int[] consumed){onNestedPreScroll(target,dx,dy,consumed,ViewCompat.TYPE_TOUCH);}
+    @Override public void onNestedScroll(View target,int dxConsumed,int dyConsumed,int dxUnconsumed,int dyUnconsumed){onNestedScroll(target,dxConsumed,dyConsumed,dxUnconsumed,dyUnconsumed,ViewCompat.TYPE_TOUCH);}
+    @Override protected void onDetachedFromWindow(){scroller.forceFinished(true);removeCallbacks(tick);super.onDetachedFromWindow();}
 }

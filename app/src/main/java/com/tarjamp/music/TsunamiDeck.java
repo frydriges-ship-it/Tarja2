@@ -9,7 +9,7 @@ import java.util.*;
 
 /** One vertically scrolling Tsunami surface, with a cover wheel and the collection directly below. */
 final class TsunamiDeck {
- final MainActivity host; final MainActivity.TsunamiHero hero; ScrollView scroll;LinearLayout column,first,library;EngineUi.QueueWheel composeWheel;LinearLayout queuePanel;NativeMotion.Handle queueShow;Boolean waveVisible;TextView recentHeading;long lastTrack=Long.MIN_VALUE,stamp=Long.MIN_VALUE;int recentSize;boolean revealPending;NativeMotion.Handle scrollMotion;
+ final MainActivity host; final MainActivity.TsunamiHero hero; ScrollView scroll;LinearLayout column,first,library;EngineUi.QueueWheel composeWheel;LinearLayout queuePanel;View idlePanel;NativeMotion.Handle queueShow;Boolean waveVisible;TextView recentHeading;long lastTrack=Long.MIN_VALUE,stamp=Long.MIN_VALUE;int recentSize;boolean revealPending;NativeMotion.Handle scrollMotion;
  TsunamiDeck(MainActivity h,MainActivity.TsunamiHero scene){host=h;hero=scene;}
  int dp(float v){return host.dp(v);}
  void mount(LinearLayout parent,boolean reveal){
@@ -37,10 +37,17 @@ final class TsunamiDeck {
    scroll.setOnScrollChangeListener((v,x,y,ox,oy)->{float f=Math.max(0,Math.min(1,y/(float)Math.max(1,first.getHeight())));hero.back.setAlpha(1-f*f*(3-2*f));if(light!=null&&f>.75f)light.invalidate();});scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(true);scroll.setBackgroundColor(Color.TRANSPARENT);
    first.addView(hero,new LinearLayout.LayoutParams(-1,0,1));recentSize=host.designInt("tsunamiRecentSize",62);
    if(host.designFlag("tsunamiRecentWheel",true)){
-     queuePanel=host.vertical();queuePanel.setClipChildren(true);first.addView(queuePanel,new LinearLayout.LayoutParams(-1,0));recentHeading=host.text("Очередь",14,Color.WHITE);recentHeading.setPadding(dp(16),0,dp(16),dp(4));recentHeading.setTypeface(FontCatalog.medium(host.fontStyle));host.add(queuePanel,recentHeading);
+     FrameLayout queueArea=new FrameLayout(host);first.addView(queueArea,new LinearLayout.LayoutParams(-1,dp(recentSize+44)));
+     queuePanel=host.vertical();queuePanel.setClipChildren(true);queueArea.addView(queuePanel,new FrameLayout.LayoutParams(-1,-1));
+     LinearLayout choices=host.horizontal();choices.setGravity(Gravity.CENTER);choices.setPadding(dp(12),0,dp(12),0);idlePanel=choices;
+     for(String source:new String[]{"Вся коллекция","Избранное","Забытая музыка"}){
+       TextView chip=host.text(source,11,Color.WHITE);chip.setGravity(Gravity.CENTER);chip.setMaxLines(2);chip.setPadding(dp(7),dp(8),dp(7),dp(8));chip.setBackground(host.shape(0x50303548,18));
+       chip.setOnClickListener(v->{host.changeWave(0,source);host.startMix();});host.press(chip);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(48),1);cp.setMargins(dp(4),0,dp(4),0);choices.addView(chip,cp);
+     }
+     queueArea.addView(choices,new FrameLayout.LayoutParams(-1,-1));recentHeading=host.text("Очередь",14,Color.WHITE);recentHeading.setPadding(dp(16),0,dp(16),dp(4));recentHeading.setTypeface(FontCatalog.medium(host.fontStyle));host.add(queuePanel,recentHeading);
      composeWheel=new EngineUi.QueueWheel(host,recentSize);
      queuePanel.addView(composeWheel.getView(),new LinearLayout.LayoutParams(-1,dp(recentSize+16)));
-     queuePanel.getLayoutParams().height=dp(recentSize+44);
+
      queuePanel.setAlpha(0f);queuePanel.setVisibility(View.INVISIBLE);
 
    }
@@ -49,7 +56,7 @@ final class TsunamiDeck {
    buildLibrary();refresh();revealPending=reveal;
  }
  void waveState(boolean active){
-   if(queuePanel==null||Boolean.valueOf(active).equals(waveVisible))return;waveVisible=active;if(queueShow!=null)queueShow.cancel();
+   if(queuePanel==null||Boolean.valueOf(active).equals(waveVisible))return;waveVisible=active;if(queueShow!=null)queueShow.cancel();if(idlePanel!=null){NativeMotion.cancelView(idlePanel);idlePanel.setVisibility(View.VISIBLE);if(host.motion&&idlePanel.isAttachedToWindow())NativeMotion.transform(idlePanel,0,active?dp(12):0,active?0:1,1,440,()->{if(active)idlePanel.setVisibility(View.INVISIBLE);});else{idlePanel.setAlpha(active?0:1);idlePanel.setVisibility(active?View.INVISIBLE:View.VISIBLE);}}
    // Reserve geometry once so the GPU portal is not resized on every reveal frame.
    float from=queuePanel.getAlpha(),target=active?1f:0f;queuePanel.setVisibility(View.VISIBLE);
    if(!host.motion||!queuePanel.isAttachedToWindow()){queuePanel.setAlpha(target);queuePanel.setVisibility(active?View.VISIBLE:View.INVISIBLE);return;}

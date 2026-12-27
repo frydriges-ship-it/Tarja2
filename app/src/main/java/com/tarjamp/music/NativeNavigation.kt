@@ -172,7 +172,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val art=s.art
         val target=s.target
         val bitmap=art?.bitmap
-        if(s.expansion?.live!=true&&s.mode==0&&art!=null&&bitmap!=null&&!bitmap.isRecycled&&target!=null&&target.width>1&&target.height>1){
+        if(s.expansion?.live!=true&&s.mode==0&&art!=null&&art.source !is MainActivity.HeroImage&&target !is MainActivity.HeroImage&&bitmap!=null&&!bitmap.isRecycled&&target!=null&&target.width>1&&target.height>1){
             val to=host.screenRect(target)
             if(art.from.width()>1&&art.from.height()>1&&to.width()>1&&to.height()>1){
                 val morph=MainActivity.MorphArt(bitmap,art.from,to,art.radius,host.sharedRadius(target))
@@ -266,8 +266,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             val expanded=if(opening)p else 1f-p
             // Only the artist portrait moves. Keep both surfaces at their layout size.
             // The incoming page is on top, so its alpha alone gives a true crossfade.
-            old.alpha=1f
-            current.alpha=smooth(p)
+            NativeMotion.dissolve(old,current,p,s.back,.12f)
             s.morph?.let{
                 val handoff=smooth((expanded-.58f)/.42f)
                 it.progress=if(opening)1f-(1f-p)*(1f-p) else p*p
@@ -289,19 +288,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         val update=Consumer<Float>{if(active===s)apply(s,it)}
         val done=Runnable{if(active===s)complete(s,r.commit,true)}
         if(s.interactive){
-            val remaining=kotlin.math.abs(end-s.progress)
-            val speed=kotlin.math.abs(r.velocity).coerceAtMost(4f)
-            val ms=if(s.playerReveal)
-                (s.duration*(.35f+.66f*remaining)-speed*9f).toInt().coerceIn(130,370)
-                else (s.duration*(.25f+.48f*remaining)-speed*12f).toInt().coerceIn(85,270)
-            val start=s.progress
-            val delta=end-start
-            val initial=kotlin.math.sign(delta)*minOf(2.5f*remaining,
-                maxOf(0f,r.velocity*kotlin.math.sign(delta))*ms/1000f)
-            s.motion=NativeMotion.linearFloat(0f,1f,ms,Consumer { t ->
-                val rest=1f-t
-                update.accept(start+delta*smooth(t)+initial*t*rest*rest)
-            },done)
+            s.motion=NativeMotion.settleGesture(s.progress,end,r.velocity,update,done)
         }
         else if(s.art?.destination==2||s.art?.destination==5)
             s.motion=NativeMotion.linearFloat(s.progress,end,s.duration.coerceIn(390,540),update,done)
@@ -369,3 +356,4 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
         fun close() { finish(); h.window.removeOnFrameMetricsAvailableListener(listener) }
     }
 }
+

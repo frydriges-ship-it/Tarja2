@@ -61,7 +61,7 @@ class LibrarySurfaceTransition(
     private var heroAlpha=1f
     private var chromeAlpha=1f
     private var preparedAt=0L
-    private val parallax=when(sceneProfile){1->1f;2->0f;else->.22f}
+    private val parallax=when(sceneProfile){1->.35f;2->0f;else->.24f}
     private fun bounds(v:View?):RectF? {
         if(v==null||v.width<2||v.height<2)return null
         val root=IntArray(2);val here=IntArray(2);host.getLocationOnScreen(root);v.getLocationOnScreen(here)
@@ -102,7 +102,9 @@ class LibrarySurfaceTransition(
         val hero=(if(direction<0)oldHero else newHero) as? MainActivity.LibraryHeroFrame
         if(hero!=null&&hero.hidden>0)return
         val movingImage=if(reverse)oldImage else newImage
-        if(movingImage is MainActivity.HeroImage&&movingImage.artistGalleryAndVisible())return
+        // Full-bleed portraits are drawn by the destination surface alone.
+        // An independent oversized cover over that surface produces the ghost in the recording.
+        if(movingImage is MainActivity.HeroImage)return
         val row=if(reverse)newList?.sharedRow(returnKey) else oldList?.sharedRow(selectedKey)
         val from=if(reverse)heroBounds(oldImage,oldHero)?:previousBounds else row?.art?:selectedBounds
         val to=if(reverse)row?.art?:returnBounds else heroBounds(newImage,newHero)
@@ -146,7 +148,7 @@ class LibrarySurfaceTransition(
         val raw=progress
         val p=raw
         val reverse=direction<0
-        if(mode==1||sceneProfile==0){
+        if(mode==1){
             NativeMotion.dissolve(outgoing,incoming,p,reverse,0f)
         }else slide(p,reverse)
         // Header controls are already drawn at their final geometry. The page
