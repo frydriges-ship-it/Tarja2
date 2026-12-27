@@ -1311,7 +1311,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             if(action==MotionEvent.ACTION_DOWN){
                 if(e.getY()>getHeight())return false;
                 if(tracker!=null)tracker.recycle();tracker=VelocityTracker.obtain();intent.reset();sliding=false;
-                downX=e.getRawX();downY=e.getRawY();initialHeight=bannerHeight();if(libraryViewport!=null)libraryViewport.interrupt();
+                downX=e.getRawX();downY=e.getRawY();initialHeight=bannerHeight();if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).interrupt();
             }
             if(tracker!=null)tracker.addMovement(e);
             boolean handled=super.dispatchTouchEvent(e);
@@ -1322,7 +1322,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             if(bannerGroup!=this||bannerContent==null||screenAnimating)return false;
             if(e.getActionMasked()==MotionEvent.ACTION_MOVE&&e.getPointerCount()==1){
                 int axis=intent.update(e.getRawX()-downX,e.getRawY()-downY,ViewConfiguration.get(getContext()).getScaledTouchSlop());
-                if(axis==GestureIntent.VERTICAL){if(!sliding){sliding=true;cancelBannerMotion();initialHeight=bannerHeight();if(libraryViewport!=null)libraryViewport.beginHeaderDrag();}return true;}
+                if(axis==GestureIntent.VERTICAL){if(!sliding){sliding=true;cancelBannerMotion();initialHeight=bannerHeight();if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).beginHeaderDrag();}return true;}
             }
             return false;
         }
@@ -1331,12 +1331,12 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             int action=e.getActionMasked();
             if(action==MotionEvent.ACTION_MOVE){
                 if(!sliding)onInterceptTouchEvent(e);
-                if(sliding){int delta=Math.round(downY-e.getRawY());if(libraryViewport!=null)libraryViewport.consume(delta);else applyBannerHeight(bannerHeight()-delta);downY=e.getRawY();return true;}
+                if(sliding){int delta=Math.round(downY-e.getRawY());if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).consume(delta);else applyBannerHeight(bannerHeight()-delta);downY=e.getRawY();return true;}
             }
             if(sliding&&(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)){
                 sliding=false;setPressed(false);
                 float speed=0;if(tracker!=null&&action==MotionEvent.ACTION_UP){tracker.computeCurrentVelocity(1000);speed=-tracker.getYVelocity();}
-                if(libraryViewport!=null)libraryViewport.fling(speed);else settleBannerFree(-speed);return true;
+                if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).fling(speed);else settleBannerFree(-speed);return true;
             }
             return super.onTouchEvent(e);
         }
