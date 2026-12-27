@@ -334,7 +334,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     FrameLayout libraryViewport; boolean libraryTouch=false; int libraryTransitionToken=0;
     float backStartX,backStartY;boolean backCandidate,backDragging,backVertical;View backMoving;
     boolean hit(View view,float x,float y){if(view==null||!view.isShown())return false;android.graphics.Rect r=new android.graphics.Rect();if(!view.getGlobalVisibleRect(r))return false;return r.contains((int)x,(int)y);}
-    boolean blockedGesture(View v,float x,float y){if(!hit(v,x,y))return false;if("artist-photo-pager".equals(v.getTag())&&bannerHeight()>dp(35))return true;if(v instanceof WaveOrb||v instanceof TsunamiCarousel||v instanceof EqFaders||v instanceof BassEqView||v instanceof PlayerPreviewFrame||v instanceof CoverCarousel||v instanceof SeekBar||v instanceof EditText||v instanceof HorizontalScrollView||v instanceof Switch)return true;if(v instanceof ViewGroup){ViewGroup group=(ViewGroup)v;for(int n=group.getChildCount()-1;n>=0;n--)if(blockedGesture(group.getChildAt(n),x,y))return true;}return false;}
+    boolean blockedGesture(View v,float x,float y){if(!hit(v,x,y))return false;if("artist-photo-pager".equals(v.getTag())&&bannerImage instanceof HeroImage&&((HeroImage)bannerImage).posterTouch(x,y))return true;if(v instanceof WaveOrb||v instanceof TsunamiCarousel||v instanceof EqFaders||v instanceof BassEqView||v instanceof PlayerPreviewFrame||v instanceof CoverCarousel||v instanceof SeekBar||v instanceof EditText||v instanceof HorizontalScrollView||v instanceof Switch)return true;if(v instanceof ViewGroup){ViewGroup group=(ViewGroup)v;for(int n=group.getChildCount()-1;n>=0;n--)if(blockedGesture(group.getChildAt(n),x,y))return true;}return false;}
     boolean gestureBuilding,gestureMini,gestureCover;int gestureKind;float gestureSign;NavOrigin gestureOrigin;
     /** Bound view references for the old, still attached native page. Only the
      * known player/library/home routes are retained; other pages use the safe rebuild path. */
@@ -461,7 +461,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         backStartX=e.getRawX();backStartY=e.getRawY();lastTouchX=backStartX;lastTouchY=backStartY;lastTouchTime=e.getEventTime();backVelocityX=backVelocityY=0;
         gestureMini=mini!=null&&!page.equals("player")&&hit(mini,backStartX,backStartY);
         gestureCover=page.equals("player")&&hit(cover,backStartX,backStartY);
-        backCandidate=!screenAnimating&&prefs!=null&&(page.equals("library")?motionFor("libraryMotion"):motionFor("screenMotion"))&&designInt("screenTransition",0)!=2&&designFlag("screenSwipeBack",true)&&!selectingTracks&&(gestureMini||gestureCover||body!=null&&!page.equals("mix")&&hit(body,backStartX,backStartY)&&!blockedGesture(body,backStartX,backStartY));if(page.equals("library")&&libraryList!=null&&e.getPointerCount()>1)backCandidate=false;if(backCandidate&&page.equals("library")&&bannerImage instanceof HeroImage&&hit(bannerImage,backStartX,backStartY)&&backStartX>dp(28)&&backStartX<getResources().getDisplayMetrics().widthPixels-dp(28)){HeroImage photo=(HeroImage)bannerImage;if(photo.artistGallery()||!photo.posters.isEmpty())backCandidate=false;}
+        backCandidate=!screenAnimating&&prefs!=null&&(page.equals("library")?motionFor("libraryMotion"):motionFor("screenMotion"))&&designInt("screenTransition",0)!=2&&designFlag("screenSwipeBack",true)&&!selectingTracks&&(gestureMini||gestureCover||body!=null&&!page.equals("mix")&&hit(body,backStartX,backStartY)&&!blockedGesture(body,backStartX,backStartY));if(page.equals("library")&&libraryList!=null&&e.getPointerCount()>1)backCandidate=false;if(backCandidate&&page.equals("library")&&bannerImage instanceof HeroImage&&hit(bannerImage,backStartX,backStartY)&&backStartX>dp(28)&&backStartX<getResources().getDisplayMetrics().widthPixels-dp(28)){HeroImage photo=(HeroImage)bannerImage;if(photo.posterTouch(backStartX,backStartY))backCandidate=false;}
       }
       float dx=e.getRawX()-backStartX,dy=e.getRawY()-backStartY;
       if(a==MotionEvent.ACTION_POINTER_DOWN){if(backDragging){finishGesture(true,dx,dy);return true;}backCandidate=false;}
@@ -1403,7 +1403,7 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             if(tracker!=null){MotionEvent raw=MotionEvent.obtain(e);raw.offsetLocation(e.getRawX()-e.getX(),e.getRawY()-e.getY());tracker.addMovement(raw);raw.recycle();}
             if(action==MotionEvent.ACTION_MOVE&&e.getPointerCount()==1&&bannerGroup==this&&bannerContent!=null&&!screenAnimating){
                 int axis=intent.update(e.getRawX()-downX,e.getRawY()-downY,ViewConfiguration.get(getContext()).getScaledTouchSlop());
-                if(axis==GestureIntent.HORIZONTAL&&!sliding&&bannerImage instanceof HeroImage){HeroImage photo=(HeroImage)bannerImage;if(!photo.artistGallery()&&!photo.posters.isEmpty()&&downX>dp(28)&&downX<getResources().getDisplayMetrics().widthPixels-dp(28)&&hit(photo,downX,downY)){if(!posterSliding){posterSliding=true;MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();}return true;}}
+                if(axis==GestureIntent.HORIZONTAL&&!sliding&&bannerImage instanceof HeroImage){HeroImage photo=(HeroImage)bannerImage;if(!photo.artistGallery()&&photo.posterTouch(downX,downY)&&downX>dp(28)&&downX<getResources().getDisplayMetrics().widthPixels-dp(28)){if(!posterSliding){posterSliding=true;MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();}return true;}}
                 if(axis==GestureIntent.VERTICAL){
                     if(!sliding){sliding=true;MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).beginHeaderDrag();}
                     int delta=Math.round(downY-e.getRawY());if(libraryViewport instanceof LibraryViewport)((LibraryViewport)libraryViewport).consume(delta);else applyBannerHeight(bannerHeight()-delta);downY=e.getRawY();return true;
@@ -1552,6 +1552,14 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         final ArrayList<Track> posters=new ArrayList<>();String carouselKey="";View pager;
         EngineUi.ArtistPager photoPager;final ArrayList<Object> artistPhotos=new ArrayList<>();java.util.concurrent.Future<?> galleryTask;
         boolean artistGallery(){return carouselKey.startsWith("artist:");}
+        boolean posterTouch(float x,float y){
+            if(bannerImage!=this||bannerHeight()<dp(55)||!hit(this,x,y)||sectionTitle==null)return false;
+            if(artistGallery()?artistPhotos.size()<2:posters.isEmpty()||bitmap()==null)return false;
+            int[] titleLocation=new int[2];sectionTitle.getLocationOnScreen(titleLocation);
+            int[] imageLocation=new int[2];getLocationOnScreen(imageLocation);
+            return y>=imageLocation[1]+dp(46)&&y<titleLocation[1]-dp(24);
+        }
+
         public boolean artistGalleryAndVisible(){return artistGallery()&&photoPager!=null&&photoPager.getView().getVisibility()==View.VISIBLE&&!artistPhotos.isEmpty();}
         void installPhotoPager(FrameLayout group,int height){
             photoPager=new EngineUi.ArtistPager(MainActivity.this,i->{index=i;updatePager();},this::animateGalleryTint);
