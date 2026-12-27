@@ -1449,14 +1449,15 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
         return blend(base,blend(average,artTint(photo),.27f),lightTheme?.36f:.64f);
     }
     void applyPosterTone(HeroImage owner,int tone){
-        if(owner!=bannerImage||bannerGroup==null||bannerScrim==null)return;
+        if(owner!=bannerImage||bannerGroup==null||bannerScrim==null)return;if(owner.photoPager!=null)owner.photoPager.setTone(tone);
         Drawable scrim=bannerScrim.getBackground();if(scrim instanceof GradientDrawable)((GradientDrawable)scrim).setColors(new int[]{0x90000000,0x08000000,tone&0xffffff,blend(tone,0xff101116,.12f),tone});else bannerScrim.setBackground(posterGradient(tone));
         bannerGroup.setBackgroundColor(tone);int ink=readable(tone);if(bannerGroup instanceof LibraryHeroFrame){LibraryHeroFrame hero=(LibraryHeroFrame)bannerGroup;if(hero.toolbar!=null){float visibility=GestureIntent.smoothRange(bannerHeight()/(float)Math.max(1,bannerFullHeight),.04f,.46f);hero.toolbar.setBackgroundColor((Math.round((1-visibility)*255)<<24)|(tone&0xffffff));}if(libraryHeading!=null)libraryHeading.setTextColor(ink);if(hero.iconColorStep<0||readable(hero.iconTone)!=ink){if(libraryBack!=null)symbol(libraryBack,"back",ink,23);if(libraryMore!=null)symbol(libraryMore,"more",ink,24);}hero.iconTone=tone;hero.iconColorStep=0;}if(owner.sectionTitle!=null)owner.sectionTitle.setTextColor(ink);if(owner.sectionSubtitle!=null)owner.sectionSubtitle.setTextColor(blend(tone,ink,.88f));if(bannerStats!=null)bannerStats.setTextColor(blend(tone,ink,.88f));if(owner.indicator!=null)owner.indicator.setTextColor(ink);if(owner.previousButton!=null)symbol(owner.previousButton,"back",ink,16);if(owner.nextButton!=null)symbol(owner.nextButton,"forward",ink,16);
         if(body!=null)body.setBackgroundColor(tone);
         if(libraryViewport!=null)libraryViewport.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{tone,blend(bg,tone,.40f),bg}));
     }
     final class HeroImage extends ImageView{
-        final Paint brush=new Paint(Paint.FILTER_BITMAP_FLAG);
+        final Paint brush=new Paint(Paint.FILTER_BITMAP_FLAG),edgeBlend=new Paint(Paint.ANTI_ALIAS_FLAG);
+        Shader edgeShader;float edgeEnd=-1;int edgeTone;
         final RectF target=new RectF();
         Bitmap previous;
         NativeMotion.Handle fade;
@@ -1532,6 +1533,8 @@ final int token=++waveStartToken;final String signature=waveSignature(),source=m
             float width=photo.getWidth()*scale,left=(getWidth()-width)*.5f;
             target.set(left,0,left+width,photo.getHeight()*scale);
             brush.setAlpha(alpha);canvas.drawBitmap(photo,null,target,brush);
+            float end=Math.min(target.bottom,getHeight()),start=end-Math.min(end*.28f,getHeight()*.28f);
+            if(end>start){if(edgeShader==null||edgeEnd!=end||edgeTone!=tone){edgeEnd=end;edgeTone=tone;edgeShader=new LinearGradient(0,start,0,end,tone&0xffffff,tone,Shader.TileMode.CLAMP);}edgeBlend.setShader(edgeShader);edgeBlend.setAlpha(alpha);canvas.drawRect(0,start,getWidth(),end,edgeBlend);}
         }
         @Override protected void onDraw(Canvas canvas){
             drawPhoto(canvas,previous,255);drawPhoto(canvas,bitmap(),Math.round(255*fraction));
