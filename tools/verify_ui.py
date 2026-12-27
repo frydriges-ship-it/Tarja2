@@ -261,6 +261,7 @@ try:
         assert "Success" in adb("install","-r","-g",sys.argv[1]),"Upgrade install failed"
         adb("shell","am","start","-W","-n",PACKAGE+"/.MainActivity")
         tap_label(wait_label("00-new-settings","Настройки"),"Настройки")
+        tap_label(wait_label("00-new-quick","Все настройки"),"Все настройки")
         tap_label(wait_label("00-new-hub","Настройки интерфейса"),"Настройки интерфейса")
         tap_label(wait_label("00-new-themes","DeTits Light"),"DeTits Light")
         tap_label(wait_label("00-new-profile","Мои пресеты"),"Мои пресеты")
@@ -464,6 +465,7 @@ try:
     tap_label(returned, "Настройки")
     alive()
     shot("08-settings-menu")
+    tap_label(wait_label("08-quick-settings","Все настройки"),"Все настройки")
     settings=wait_label("08-settings-menu","Звук")
     tap_label(settings,"Плеер")
     tap_label(wait_label("08-player-root","Предпросмотр и компоновка"),"Предпросмотр и компоновка")
@@ -717,6 +719,7 @@ try:
         for i,theme in enumerate(themes):
             tag="15-theme-"+str(i)
             tap_label(wait_label(tag+"-settings","Настройки"),"Настройки")
+            tap_label(wait_label(tag+"-quick","Все настройки"),"Все настройки")
             tap_label(wait_label(tag+"-hub","Настройки интерфейса"),"Настройки интерфейса")
             tap_label(scroll_label(tag+"-choose",theme),theme)
             wait_label(tag+"-profile",theme)

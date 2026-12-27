@@ -80,14 +80,15 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
     private fun applyEdgeReveal(){
         val enabled=host.motionFor("libraryMotion")&&!zooming
         val visibleBottom=(list.height-headerOffset-host.dockOverlapPx()).coerceAtLeast(0)
-        val band=host.dp(56f).toFloat()
+        val band=host.dp(110f).toFloat()
         for(i in 0 until list.childCount){
             val child=list.getChildAt(i)
             val row=list.getChildViewHolder(child) as? Row?:continue
             val top=child.top.toFloat();val bottom=child.bottom.toFloat()
-            val f=if(enabled)ViewportReveal.fraction(top,bottom,visibleBottom.toFloat(),band) else 1f
-            val direction=if(top<0)-1f else 1f
-            row.edgeReveal(f,direction)
+            val center=(top+bottom)*.5f
+            val f=if(enabled)ViewportReveal.edgeFraction(center,0f,visibleBottom.toFloat(),band) else 1f
+            val direction=if(center<visibleBottom*.5f)-1f else 1f
+            row.edgeReveal(f,direction,enabled)
         }
     }
     override fun onAttachedToWindow(){super.onAttachedToWindow();viewTreeObserver.addOnPreDrawListener(edgeListener)}
@@ -210,7 +211,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         override fun getItemCount()=entries.size
         override fun onCreateViewHolder(parent:ViewGroup,viewType:Int)=Row()
         override fun onBindViewHolder(holder:Row,position:Int)=holder.bind(entries[position],position)
-        override fun onViewRecycled(holder:Row){holder.task?.let{it.cancel(true);(it as? Runnable)?.let{r->host.thumbs.remove(r)}};holder.task=null;holder.entry=null;holder.edgeReveal(1f,1f);super.onViewRecycled(holder)}
+        override fun onViewRecycled(holder:Row){holder.task?.let{it.cancel(true);(it as? Runnable)?.let{r->host.thumbs.remove(r)}};holder.task=null;holder.entry=null;holder.resetReveal();super.onViewRecycled(holder)}
     }
     private inner class Row:RecyclerView.ViewHolder(LinearLayout(host)){
         private val box=itemView as LinearLayout
@@ -221,7 +222,20 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         private val more=ImageView(host)
         private val labels=LinearLayout(host)
         private val pulse=TrackPulseView(host)
-        fun edgeReveal(f:Float,direction:Float){labels.alpha=f;labels.translationY=direction*host.dp(18f)*ViewportReveal.offset(f)}
+        private var reveal=-1f
+        private var lastReveal=0L
+        fun resetReveal(){reveal=-1f;lastReveal=0;labels.alpha=1f;labels.translationY=0f;art.alpha=1f}
+        fun edgeReveal(f:Float,direction:Float,enabled:Boolean){
+            val now=android.os.SystemClock.uptimeMillis()
+            val dt=(now-lastReveal).coerceIn(1L,40L).toFloat()
+            if(reveal<0f||!enabled)reveal=f else reveal+=(f-reveal)*(1f-kotlin.math.exp(-dt/45f))
+            lastReveal=now
+            if(kotlin.math.abs(f-reveal)<.009f)reveal=f else list.postInvalidateOnAnimation()
+            labels.alpha=reveal
+            labels.translationY=direction*host.dp(32f)*ViewportReveal.offset(reveal)
+            art.alpha=.30f+.70f*reveal
+            more.alpha=reveal
+        }
         var entry:MainActivity.LibraryEntry?=null
         var task:Future<*>?=null
         init{

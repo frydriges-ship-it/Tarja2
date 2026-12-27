@@ -156,7 +156,7 @@ final class TsunamiDeck {
    }
    active=DeThemeModel.reverseQueue(order,active);displayedSlots.addAll(order);
    int next=service.upcomingIndex();
-   recentHeading.setSingleLine(true);recentHeading.setEllipsize(TextUtils.TruncateAt.END);
+   recentHeading.setGravity(Gravity.CENTER);recentHeading.setSingleLine(true);recentHeading.setEllipsize(TextUtils.TruncateAt.END);
    recentHeading.setText((at+1)+" / "+service.queue.size()+(next>=0&&next<service.queue.size()?"   ·   Далее: "+service.queue.get(next).title:""));
    recentHeading.setContentDescription("Очередь. Слева история, справа следующие треки. "+recentHeading.getText());
    ArrayList<EngineUi.QueueItem> items=new ArrayList<>();

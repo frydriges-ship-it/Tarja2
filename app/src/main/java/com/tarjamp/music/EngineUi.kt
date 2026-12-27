@@ -51,6 +51,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.request.allowHardware
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import java.util.function.Consumer
@@ -160,11 +161,12 @@ object EngineUi {
     }
 
     /** Real pager follows the finger and uses Foundation snap/fling; dots follow settled page. */
-    class ArtistPager(h: MainActivity, private val changed: Consumer<Int>) {
+    class ArtistPager(h: MainActivity, private val changed: Consumer<Int>, private val artwork: Consumer<Bitmap>) {
         private var images by mutableStateOf<List<Any>>(emptyList())
         private var requested by mutableStateOf(0)
         private var revision by mutableStateOf(0)
         private var selected = 0
+        private val decoded = mutableMapOf<Int,Bitmap>()
         private var backdropTone by mutableIntStateOf(h.bg)
         val view = ComposeView(h).apply {
             setContent {
@@ -172,7 +174,7 @@ object EngineUi {
                 if (count > 0) {
                     val pager = rememberPagerState(pageCount = { images.size })
                     LaunchedEffect(revision) { pager.animateScrollToPage(requested.coerceIn(0, images.lastIndex)) }
-                    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { selected=it; changed.accept(it) } }
+                    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { selected=it; changed.accept(it); ((images.getOrNull(it) as? Bitmap) ?: decoded[it])?.let { bitmap -> artwork.accept(bitmap) } } }
                     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
                         val image = images.getOrNull(index)
                         Box(Modifier.fillMaxSize()) {
@@ -180,8 +182,9 @@ object EngineUi {
                                 androidx.compose.foundation.Image(image.asImageBitmap(), null, Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                             } else if (image != null) {
-                                AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(image).size(800).httpHeaders(NetworkHeaders.Builder().set("User-Agent",OnlineArt.AGENT).build()).crossfade(true).build(),
+                                AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(image).size(800).allowHardware(false).httpHeaders(NetworkHeaders.Builder().set("User-Agent",OnlineArt.AGENT).build()).crossfade(true).build(),
                                     contentDescription = "Фото артиста ${index + 1}", modifier = Modifier.fillMaxSize(),
+                                    onSuccess = { state -> (state.result.image as? coil3.BitmapImage)?.bitmap?.let { bitmap -> if(images.getOrNull(index)==image){ decoded[index]=bitmap; if(selected==index) artwork.accept(bitmap) } } },
                                     contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                             }
                             if(image!=null)Canvas(Modifier.matchParentSize()){
@@ -197,7 +200,7 @@ object EngineUi {
             }
         }
         fun setTone(value:Int){backdropTone=value}
-        fun setPhotos(photos: List<Any>) { if (images == photos) return; val old=images.getOrNull(selected); images = photos.toList(); requested=images.indexOf(old).takeIf { it>=0 } ?: selected.coerceIn(0,(images.size-1).coerceAtLeast(0)); revision++ }
+        fun setPhotos(photos: List<Any>) { if (images == photos) return; val old=images.getOrNull(selected); decoded.clear(); images = photos.toList(); requested=images.indexOf(old).takeIf { it>=0 } ?: selected.coerceIn(0,(images.size-1).coerceAtLeast(0)); revision++ }
         fun move(index: Int) { if (images.isNotEmpty()) { requested = index.coerceIn(0, images.lastIndex); revision++ } }
     }
     class QueueItem(val slot: Int, val track: Track, val past: Boolean, val select: Runnable, val menu: Runnable)

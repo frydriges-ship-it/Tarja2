@@ -9,6 +9,9 @@ public final class ViewportRevealTest {
     for(int y=0;y<=56;y++){float a=ViewportReveal.fraction(300-y,400-y,300,56);check(a>=last&&a<=1,"continuous monotone opacity");last=a;}
     check(ViewportReveal.offset(0)==1&&ViewportReveal.offset(1)==0,"exact rest pose");
     check(ViewportReveal.offset(.7f)<0,"small spring overshoot");
+    check(ViewportReveal.edgeFraction(0,0,500,110)==0,"top edge");
+    check(ViewportReveal.edgeFraction(250,0,500,110)==1,"interior");
+    check(ViewportReveal.edgeFraction(40,0,500,110)==ViewportReveal.edgeFraction(460,0,500,110),"symmetric reveal");
     System.out.println("Viewport edge spring verified");
   }
 }
