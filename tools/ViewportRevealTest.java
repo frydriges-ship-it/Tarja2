@@ -12,6 +12,12 @@ public final class ViewportRevealTest {
     check(ViewportReveal.edgeFraction(0,0,500,110)==0,"top edge");
     check(ViewportReveal.edgeFraction(250,0,500,110)==1,"interior");
     check(ViewportReveal.edgeFraction(40,0,500,110)==ViewportReveal.edgeFraction(460,0,500,110),"symmetric reveal");
+    float reveal=0;
+    for(int i=0;i<60;i++){float next=ViewportReveal.approach(reveal,1,16);check(next>=reveal&&next<=1,"continuous approach");reveal=next;}
+    check(reveal==1,"settles fully visible");
+    float partial=ViewportReveal.approach(.7f,.1f,16);
+    check(partial<.7f&&partial>.1f,"reverse does not snap");
+    check(ViewportReveal.approach(partial,1,16)>partial,"interrupted reverse recovers");
     System.out.println("Viewport edge spring verified");
   }
 }

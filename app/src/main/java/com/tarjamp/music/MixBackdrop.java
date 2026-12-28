@@ -47,7 +47,7 @@ final class MixBackdrop extends View{
  @android.annotation.TargetApi(29) private static final class StableCover {
    final RenderNode node=new RenderNode("Tsunami cover fade");Bitmap bitmap;int signature;
    void draw(MixBackdrop owner,Canvas canvas,float w,float h,float opacity){
-      int key=java.util.Objects.hash((int)w,(int)h,owner.tsunamiEdge,Math.round(opacity*255),owner.reflection,owner.reflectionLength,owner.reflectionDiffusion,owner.reflectionBlur);
+      int key=java.util.Objects.hash((int)w,(int)h,owner.tsunamiEdge,Math.round(owner.portalRadius),Math.round(opacity*255),owner.reflection,owner.reflectionLength,owner.reflectionDiffusion,owner.reflectionBlur);
       if(bitmap!=owner.portrait||signature!=key||!node.hasDisplayList()){
          node.setPosition(0,0,(int)w,(int)h);
          RecordingCanvas recording=node.beginRecording();
@@ -65,12 +65,18 @@ final class MixBackdrop extends View{
    }
    drawPlayingScene(c,w,h,fraction,opacity);
  }
- final Paint tsunamiFadePaint=new Paint(3);float tsunamiFadeEdge=-1;
+ final Paint tsunamiShade=new Paint(3);float shadeHeight=-1;
  void drawPlayingScene(Canvas c,float w,float h,float fraction,float opacity){
    if(opacity<=0||portrait==null||portrait.isRecycled())return;
-   float edge=Math.min(h,Math.max(w*1.12f,Math.max(tsunamiEdge,h*.78f)));
-   if(tsunamiFadeEdge!=edge){tsunamiFadeEdge=edge;tsunamiFadePaint.setShader(new LinearGradient(0,edge*.44f,0,edge,new int[]{Color.WHITE,0xCCFFFFFF,0x00FFFFFF},new float[]{0,.38f,1},Shader.TileMode.CLAMP));tsunamiFadePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));}
-   int layer=c.saveLayerAlpha(0,0,w,edge,Math.round(opacity*255));coverPair(c,w,edge,fraction);c.drawRect(0,0,w,edge,tsunamiFadePaint);c.restoreToCount(layer);
+   // A single full-width poster and its real vertically flipped continuation.
+   // Keep the poster above the text and fade the reflection into the atmosphere.
+   float edge=Math.min(h*.74f,Math.max(w*.96f,Math.min(h*.62f,tsunamiEdge+portalRadius*.62f)));
+   int alpha=Math.max(0,Math.min(255,Math.round(opacity*255)));
+   int layer=c.saveLayerAlpha(0,0,w,edge,alpha);coverPair(c,w,edge,fraction);c.restoreToCount(layer);
+   float end=Math.min(h*.91f,edge+Math.max(0,h-edge)*Math.max(0,Math.min(100,reflectionLength))/100f*1.65f);
+   reflectionEngine.draw(c,0,w,edge,end,reflection,alpha,reflectionDiffusion,reflectionBlur,canvas->coverPair(canvas,w,edge,fraction));
+   if(shadeHeight!=h){shadeHeight=h;tsunamiShade.setShader(new LinearGradient(0,0,0,h,new int[]{0x22090B13,0x00090B13,0x73090B13,0xE9090B13,0xE9090B13},new float[]{0,.25f,.53f,.78f,1},Shader.TileMode.CLAMP));}
+   c.drawRect(0,0,w,h,tsunamiShade);
  }
  void lights(Canvas c,Scene s,float w,float h,float f){if(s==null||f<=0||bokeh==0||effectMode==2)return;if(effectMode==3){for(int i=0;i<3;i++){float x=w*(.2f+.3f*i),y=h*(.25f+.13f*i),r=w*.65f;paint.setColorFilter(s.filters[i]);paint.setAlpha(Math.min(110,Math.round(bokeh*f)));dst.set(x-r,y-r,x+r,y+r);c.drawBitmap(glow,null,dst,paint);}}else if(effectMode==1){for(int i=0;i<4;i++){float phase=i*1.6f;float y=h*(.12f+.17f*i+.05f*(float)Math.sin(clock*.16f+phase));float height=w*(.46f+.10f*(float)Math.cos(clock*.10f+phase));paint.setColorFilter(s.filters[i]);paint.setAlpha(Math.min(180,Math.round(bokeh*1.8f*f)));ribbonMatrix.reset();ribbonMatrix.setScale(w*1.65f/ribbon.getWidth(),height/ribbon.getHeight());ribbonMatrix.postRotate(-23+14*(float)Math.sin(clock*.11f+phase),w*.5f,height*.5f);ribbonMatrix.postTranslate(-w*.32f,y-height*.5f);c.drawBitmap(ribbon,ribbonMatrix,paint);}}else{for(int i=0;i<(bokeh<=45?6:11);i++){float phase=i*2.39f,layer=i<4?1f:.38f;float x=w*(.5f+.49f*(float)Math.sin(clock*(i<4?.10f:.16f)+phase)),y=h*(.25f+.34f*(float)Math.cos(clock*.085f+phase*1.31f));float radius=w*layer*(.29f+.10f*(float)Math.sin(clock*.075f+phase)+.10f*audioEnergy);paint.setColorFilter(s.filters[i%5]);paint.setAlpha(Math.min(190,Math.round((i<4?1.7f:.72f)*bokeh*f)));dst.set(x-radius,y-radius,x+radius,y+radius);c.drawBitmap(glow,null,dst,paint);}}paint.setColorFilter(null);paint.setAlpha(255);}
  @Override protected void onDraw(Canvas c){float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;long now=SystemClock.uptimeMillis();boolean capture=GlassLens.capturing;if(scene==null)scene=makeScene();if(!capture&&lastFrame!=0&&animated){float dt=Math.min(80,now-lastFrame)/1000f;motionSpeed+=( (playing?1f:.45f)-motionSpeed)*Math.min(1,dt*3f);clock+=dt*speed/50f*motionSpeed;}if(!capture)lastFrame=now;if(!capture&&reactive&&playing&&(!tsunami||waveAudio)&&animated&&(tsunami||waveScene!=0||effectMode==3||effectMode==0&&bokeh>0)&&now-lastAudio>=65){lastAudio=now;float energy=0;hasSignal=false;if(getContext() instanceof MainActivity){MainActivity host=(MainActivity)getContext();BassEngine e=host.service==null?null:host.service.bassEngine;if(e!=null&&e.visualData(signal,true)){hasSignal=true;for(int i=0;i<spectrum.length;i++){int first=BIN_START[i],last=BIN_END[i];float peak=0;for(int k=first;k<last;k++){float v=signal.getFloat(k*4);if(Float.isFinite(v))peak=Math.max(peak,Math.abs(v));}float value=Math.min(1f,(float)Math.sqrt(peak)*2.5f);spectrum[i]+=(value-spectrum[i])*(value>spectrum[i]?.50f:.18f);}for(int i=2;i<20;i++){float value=signal.getFloat(i*4);if(Float.isFinite(value))energy+=Math.max(0,value);}energy=Math.min(1f,(float)Math.sqrt(energy)*2.5f);}}audioEnergy+=(energy-audioEnergy)*(energy>audioEnergy?.40f:.14f);float mid=0,high=0;for(int i=22;i<42;i++)mid+=spectrum[i];for(int i=42;i<64;i++)high+=spectrum[i];portalMid+=(mid/20f-portalMid)*.20f;portalTreble+=(high/22f-portalTreble)*.24f;}else if(!capture&&hasSignal&&(!playing||!reactive||!animated||tsunami&&!waveAudio||!tsunami&&(effectMode==2||effectMode==1))){audioEnergy=0;hasSignal=false;java.util.Arrays.fill(spectrum,0f);}float f=animated?paletteMix:1,ph=animated?photoMix:1;c.drawColor(DARK);if(previous!=null&&f<1)c.drawRect(0,0,w,h,previous.background);scene.background.setAlpha(previous!=null?Math.round(f*255):255);c.drawRect(0,0,w,h,scene.background);scene.background.setAlpha(255);

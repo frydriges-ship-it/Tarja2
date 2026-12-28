@@ -14,7 +14,7 @@ final class TsunamiDeck {
  int dp(float v){return host.dp(v);}
  void mount(LinearLayout parent,boolean reveal){
    column=host.vertical();first=host.vertical();first.setBackgroundColor(Color.TRANSPARENT);library=host.vertical();library.setPadding(dp(host.designInt("deInset_home",16)),host.libraryTopInset()+dp(12),dp(host.designInt("deInset_home",16)),dp(24)+host.dockOverlapPx());library.setBackgroundColor(Color.TRANSPARENT);
-   scroll=new ScrollView(host){
+   scroll=new RevealScrollView(host,false){
      private boolean initialLibraryPosition=reveal;
      @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
        super.onLayout(changed,l,t,r,b);
@@ -42,8 +42,8 @@ final class TsunamiDeck {
      queuePanel=host.vertical();queuePanel.setClipChildren(true);queueArea.addView(queuePanel,new FrameLayout.LayoutParams(-1,-1));
      LinearLayout choices=host.horizontal();choices.setGravity(Gravity.CENTER);choices.setPadding(dp(12),0,dp(12),0);idlePanel=choices;
      for(String source:new String[]{"Вся коллекция","Избранное","Забытая музыка"}){
-       TextView chip=host.text(source,11,Color.WHITE);chip.setGravity(Gravity.CENTER);chip.setMaxLines(2);chip.setPadding(dp(7),dp(8),dp(7),dp(8));chip.setBackground(host.shape(0x50303548,18));
-       chip.setOnClickListener(v->{host.changeWave(0,source);host.startMix();});host.press(chip);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(48),1);cp.setMargins(dp(4),0,dp(4),0);choices.addView(chip,cp);
+       TextView chip=host.text(source,11,Color.WHITE);chip.setGravity(Gravity.CENTER);chip.setMaxLines(2);chip.setPadding(dp(7),dp(8),dp(7),dp(8));chip.setBackground(host.shape(0x303E4657,16));
+       chip.setOnClickListener(v->{host.changeWave(0,source);host.startMix();});host.press(chip);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(42),1);cp.setMargins(dp(4),0,dp(4),0);choices.addView(chip,cp);
      }
      queueArea.addView(choices,new FrameLayout.LayoutParams(-1,-1));recentHeading=host.text("Очередь",14,Color.WHITE);recentHeading.setPadding(dp(16),0,dp(16),dp(4));recentHeading.setTypeface(FontCatalog.medium(host.fontStyle));host.add(queuePanel,recentHeading);
      composeWheel=new EngineUi.QueueWheel(host,recentSize);
@@ -53,7 +53,7 @@ final class TsunamiDeck {
 
    }
 
-   column.addView(first,new LinearLayout.LayoutParams(-1,dp(480)));host.add(column,library);scroll.addView(column,new FrameLayout.LayoutParams(-1,-2));parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+   column.addView(first,new LinearLayout.LayoutParams(-1,dp(480)));host.add(column,library);scroll.addView(column,new FrameLayout.LayoutParams(-1,-2));((RevealScrollView)scroll).setRevealContainer(library);parent.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
    buildLibrary();refresh();revealPending=reveal;
  }
  void waveState(boolean active){

@@ -22,6 +22,11 @@ public class PlaybackPolicyTest {
   check(LyricsPolicy.upgrade("plain","[00:02.30] synced"),"plain upgrade");
   check(!LyricsPolicy.upgrade("[00:02] original","plain"),"no downgrade");
   check(!LyricsPolicy.upgrade("[00:02] original","[00:04] other"),"preserve edited sync");
+  check(LyricsPolicy.editIndex(new long[]{0,1000,2000},1100)==1,"resume editing near playback position");
+  check(LyricsPolicy.editIndex(new long[]{0,1000,2000},0)==0,"fully timed text starts on first line");
+  check(LyricsPolicy.editIndex(new long[]{0,1000,-1},500)==2,"select pending timestamp");
+  check(LyricsPolicy.editIndex(new long[]{-1,-1},500)==0,"plain text starts first");
+  check(LyricsPolicy.editIndex(new long[]{0,-1,2000,-1},2100)==3,"select next pending line");
   System.out.println("Playback and lyrics policy OK");
  }
 }

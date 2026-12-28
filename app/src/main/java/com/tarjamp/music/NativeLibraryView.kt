@@ -226,17 +226,19 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
         private val pulse=TrackPulseView(host)
         private var reveal=-1f
         private var lastReveal=0L
-        fun resetReveal(){reveal=-1f;lastReveal=0;labels.alpha=1f;labels.translationY=0f;art.alpha=1f}
+        fun resetReveal(){reveal=-1f;lastReveal=0;box.alpha=1f;box.translationY=0f;box.scaleX=1f;box.scaleY=1f;labels.alpha=1f;labels.translationY=0f;art.alpha=1f;more.alpha=1f}
         fun edgeReveal(f:Float,direction:Float,enabled:Boolean){
             val now=android.os.SystemClock.uptimeMillis()
-            val dt=(now-lastReveal).coerceIn(1L,40L).toFloat()
-            if(reveal<0f||!enabled)reveal=f else reveal+=(f-reveal)*(1f-kotlin.math.exp(-dt/45f))
+            val dt=(now-lastReveal).coerceIn(1L,42L).toFloat()
+            if(reveal<0f||!enabled)reveal=f else reveal=ViewportReveal.approach(reveal,f,dt)
             lastReveal=now
-            if(kotlin.math.abs(f-reveal)<.009f)reveal=f else list.postInvalidateOnAnimation()
-            labels.alpha=reveal
-            labels.translationY=direction*host.dp(32f)*ViewportReveal.offset(reveal)
-            art.alpha=.30f+.70f*reveal
-            more.alpha=reveal
+            if(f!=reveal)list.postInvalidateOnAnimation()
+            // One coherent transform for the whole item, including art, accent
+            // material, waveform and actions. No independent label snapping.
+            box.alpha=reveal
+            box.translationY=direction*host.dp(if(grid)24f else 27f)*ViewportReveal.offset(reveal)
+            val scale=if(grid).94f+.06f*reveal else .985f+.015f*reveal
+            box.scaleX=scale;box.scaleY=scale
         }
         var entry:MainActivity.LibraryEntry?=null
         var task:Future<*>?=null

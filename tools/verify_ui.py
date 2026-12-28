@@ -145,7 +145,7 @@ def seed_music():
                         else:
                             pixels.extend((18+x//9, min(255,100+y//3+ring), 85+x//4))
                 art.write_bytes(b"P6\n320 320\n255\n"+pixels)
-                subprocess.run(["ffmpeg","-v","error","-y","-i",str(source),"-i",str(art),"-map","0:a:0","-map","1:v:0","-c:a","libmp3lame","-b:a","128k","-c:v","mjpeg","-q:v","3","-id3v2_version","3","-metadata","title="+local.stem,"-metadata","artist=Tarja Test Artist "+str(index),"-metadata","album=Shared Album","-disposition:v:0","attached_pic",str(local)],check=True,timeout=60)
+                subprocess.run(["ffmpeg","-v","error","-y","-i",str(source),"-i",str(art),"-map","0:a:0","-map","1:v:0","-c:a","libmp3lame","-b:a","128k","-c:v","mjpeg","-q:v","3","-id3v2_version","3","-metadata","title="+local.stem,"-metadata","artist=Tarja Test Artist "+str(index),"-metadata","album=Shared Album","-metadata","lyrics=[00:00.00] Smoke line one\n[00:12.00] Smoke line two\n[00:38.00] Smoke line three","-disposition:v:0","attached_pic",str(local)],check=True,timeout=60)
             remote = "/storage/emulated/0/Music/TarjaSmoke/"+folder
             adb("shell","mkdir","-p",remote)
             adb("push",str(local),remote+"/"+name)
@@ -577,6 +577,28 @@ try:
         shot("11-"+tag)
         adb("shell","input","keyevent","4")
         time.sleep(.6)
+    # Real ID3 lyrics fixture: open, sync, check the compact dock and step selection.
+    player=wait_label("11-lyric-entry","Текст")
+    tap_label(player,"Текст")
+    lyrics=wait_label("11-lyrics-fixture","Smoke line one")
+    tap_label(lyrics,"more")
+    tap_label(wait_label("11-lyrics-menu","Muse Lyrics Sync"),"Muse Lyrics Sync")
+    editor=wait_label("11-lyrics-editor","Поставить таймкод →")
+    for label in ("Сохранить LRC","Перемотка назад","Перемотка вперёд","Воспроизведение / пауза"):
+        if not has_label(editor,label): raise AssertionError("Missing lyrics studio control: "+label)
+    if has_label(editor,"ЦУНАМИ") or has_label(editor,"Открыть плеер"):
+        raise AssertionError("Playback dock intrudes on lyrics sync editor")
+    tap_label(editor,"Шаг перемотки: 1 секунд")
+    step=wait_label("11-lyrics-step-three","Шаг перемотки: 3 секунд")
+    tap_label(step,"Шаг перемотки: 3 секунд")
+    step=wait_label("11-lyrics-step-five","Шаг перемотки: 5 секунд")
+    shot("11-lyrics-sync")
+    tap_label(step,"Шаг перемотки: 5 секунд")
+    adb("shell","input","keyevent","4")
+    wait_label("11-lyrics-read","Smoke line one")
+    adb("shell","input","keyevent","4")
+    wait_label("11-lyrics-return","Обложка плеера")
+    print("Lyrics studio controls, tempo step and hidden navigation passed",flush=True)
     # Regression: retained player must not record the mini-player Y coordinate.
     adb("shell","input","keyevent","4")
     library=wait_label("11b-return","Открыть плеер")
@@ -704,6 +726,8 @@ try:
     if "Audio cursor " in catalog or "Direct Music count=" in catalog:
         raise AssertionError("Unchanged catalog was scanned on cold launch")
     alive()
+    wait_media("14-cached-restart-selection","TarjaSmoke",2)
+    print("Cold launch recovered a paused track after stopping wave",flush=True)
     shot("14-cached-restart")
     print("Classic signed APK install, navigation and MediaSession playback checks passed")
     if len(sys.argv)>2 and sys.argv[2]=="--de11":
