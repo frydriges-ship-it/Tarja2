@@ -294,7 +294,7 @@ class NativeNavigation(private val host: MainActivity, private val container: Fr
             s.motion=NativeMotion.settleGesture(s.progress,end,r.velocity,update,done)
         }
         else if(s.art?.destination==2||s.art?.destination==5)
-            s.motion=NativeMotion.linearFloat(s.progress,end,s.duration.coerceIn(390,540),update,done)
+            s.motion=NativeMotion.tweenFloat(s.progress,end,s.duration.coerceIn(390,540),update,done)
         else s.motion=NativeMotion.tweenFloat(s.progress,end,if(s.playerReveal)s.duration.coerceIn(360,550) else if(s.vertical)s.duration.coerceIn(255,450) else if(s.library)s.duration.coerceIn(280,520) else s.duration.coerceIn(230,390),update,done)
     }
     private fun complete(s:Scene,commit:Boolean,notify:Boolean) {

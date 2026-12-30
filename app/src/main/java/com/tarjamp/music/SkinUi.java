@@ -25,20 +25,20 @@ final class SkinUi{
    if(mode==3)return new GradientDrawable(orientation,new int[]{mix(bg,color,intensity),bg,mix(bg,color,intensity*.45f)});
    return new GradientDrawable(orientation,new int[]{mix(bg,color,intensity),bg});
  }
- Drawable sheet(){if(darkLiquid){GradientDrawable solid=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{mix(panel,fg,.08f),mix(panel,bg,.20f),bg});solid.setCornerRadius(dp(surfaceRadius));solid.setStroke(dp(1),mix(panel,muted,.25f));return solid;}GradientDrawable d=surfaceStyle==0?new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{mix(panel,fg,.025f),panel,mix(panel,bg,.22f)}):rounded(panel,surfaceRadius);d.setCornerRadius(dp(surfaceRadius));d.setStroke(dp(1),mix(panel,muted,surfaceStyle==2?.40f:.14f));return d;}
+ Drawable sheet(){if(darkLiquid){if(android.os.Build.VERSION.SDK_INT>=31){try{android.view.WindowManager manager=context.getSystemService(android.view.WindowManager.class);if(manager!=null&&manager.isCrossWindowBlurEnabled()){GradientDrawable glass=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xd52c3037,0xbc181b20,0xd9131418});glass.setCornerRadius(dp(surfaceRadius));glass.setStroke(dp(1),0x38ffffff);return glass;}}catch(RuntimeException ignored){}}GradientDrawable solid=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{mix(panel,fg,.08f),mix(panel,bg,.20f),bg});solid.setCornerRadius(dp(surfaceRadius));solid.setStroke(dp(1),mix(panel,muted,.25f));return solid;}GradientDrawable d=surfaceStyle==0?new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{mix(panel,fg,.025f),panel,mix(panel,bg,.22f)}):rounded(panel,surfaceRadius);d.setCornerRadius(dp(surfaceRadius));d.setStroke(dp(1),mix(panel,muted,surfaceStyle==2?.40f:.14f));return d;}
  Drawable libraryCard(boolean grid){if(darkLiquid)return grid?glass(16,false):row(false,false);int mode=pref("libraryCardStyle",0,0,3);if(mode==0)return row(false,false);int color=mix(bg,panel,.65f);GradientDrawable plate=mode==3?new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{mix(color,accent,.13f),color}):rounded(mode==2?Color.TRANSPARENT:color,12);plate.setCornerRadius(dp(12));if(mode==2)plate.setStroke(dp(1),mix(panel,muted,.22f));return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x20000000),plate,rounded(Color.WHITE,12));}
  Drawable collectionTile(){return glass(16,false);}
  Drawable button(boolean action){if(darkLiquid)return glass(action?18:16,false);int style=action?actionStyle:1;GradientDrawable d=rounded(style==1?panel:style==0?mix(bg,panel,.48f):Color.TRANSPARENT,action?12:12);if(style==0)d.setStroke(dp(1),mix(panel,muted,.17f));return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x24000000),d,rounded(Color.WHITE,12));}
  Drawable row(boolean selected,boolean playing){if(darkLiquid&&selected)return glass(14,true);
    if(selected)return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x20000000),rounded(mix(bg,accent,.18f),10),rounded(Color.WHITE,10));
    if(!playing)return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x20000000),rounded(Color.TRANSPARENT,10),rounded(Color.WHITE,10));
-   int style=pref("activeRowStyle",4,0,4),radius=pref("activeRowRadius",10,0,32),color=prefs.getInt("activeRowColor",accent);
+   int style=pref("activeRowStyle",0,0,4),radius=pref("activeRowRadius",10,0,32),color=prefs.getInt("activeRowColor",accent);
    float strength=pref("activeRowStrength",16,0,100)/100f;
    GradientDrawable fill=rounded(style==0?mix(bg,color,strength):style==1?Color.TRANSPARENT:style==4?mix(panel,color,strength):Color.TRANSPARENT,radius);
    if(style==2){fill=new GradientDrawable(angle(pref("activeRowAngle",0,0,359)),new int[]{mix(bg,color,strength),bg});fill.setCornerRadius(dp(radius));}
    if(style==3||prefs.getBoolean("activeRowStroke",false))fill.setStroke(dp(pref("activeRowStrokeWidth",1,1,3)),color);
    Drawable content=fill;
-   if(style==4){GradientDrawable stripe=rounded(color,2);LayerDrawable layer=new LayerDrawable(new Drawable[]{fill,stripe});layer.setLayerWidth(1,dp(3));layer.setLayerGravity(1,android.view.Gravity.LEFT|android.view.Gravity.FILL_VERTICAL);layer.setLayerInset(1,0,dp(4),0,dp(4));content=layer;}
+   
    return new RippleDrawable(ColorStateList.valueOf((accent&0xffffff)|0x20000000),content,rounded(Color.WHITE,radius));
  }
  int artworkRadius(boolean artist,int fallback){return artist?pref("artistArtRadius",fallback,0,60):fallback;}

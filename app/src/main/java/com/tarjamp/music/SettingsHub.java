@@ -36,7 +36,7 @@ final class SettingsHub {
     }
     SettingsHub(MainActivity host){
         h=host;
-        h.body.setBackgroundColor(h.bg);
+        h.body.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         LinearLayout bar=h.horizontal();
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(h.glyph("back",h.fg,22,h::onBackPressed),new LinearLayout.LayoutParams(dp(44),dp(48)));
@@ -77,6 +77,7 @@ final class SettingsHub {
             .item("Эквалайзер","Частоты, пресеты, баланс и аудиодвижок",()->h.go("eq"))
             .item("Переходы между треками","Кроссфейд и бесшовное воспроизведение",h::transitionControls)
             .item("Глубина случайности очереди","Перемешивание от 0 до 100%",h::shuffleDepthDialog)
+            .item("Умная случайность","Приоритет новых треков и разделение артистов",h::smartShuffleDialog)
             .item("ReplayGain","Нормализация громкости",()->DeAudioDiagnostics.replayGain(h))
             .item("Таймер сна","Остановить музыку через заданное время",h::sleepDialog)
             .item("Диагностика аудиотракта","Исходный файл, DSP и устройство вывода",h::showOutputInfo);
@@ -84,6 +85,7 @@ final class SettingsHub {
             .item("Предпросмотр и компоновка","Обложка, материал, живой предпросмотр",()->new AppearanceStudio(h))
             .tab(1,"Размер при воспроизведении и паузе, отражение и эффекты")
             .tab(2,"Название, артист и сведения о файле")
+            .item("Кнопки и переключение разделов","Форма, подложка и фото артиста",h::nextControlSettings)
             .tab(3,"Транспорт, дополнительные действия и значки")
             .tab(4,"Шкала времени и визуализация")
             .tab(10,"Перетащи блоки на предпросмотре")
@@ -106,6 +108,7 @@ final class SettingsHub {
         new Group("folder","Медиатека","Файлы, карточки и поведение списков")
             .item("Музыкальные папки","Выбрать корневую папку",h::chooseRoot)
             .item("Обновить медиатеку","Проверить аудиофайлы",h::requestLibrary)
+            .item("Найти дубликаты","Сравнить название, артиста и длительность",h.nextLibrary::duplicates)
             .tab(6,"Сетка, строки и обложки")
             .item("Страница исполнителя","Высота, заголовок и отступы",()->DeSettings.open(h,DeSettings.FIRST-4))
             .item("Страница альбома","Высота, заголовок и отступы",()->DeSettings.open(h,DeSettings.FIRST-5));
@@ -167,6 +170,7 @@ final class SettingsHub {
             h.audioValueSlider(list,"Высота шапки папок",50,135,LibraryStyle.global(h,"Папки"),n->n+"%",n->{h.libraryPrefs().edit().putInt("hero.Папки",n).apply();h.parkedFolders.clear();});
             section("Поведение списка");
             flag("Открывать плеер при выборе трека","openPlayerOnTrackTap",false);
+            flag("Переносить действия вниз при прокрутке","floatingLibraryActions",true);
         }
     }
     void open(int id){
