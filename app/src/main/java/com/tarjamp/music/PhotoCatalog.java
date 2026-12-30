@@ -166,6 +166,7 @@ final class PhotoCatalog {
                 JSONObject p=arr.getJSONObject(i);String url=p.optString("url"),thumb=p.optString("thumbnail",url);
                 append(out,new Photo(p.optString("title"),thumb,url,p.optString("foreign_landing_url"),p.optString("creator")+" · "+p.optString("license"),false));
             }
+        }else if(provider.equals("deezerAlbum")){JSONArray a=json("https://api.deezer.com/search/album?q="+enc(q)+"&limit=20&index="+(page*20)).optJSONArray("data");if(a!=null)for(int i=0;i<a.length();i++){JSONObject p=a.getJSONObject(i);append(out,new Photo(p.optString("title"),p.optString("cover_medium"),p.optString("cover_xl"),p.optString("link"),"Deezer · альбом",false));}
         }else if(provider.equals("deezer")){
             JSONArray a=json("https://api.deezer.com/search/artist?q="+enc(q)+"&limit=20&index="+(page*20)).optJSONArray("data");
             if(a!=null)for(int i=0;i<a.length();i++){JSONObject p=a.getJSONObject(i);append(out,new Photo(p.optString("name"),p.optString("picture_medium"),p.optString("picture_xl"),p.optString("link"),"Deezer · кандидат",false));}

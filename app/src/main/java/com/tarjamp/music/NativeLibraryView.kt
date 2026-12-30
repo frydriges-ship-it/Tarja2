@@ -88,7 +88,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             val row=list.getChildViewHolder(child) as? Row?:continue
             val top=child.top.toFloat();val bottom=child.bottom.toFloat()
             val center=(top+bottom)*.5f
-            val f=if(enabled)ViewportReveal.edgeFraction(center,if(atFirst)-band else 0f,visibleBottom.toFloat()+(if(atLast)band else 0f),band) else 1f
+            val f=if(enabled)ViewportReveal.fraction(top,bottom,visibleBottom.toFloat(),band) else 1f
             val direction=if(center<visibleBottom*.5f)-1f else 1f
             row.edgeReveal(f,direction,enabled)
         }
@@ -267,7 +267,7 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
             box.setOnLongClickListener{val e=entry;if(e!=null&&active()){host.longLibraryEntry(e);true}else false}
             more.setOnClickListener{val e=entry;if(active()&&e!=null&&e.kind=="track"){if(host.selectingTracks)host.toggleSelected(e.track)else host.trackMenu(e.track)}}
         }
-        fun updatePulse(){val e=entry?:return;val current=e.kind=="track"&&host.isPlayingTrack(e.track);val playing=current&&host.service?.isPlaying()==true;val label=if(current)(if(playing)"▶  " else "Ⅱ  ")+e.name else e.name;if(name.text.toString()!=label&&hiddenTitle!=id(e))name.text=label;pulse.bind(if(current&&!grid)e.track else null)}
+        fun updatePulse(){val e=entry?:return;val current=e.kind=="track"&&host.isPlayingTrack(e.track);val playing=current&&host.service?.isPlaying()==true;val label=e.name;if(name.text.toString()!=label&&hiddenTitle!=id(e))name.text=label;pulse.bind(null)}
         fun mask(key:String){
             name.alpha=if(hiddenTitle==key)0f else 1f
             val visible=if(folders&&entry?.kind=="folder")grid||folderArt>0 else geometry.cover()
@@ -280,12 +280,12 @@ class NativeLibraryView(private val host:MainActivity):FrameLayout(host){
                 setColor(if(appearance==1)host.blend(host.panel,host.accent,.055f) else 0)
                 if(appearance==2)setStroke(host.dp(1f),host.blend(host.bg,host.fg,.16f))
             }
-            name.setTextColor(if(current)host.accent else host.fg)
+            name.setTextColor(host.fg)
             if(current&&!selected){
                 box.background=GradientDrawable().apply{
-                    setColor(host.blend(host.bg,host.accent,.20f))
+                    setColor(host.blend(host.bg,host.fg,.13f))
                     cornerRadius=host.dp(14f).toFloat()
-                    setStroke(host.dp(1f),host.blend(host.bg,host.accent,.52f))
+
                 }
             }
             box.isSelected=current||selected

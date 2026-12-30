@@ -40,7 +40,7 @@ class RevealScrollView extends ScrollView {
             float y=base+(v.getTop()+v.getBottom())*.5f;
             // Do not dim entire sections taller than the viewport.
             boolean tall=v.getHeight()>getHeight()*.7f;
-            float target=enabled&&!tall?ViewportReveal.edgeFraction(y,start,end,band):1f;
+            float target=enabled&&!tall?ViewportReveal.fraction(base+v.getTop()-start,base+v.getBottom()-start,end-start,band):1f;
             State state=states.get(v);
             if(y<top-band-v.getHeight()||y>bottom+band+v.getHeight()){
                 if(state!=null){state.reveal=0;state.initialized=false;}continue;

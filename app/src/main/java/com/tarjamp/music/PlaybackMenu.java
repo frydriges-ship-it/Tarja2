@@ -8,8 +8,9 @@ import java.util.function.IntConsumer;
 
 final class PlaybackMenu {
     static final String[] ORDER={"По порядку","Все треки списка случайно","Треки случайно, папки по порядку","Папки случайно, треки по порядку","Папки и треки случайно","Альбомы случайно, треки по порядку"};
-    static String[] menuOptions(){String[] items=java.util.Arrays.copyOf(ORDER,ORDER.length+1);items[ORDER.length]="Глубина случайности…";return items;}
+    static String[] menuOptions(){String[] items=java.util.Arrays.copyOf(ORDER,ORDER.length+2);items[ORDER.length]="Глубина случайности…";items[ORDER.length+1]="Настроить случайность";return items;}
     static String icon(PlayerService s){return new String[]{"shuffleOff","shuffle","shuffleTracks","shuffleGroups","shuffleBoth","shuffleAlbums"}[s==null?0:order(s)];}
+    static String scopeIcon(PlayerService s){if(s==null)return "repeat";if(s.scope==1||s.repeat)return "repeatOne";return new String[]{"repeat","repeatOne","scopeFolder","scopeAlbum","scopeFolders","scopeAll"}[Math.max(0,Math.min(5,s.scope))];}
     static int order(PlayerService s){return s.shuffleMode==3&&s.shuffleGroup==2?5:Math.max(0,Math.min(4,s.shuffleMode));}
     static void show(MainActivity h,View anchor,String[] names,int selected,IntConsumer action){
         if(!anchor.isAttachedToWindow())return;

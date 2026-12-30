@@ -67,6 +67,8 @@ jobs:
           mkdir -p /tmp/tsuna-policy-tests
           javac -encoding UTF-8 -d /tmp/tsuna-policy-tests app/src/main/java/com/tarjamp/music/ShufflePolicy.java app/src/main/java/com/tarjamp/music/LyricsPolicy.java tools/PlaybackPolicyTest.java
           java -cp /tmp/tsuna-policy-tests com.tarjamp.music.PlaybackPolicyTest
+          javac -encoding UTF-8 -d /tmp/tsuna-policy-tests app/src/main/java/com/tarjamp/music/SmartOrder.java app/src/main/java/com/tarjamp/music/DuplicatePolicy.java app/src/main/java/com/tarjamp/music/ArtworkPalette.java tools/NextFeaturesTest.java
+          java -cp /tmp/tsuna-policy-tests com.tarjamp.music.NextFeaturesTest
       - name: Test ReplayGain policy
         run: |
           mkdir -p /tmp/tsunade-rg-tests

@@ -13,16 +13,22 @@ final class LibraryViewport extends FrameLayout implements NestedScrollingParent
     final NestedScrollingParentHelper nested;
     final OverScroller scroller;
     final int minimum,maximum;
-    int lastY;
+    int lastY; android.widget.LinearLayout compactHeader,compactActions;int compactHeight,compactVisible;
     boolean driving;
     LibraryViewport(MainActivity h){
         super(h);this.h=h;nested=new NestedScrollingParentHelper(this);scroller=new OverScroller(h);
         ViewConfiguration config=ViewConfiguration.get(h);minimum=config.getScaledMinimumFlingVelocity();maximum=config.getScaledMaximumFlingVelocity();
     }
-    boolean active(){return h.libraryViewport==this&&h.bannerContent!=null&&!h.screenAnimating;}
+    void installCompactHeader(android.widget.LinearLayout top){
+        compactHeader=top;compactActions=h.horizontal();compactActions.setGravity(Gravity.CENTER);compactActions.setPadding(h.dp(5),h.dp(3),h.dp(5),h.dp(3));compactActions.setBackground(h.shape(h.blend(h.bg,h.panel,.72f),24));String[] symbols={"shuffle","play","search","check","more"};String[] names={"Перемешать","Слушать","Поиск в разделе","Выбрать треки","Меню медиатеки"};Runnable[] calls={()->h.playCollection(true),()->h.playCollection(false),()->h.searchDialog(),()->{h.selectingTracks=true;h.selectedTracks.clear();h.updateSelectionBar();},h::libraryMenu};for(int i=0;i<symbols.length;i++){android.widget.TextView button=h.glyph(symbols[i],h.fg,22,calls[i]);button.setContentDescription(names[i]);compactActions.addView(button,new android.widget.LinearLayout.LayoutParams(h.dp(45),h.dp(42)));}
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,h.dp(50),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);lp.bottomMargin=h.dockOverlapPx()+h.dp(6);addView(compactActions,lp);compactActions.setAlpha(0f);compactActions.setVisibility(INVISIBLE);
+        top.post(()->{if(compactHeader!=top)return;compactHeight=compactVisible=top.getHeight();});
+    }
+    boolean active(){return h.libraryViewport==this&&(h.bannerContent!=null||compactHeader!=null&&compactHeight>0)&&!h.screenAnimating;}
     boolean atTop(){return h.artistNews&&h.artistNewsPanel!=null?!h.artistNewsPanel.canScrollVertically(-1):h.libraryList!=null&&h.libraryList.atStart();}
     int header(int dy){
         if(!active()||dy==0)return 0;
+        if(compactHeader!=null&&compactHeight>0){int previous=compactVisible;compactVisible=Math.max(0,Math.min(compactHeight,previous-dy));if(previous!=compactVisible){compactHeader.getLayoutParams().height=compactVisible;compactHeader.requestLayout();float f=1-compactVisible/(float)compactHeight;compactHeader.setAlpha(1-f);compactActions.setVisibility(f>.05f?VISIBLE:INVISIBLE);compactActions.setTranslationY(h.dp(26)*(1-f));compactActions.setAlpha(f*f*(3-2*f));}return previous-compactVisible;}
         int previous=h.bannerHeight();
         int next=Math.max(0,Math.min(h.bannerFullHeight,previous-dy));if(next==previous)return 0;
         h.applyBannerHeight(next);
@@ -83,7 +89,7 @@ final class LibraryViewport extends FrameLayout implements NestedScrollingParent
         if(!active()||driving||Math.abs(vy)<=Math.abs(vx))return false;
         // A visible header and the list must share one continuous fling.
         // Once it is fully hidden, leave upward flings to RecyclerView.
-        if(h.bannerHeight()>0||vy<0&&atTop()){fling(vy);return true;}
+        if((compactHeader!=null?compactVisible:h.bannerHeight())>0||vy<0&&atTop()){fling(vy);return true;}
         return false;
     }
     @Override public boolean onNestedFling(View target,float vx,float vy,boolean consumed){if(!consumed&&active()&&Math.abs(vy)>Math.abs(vx)){fling(vy);return true;}return false;}
