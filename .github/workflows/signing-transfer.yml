@@ -1,0 +1,46 @@
+name: One-time TsunaDE signing migration
+on:
+  push:
+    branches: [ci-signing-transfer]
+    paths: ['.github/workflows/signing-transfer.yml']
+permissions: {}
+concurrency:
+  group: tsunade-signing-transfer
+  cancel-in-progress: false
+jobs:
+  transfer-signing-key:
+    if: github.repository == 'frydriges-ship-it/Tarja2' && github.ref == 'refs/heads/ci-signing-transfer'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Transfer the existing signing secret directly to TsunaDE
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.TSUNADE_MIGRATION_TOKEN }}
+          SIGNING_JSON: ${{ secrets.TARJAMP_SIGNING }}
+        run: |
+          set -euo pipefail
+          set +x
+          if [[ -z "${GH_TOKEN}" || -z "${SIGNING_JSON}" ]]; then
+            echo "::error::Required repository secret is missing"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import base64, json, os, sys
+          try:
+              cfg = json.loads(os.environ["SIGNING_JSON"])
+              assert all(isinstance(cfg.get(k), str) and cfg[k] for k in ("keystore", "password", "alias"))
+              assert base64.b64decode(cfg["keystore"], validate=True)
+          except Exception:
+              sys.exit("Signing secret format validation failed; no data was transferred.")
+          PY
+          destination="frydriges-ship-it/TsunaDE"
+          existing="$(gh api "repos/$destination/actions/secrets" --paginate --jq '.secrets[] | select(.name == "TARJAMP_SIGNING") | .name')"
+          if [[ -n "$existing" ]]; then
+            echo "::error::Destination already has a signing secret; refusing to overwrite it."
+            exit 1
+          fi
+          printf '%s' "$SIGNING_JSON" | gh secret set TARJAMP_SIGNING --repo "$destination"
+          unset SIGNING_JSON
+          gh api "repos/$destination/actions/secrets/TARJAMP_SIGNING" --jq '.name' | grep -Fxq TARJAMP_SIGNING
+          echo "Signing secret transferred and destination name verified."
